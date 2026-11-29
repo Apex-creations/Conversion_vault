@@ -2908,6 +2908,226 @@ class AndroidBridge(
     }
 
     @JavascriptInterface
+    fun scanVideoDeepIssuesAsync(uriOrPath: String, optsJson: String): String {
+        val path = VaultStorageManager.resolveInputPath(context, uriOrPath)
+        val file = File(path)
+        if (!file.exists()) {
+            return JSONObject().put("ok", false).put("error", "File not found").toString()
+        }
+        val opts = try { JSONObject(optsJson) } catch (_: Throwable) { JSONObject() }
+        val chkFreeze = opts.optBoolean("freeze", false)
+        val chkBlack = opts.optBoolean("black", false)
+        val chkSilence = opts.optBoolean("silence", false)
+        val chkClipping = opts.optBoolean("clipping", false)
+        val chkDeadCh = opts.optBoolean("deadChannel", false)
+        val chkCorrupt = opts.optBoolean("corrupt", false)
+        val isAudioOnly = opts.optBoolean("audioOnly", false)
+
+        Thread {
+            val res = JSONObject()
+            try {
+                val vfParts = mutableListOf<String>()
+                if (!isAudioOnly) {
+                    if (chkFreeze) vfParts.add("freezedetect=n=-60dB:d=2")
+                    if (chkBlack) vfParts.add("blackdetect=d=1.5:pix_th=0.10")
+                }
+                val afParts = mutableListOf<String>()
+                if (chkSilence) afParts.add("silencedetect=n=-50dB:d=2")
+                if (chkClipping) afParts.add("volumedetect")
+                if (chkDeadCh) afParts.add("astats=metadata=0:reset=0")
+
+                val safePath = path.replace("\"", "\\\"")
+                val sb = StringBuilder("-nostdin -v info -i \"$safePath\"")
+                if (isAudioOnly) {
+                    sb.append(" -vn")
+                } else if (vfParts.isNotEmpty()) {
+                    sb.append(" -vf \"").append(vfParts.joinToString(",")).append("\"")
+                } else if (!chkCorrupt) {
+                    sb.append(" -vn")
+                }
+                if (afParts.isNotEmpty()) {
+                    sb.append(" -af \"").append(afParts.joinToString(",")).append("\"")
+                } else if (!chkCorrupt) {
+                    sb.append(" -an")
+                }
+                sb.append(" -f null -")
+
+                val session = FFmpegKit.execute(sb.toString())
+                val logs = session.allLogsAsString ?: ""
+
+                // Parse freezedetect ranges
+                val freezes = JSONArray()
+                var curFreezeStart: Double? = null
+                Regex("freeze_start:\\s*([0-9.]+)|freeze_end:\\s*([0-9.]+).*?freeze_duration:\\s*([0-9.]+)").findAll(logs).forEach { m ->
+                    val st = m.groupValues[1].toDoubleOrNull()
+                    val en = m.groupValues[2].toDoubleOrNull()
+                    val dur = m.groupValues[3].toDoubleOrNull()
+                    if (st != null) {
+                        curFreezeStart = st
+                    } else if (en != null && dur != null) {
+                        val sVal = curFreezeStart ?: (en - dur).coerceAtLeast(0.0)
+                        freezes.put(JSONObject().put("start", sVal).put("end", en).put("dur", dur))
+                        curFreezeStart = null
+                    }
+                }
+                if (curFreezeStart != null) {
+                    freezes.put(JSONObject().put("start", curFreezeStart).put("end", -1.0).put("dur", -1.0))
+                }
+
+                // Parse blackdetect ranges
+                val blacks = JSONArray()
+                Regex("black_start:([0-9.]+)\\s+black_end:([0-9.]+)\\s+black_duration:([0-9.]+)").findAll(logs).forEach { m ->
+                    val st = m.groupValues[1].toDoubleOrNull() ?: 0.0
+                    val en = m.groupValues[2].toDoubleOrNull() ?: 0.0
+                    val dur = m.groupValues[3].toDoubleOrNull() ?: 0.0
+                    blacks.put(JSONObject().put("start", st).put("end", en).put("dur", dur))
+                }
+
+                // Parse silencedetect ranges
+                val silences = JSONArray()
+                var curSilStart: Double? = null
+                Regex("silence_start:\\s*([0-9.]+)|silence_end:\\s*([0-9.]+)\\s*\\|\\s*silence_duration:\\s*([0-9.]+)").findAll(logs).forEach { m ->
+                    val st = m.groupValues[1].toDoubleOrNull()
+                    val en = m.groupValues[2].toDoubleOrNull()
+                    val dur = m.groupValues[3].toDoubleOrNull()
+                    if (st != null) {
+                        curSilStart = st
+                    } else if (en != null && dur != null) {
+                        val sVal = curSilStart ?: (en - dur).coerceAtLeast(0.0)
+                        silences.put(JSONObject().put("start", sVal).put("end", en).put("dur", dur))
+                        curSilStart = null
+                    }
+                }
+
+                // Parse volumedetect (clipping / peak dB)
+                val maxVolMatch = Regex("max_volume:\\s*(-?[0-9.]+)\\s*dB").find(logs)
+                val meanVolMatch = Regex("mean_volume:\\s*(-?[0-9.]+)\\s*dB").find(logs)
+                val maxVolDb = maxVolMatch?.groupValues?.getOrNull(1)?.toDoubleOrNull()
+                val meanVolDb = meanVolMatch?.groupValues?.getOrNull(1)?.toDoubleOrNull()
+                val isClipping = maxVolDb != null && maxVolDb >= -0.1
+
+                // Parse astats per-channel Peak level dB to detect dead Left or Right stereo channel
+                var deadChannelMsg = ""
+                if (chkDeadCh) {
+                    val chPeaks = mutableListOf<Pair<Int, Double>>()
+                    var curCh = 0
+                    logs.lineSequence().forEach { line ->
+                        val chM = Regex("Channel:\\s*(\\d+)").find(line)
+                        if (chM != null) {
+                            curCh = chM.groupValues[1].toIntOrNull() ?: 0
+                        } else if (curCh > 0 && line.contains("Peak level dB:")) {
+                            val pkStr = line.substringAfter("Peak level dB:").trim()
+                            val pkVal = if (pkStr.contains("-inf", true)) -999.0 else (pkStr.split(Regex("\\s+")).firstOrNull()?.toDoubleOrNull() ?: 0.0)
+                            chPeaks.add(Pair(curCh, pkVal))
+                        }
+                    }
+                    if (chPeaks.size >= 2) {
+                        val ch1 = chPeaks.firstOrNull { it.first == 1 }?.second
+                        val ch2 = chPeaks.firstOrNull { it.first == 2 }?.second
+                        if (ch1 != null && ch2 != null) {
+                            if (ch1 <= -80.0 && ch2 > -50.0) deadChannelMsg = "Left channel is silent (${if (ch1 < -200) "-inf" else "%.1f".format(ch1)} dB) while Right channel is active"
+                            else if (ch2 <= -80.0 && ch1 > -50.0) deadChannelMsg = "Right channel is silent (${if (ch2 < -200) "-inf" else "%.1f".format(ch2)} dB) while Left channel is active"
+                        }
+                    }
+                }
+
+                // Parse corrupt / decode error lines
+                val corruptSamples = JSONArray()
+                var corruptCount = 0
+                if (chkCorrupt) {
+                    val errPat = Regex("(corrupt|error while decoding|concealing\\s+\\d+|invalid data|missing reference|non-existing pps|truncated|broken frame)", RegexOption.IGNORE_CASE)
+                    logs.lineSequence().forEach { line ->
+                        if (errPat.containsMatchIn(line)) {
+                            corruptCount++
+                            if (corruptSamples.length() < 4) {
+                                corruptSamples.put(line.trim().take(120))
+                            }
+                        }
+                    }
+                }
+
+                res.put("ok", true)
+                    .put("freezes", freezes)
+                    .put("blacks", blacks)
+                    .put("silences", silences)
+                    .put("isClipping", isClipping)
+                    .put("maxVolDb", maxVolDb ?: JSONObject.NULL)
+                    .put("meanVolDb", meanVolDb ?: JSONObject.NULL)
+                    .put("deadChannelMsg", deadChannelMsg)
+                    .put("corruptCount", corruptCount)
+                    .put("corruptSamples", corruptSamples)
+            } catch (t: Throwable) {
+                res.put("ok", false).put("error", "${t.javaClass.simpleName}: ${t.message}")
+            }
+            val payloadLit = JSONObject.quote(res.toString())
+            activity.evalJsFromBridge("window.onVaultDeepScanDone && window.onVaultDeepScanDone(JSON.parse($payloadLit));")
+        }.start()
+        return JSONObject().put("ok", true).put("started", true).toString()
+    }
+
+    @JavascriptInterface
+    fun verifyPhotoIntegrity(uriOrPath: String): String {
+        return try {
+            val path = VaultStorageManager.resolveInputPath(context, uriOrPath)
+            val file = File(path)
+            if (!file.exists()) return JSONObject().put("ok", false).put("error", "File not found").toString()
+            val ext = file.extension.lowercase(Locale.US)
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, bounds)
+            val realMime = (bounds.outMimeType ?: "").lowercase(Locale.US)
+            val expectedExts = when (realMime) {
+                "image/jpeg" -> listOf("jpg", "jpeg", "jpe")
+                "image/png" -> listOf("png")
+                "image/webp" -> listOf("webp")
+                "image/heic", "image/heif" -> listOf("heic", "heif")
+                "image/avif" -> listOf("avif")
+                "image/gif" -> listOf("gif")
+                "image/bmp" -> listOf("bmp")
+                else -> emptyList()
+            }
+            val extMismatch = expectedExts.isNotEmpty() && ext.isNotBlank() && !expectedExts.contains(ext)
+
+            // Full pixel decode check to catch truncated / corrupted image data
+            val bmp = BitmapFactory.decodeFile(file.absolutePath)
+            val decodedOk = bmp != null && bmp.width > 0 && bmp.height > 0
+            var truncatedTail = false
+            if (bmp != null) {
+                try {
+                    // Check if bottom 15% of JPEG is solid uniform grey (common truncated JPEG symptom)
+                    if (realMime == "image/jpeg" && bmp.height >= 40 && bmp.width >= 40) {
+                        val yStart = (bmp.height * 0.88).toInt()
+                        val samplePx = bmp.getPixel(bmp.width / 2, yStart)
+                        var allSame = true
+                        outer@ for (y in yStart until bmp.height step maxOf(1, (bmp.height - yStart) / 6)) {
+                            for (x in 0 until bmp.width step maxOf(1, bmp.width / 12)) {
+                                if (bmp.getPixel(x, y) != samplePx) { allSame = false; break@outer }
+                            }
+                        }
+                        val r = android.graphics.Color.red(samplePx)
+                        val g = android.graphics.Color.green(samplePx)
+                        val b = android.graphics.Color.blue(samplePx)
+                        if (allSame && kotlin.math.abs(r - 128) <= 6 && kotlin.math.abs(g - 128) <= 6 && kotlin.math.abs(b - 128) <= 6) {
+                            truncatedTail = true
+                        }
+                    }
+                } catch (_: Throwable) {}
+                bmp.recycle()
+            }
+
+            JSONObject()
+                .put("ok", true)
+                .put("decodedOk", decodedOk)
+                .put("realMime", realMime)
+                .put("extension", ext)
+                .put("extMismatch", extMismatch)
+                .put("truncatedTail", truncatedTail)
+                .toString()
+        } catch (t: Throwable) {
+            JSONObject().put("ok", false).put("error", "${t.javaClass.simpleName}: ${t.message}").toString()
+        }
+    }
+
+    @JavascriptInterface
     fun openExternalUrl(url: String): String {
         return try {
             val trimmed = url.trim()

@@ -460,12 +460,86 @@
           { k: 'Privacy Risk', v: privLbl, cls: privCls }
         ];
 
-        sectionsHtml.push(renderSection('2. Container & Muxer', secContainer));
+        // Section 1: Detected Issues & Compatibility Diagnostics
+        const secIssues = [];
+        if (isVfr) {
+          secIssues.push({ k: '⚠ VFR (Variable Frame Rate)', v: 'May drop frames, desync audio, or glitch in editors & Hardware encoding — switch to Software CPU to convert to clean CFR.', cls: 'c-warn', wide: true });
+        }
+        if (isHdr || bitDepth === '10-bit' || bitDepth === '12-bit') {
+          secIssues.push({ k: '⚠ 10-bit / HDR Color', v: 'May wash out or band in 8-bit editors or Hardware H.264 — use Software CPU or 10-bit HEVC.', cls: 'c-gold', wide: true });
+        }
+        if (w > 0 && h > 0 && (w % 2 !== 0 || h % 2 !== 0)) {
+          secIssues.push({ k: '⚠ Odd Dimensions (' + w + '×' + h + ')', v: 'Non-even dimensions can cause green bars or crashes on hardware encoders — use Software CPU.', cls: 'c-warn', wide: true });
+        }
+        if (v.field_order && v.field_order !== 'progressive') {
+          secIssues.push({ k: '⚠ Interlaced Video (' + v.field_order + ')', v: 'May show horizontal combing lines — enable Yadif Deinterlace in Software CPU mode.', cls: 'c-warn', wide: true });
+        }
+        if (vCodecLow === 'vp9' || vCodecLow === 'av1') {
+          secIssues.push({ k: 'ℹ Editor-Heavy Codec (' + vCodecLow.toUpperCase() + ')', v: 'Mobile editors (Alight Motion / CapCut) often stutter scrubbing VP9/AV1 — convert to H.264 MP4 before editing.', cls: 'c-gold', wide: true });
+        }
+        if (hwCls === 'c-warn') {
+          secIssues.push({ k: '⚠ No Hardware Decode', v: hwLabel + ' — smooth playback or scrubbing may lag on this device.', cls: 'c-warn', wide: true });
+        }
+        if (hasGps) {
+          secIssues.push({ k: '⚠ GPS Location Embedded', v: 'Contains exact GPS coordinates — scrub metadata before sharing publicly.', cls: 'c-warn', wide: true });
+        }
+        // A/V duration mismatch check (reports exact seconds ahead/behind)
+        const vDurNum = Number(v.duration) || Number(fmt.duration) || 0;
+        const aDurNum = a ? (Number(a.duration) || 0) : 0;
+        if (vDurNum > 0 && aDurNum > 0 && Math.abs(vDurNum - aDurNum) >= 0.5) {
+          const diffS = Math.abs(vDurNum - aDurNum).toFixed(2);
+          const dirTxt = aDurNum < vDurNum
+            ? ('Audio ends ' + diffS + 's earlier than video (' + fmtDuration(aDurNum) + ' vs ' + fmtDuration(vDurNum) + ')')
+            : ('Audio extends ' + diffS + 's past video (' + fmtDuration(aDurNum) + ' vs ' + fmtDuration(vDurNum) + ')');
+          secIssues.push({ k: '⚠ A/V Duration Mismatch (' + diffS + 's)', v: dirTxt + ' — may cause sync drift in editors.', cls: 'c-warn', wide: true });
+        }
+        // Heavy compression / low bitrate check (non-timestamp quality indicator)
+        const vBrMbps = (Number(v.bit_rate) || Number(fmt.bit_rate) || 0) / 1e6;
+        const maxSide = Math.max(w, h);
+        if (vBrMbps > 0 && ((maxSide >= 2500 && vBrMbps < 3.5) || (maxSide >= 1600 && maxSide < 2500 && vBrMbps < 1.2) || (maxSide >= 1000 && maxSide < 1600 && vBrMbps < 0.6))) {
+          secIssues.push({ k: 'ℹ Heavy Compression (' + vBrMbps.toFixed(2) + ' Mbps)', v: 'Bitrate is very low for ' + w + '×' + h + ' — expect visible compression artifacts or banding (cannot be restored by re-encoding).', cls: 'c-gold', wide: true });
+        }
+        const canFixVideo = isVfr || isHdr || bitDepth === '10-bit' || (w > 0 && h > 0 && (w % 2 !== 0 || h % 2 !== 0)) || (v.field_order && v.field_order !== 'progressive') || vCodecLow === 'vp9' || vCodecLow === 'av1' || (vDurNum > 0 && aDurNum > 0 && Math.abs(vDurNum - aDurNum) >= 0.5);
+        if (secIssues.length === 0) {
+          secIssues.push({ k: 'Health Check', v: '✓ No header/compatibility issues detected — clean progressive 8-bit SDR CFR video.', cls: 'c-ok', wide: true });
+        }
+        let vidFixBar = '';
+        if (canFixVideo || hasGps) {
+          vidFixBar = '<div style="display:flex; flex-wrap:wrap; gap:6px; padding:8px 12px 10px; border-top:1px solid var(--border);">' +
+            (canFixVideo ? '<button type="button" class="btn-act" data-fix-action="convert" style="flex:1; min-width:140px; padding:7px 10px; border-radius:8px; border:1px solid rgba(16,185,129,0.5); background:rgba(16,185,129,0.12); color:var(--emerald); font-family:var(--mono); font-size:10.5px; font-weight:800; cursor:pointer;">Fix via Clean Convert ↗</button>' : '') +
+            (hasGps ? '<button type="button" class="btn-act" data-fix-action="metadata" style="flex:1; min-width:130px; padding:7px 10px; border-radius:8px; border:1px solid rgba(219,10,64,0.5); background:rgba(219,10,64,0.12); color:var(--crimson); font-family:var(--mono); font-size:10.5px; font-weight:800; cursor:pointer;">Scrub GPS Metadata ↗</button>' : '') +
+          '</div>';
+        }
+
+        sectionsHtml.push(renderSection('1. Detected Issues & Compatibility', secIssues, vidFixBar));
+        const deepScanCardHtml = `
+          <section class="sec-card" id="sec-deep-frame-scan" style="border-color:rgba(252,209,22,0.35);">
+            <div class="sec-head">
+              <span class="sec-title">Deep Frame &amp; Audio Scan (Optional)</span>
+              <span class="sec-cnt" id="deep-scan-status">Ready</span>
+            </div>
+            <div style="padding:10px 12px; display:flex; flex-direction:column; gap:8px;">
+              <div style="font-size:11.5px; color:var(--muted); line-height:1.4;">Decodes every frame &amp; audio sample to pinpoint exact timestamps of stuck frames, black dropouts, silence gaps, clipping, dead stereo channels, and corrupt packets. Uncheck anything you don't need.</div>
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; font-size:11.5px;">
+                <label style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="chk-ds-freeze" checked style="accent-color:var(--crimson);"> Frozen Frames</label>
+                <label style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="chk-ds-black" checked style="accent-color:var(--crimson);"> Black Dropouts</label>
+                <label style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="chk-ds-silence" checked style="accent-color:var(--crimson);"> Audio Silence</label>
+                <label style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="chk-ds-clipping" checked style="accent-color:var(--crimson);"> Audio Clipping</label>
+                <label style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="chk-ds-deadch" checked style="accent-color:var(--crimson);"> Dead L/R Channel</label>
+                <label style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="chk-ds-corrupt" checked style="accent-color:var(--crimson);"> Corrupt Packets</label>
+              </div>
+              <button type="button" id="btn-run-deep-scan" data-scan-mode="video" style="padding:9px 12px; border-radius:8px; border:1px solid rgba(252,209,22,0.55); background:rgba(252,209,22,0.12); color:var(--gold-text); font-family:var(--mono); font-size:11.5px; font-weight:800; cursor:pointer;">Run Deep Frame Scan ▶</button>
+              <div id="deep-scan-results" style="display:none; flex-direction:column; gap:6px; padding-top:4px;"></div>
+            </div>
+          </section>
+        `;
+        sectionsHtml.push(deepScanCardHtml);
+        sectionsHtml.push(renderSection('2. File & Container', secContainer));
         sectionsHtml.push(renderSection('3. Video Stream v:0', secVideo));
         sectionsHtml.push(renderSection('4. Color, HDR & Hardware Decode', secColor));
         sectionsHtml.push(renderSection('5. Embedded Audio Stream a:0', secAudio));
         sectionsHtml.push(renderSection('6. Subtitles, Privacy & Tags', secExtra, renderRawTagsBlock(allTags)));
-        totalFields = secContainer.length + secVideo.length + secColor.length + secAudio.length + secExtra.length;
+        totalFields = secIssues.length + secContainer.length + secVideo.length + secColor.length + secAudio.length + secExtra.length;
 
       } else if (kind === 'audio') {
         // AUDIO-ONLY MODE: ~30 audio-specific fields, ZERO chroma / FPS / GOP / video resolution!
@@ -535,6 +609,34 @@
           { k: 'Tag Privacy Status', v: hasPriv ? (tagEntries.length + ' Embedded Tags Found') : 'Clean (No Tags) ✓', cls: hasPriv ? 'c-gold' : 'c-ok' }
         ];
 
+        const audIssues = [];
+        const aBrKbps = (Number(a.bit_rate) || Number(fmt.bit_rate) || 0) / 1000;
+        if (aBrKbps > 0 && aBrKbps < 96) {
+          audIssues.push({ k: 'ℹ Low Audio Bitrate (' + Math.round(aBrKbps) + ' kbps)', v: 'Heavily compressed audio — quality cannot be restored by upscaling bitrate.', cls: 'c-gold', wide: true });
+        }
+        if (audIssues.length === 0) {
+          audIssues.push({ k: 'Health Check', v: '✓ Audio container headers look clean. Run Deep Audio Scan below to check silence gaps, clipping, or dead channels.', cls: 'c-ok', wide: true });
+        }
+        sectionsHtml.push(renderSection('1. Detected Audio Issues', audIssues));
+        sectionsHtml.push(`
+          <section class="sec-card" id="sec-deep-frame-scan" style="border-color:rgba(252,209,22,0.35);">
+            <div class="sec-head">
+              <span class="sec-title">Deep Audio Scan (Optional)</span>
+              <span class="sec-cnt" id="deep-scan-status">Ready</span>
+            </div>
+            <div style="padding:10px 12px; display:flex; flex-direction:column; gap:8px;">
+              <div style="font-size:11.5px; color:var(--muted); line-height:1.4;">Scans the full audio track for dead silence gaps (exact timestamps), peak clipping (0 dB distortion), dead stereo channels, and corrupt packets.</div>
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; font-size:11.5px;">
+                <label style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="chk-ds-silence" checked style="accent-color:var(--crimson);"> Audio Silence</label>
+                <label style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="chk-ds-clipping" checked style="accent-color:var(--crimson);"> Clipping / Peak</label>
+                <label style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="chk-ds-deadch" checked style="accent-color:var(--crimson);"> Dead L/R Channel</label>
+                <label style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="chk-ds-corrupt" checked style="accent-color:var(--crimson);"> Corrupt Packets</label>
+              </div>
+              <button type="button" id="btn-run-deep-scan" data-scan-mode="audio" style="padding:9px 12px; border-radius:8px; border:1px solid rgba(252,209,22,0.55); background:rgba(252,209,22,0.12); color:var(--gold-text); font-family:var(--mono); font-size:11.5px; font-weight:800; cursor:pointer;">Run Deep Audio Scan ▶</button>
+              <div id="deep-scan-results" style="display:none; flex-direction:column; gap:6px; padding-top:4px;"></div>
+            </div>
+          </section>
+        `);
         sectionsHtml.push(renderSection('2. Audio Container & File', secAudioContainer));
         sectionsHtml.push(renderSection('3. Audio Stream a:0 Technical Specs', secAudioTech));
         sectionsHtml.push(renderSection('4. ID3 / Vorbis Tags & Privacy', secAudioTags, renderRawTagsBlock(allTags)));
@@ -594,6 +696,38 @@
 
         sectionsHtml.push(renderSection('2. Image File & Encoding', secImgFile));
         sectionsHtml.push(renderSection('3. Camera & Capture Optics (EXIF)', secCamera));
+        const photoIssues = [];
+        const hasPhotoGps = !!(exif.gpsCoords && exif.gpsCoords !== 'None');
+        const isWideGamut = /wide gamut|p3|adobe|uncalibrated/i.test(String(exif.colorSpace || ''));
+        if (hasPhotoGps) {
+          photoIssues.push({ k: '⚠ GPS Location Embedded', v: 'Contains GPS coordinates (' + exif.gpsCoords + ') — scrub EXIF before sharing.', cls: 'c-warn', wide: true });
+        }
+        if (isWideGamut) {
+          photoIssues.push({ k: 'ℹ Wide-Gamut Color Profile', v: 'Non-sRGB profile (' + exif.colorSpace + ') may look dull in apps that ignore ICC profiles.', cls: 'c-gold', wide: true });
+        }
+        if (photoIssues.length === 0) {
+          photoIssues.push({ k: 'Health Check', v: '✓ EXIF & color profile look clean. Run Pixel Integrity Check below to verify extension match & check for half-corrupt image data.', cls: 'c-ok', wide: true });
+        }
+        const photoFixBar = (hasPhotoGps || isWideGamut)
+          ? '<div style="display:flex; flex-wrap:wrap; gap:6px; padding:8px 12px 10px; border-top:1px solid var(--border);">' +
+            (isWideGamut ? '<button type="button" data-fix-action="convert" style="flex:1; padding:7px 10px; border-radius:8px; border:1px solid rgba(16,185,129,0.5); background:rgba(16,185,129,0.12); color:var(--emerald); font-family:var(--mono); font-size:10.5px; font-weight:800; cursor:pointer;">Convert to sRGB Copy ↗</button>' : '') +
+            (hasPhotoGps ? '<button type="button" data-fix-action="metadata" style="flex:1; padding:7px 10px; border-radius:8px; border:1px solid rgba(219,10,64,0.5); background:rgba(219,10,64,0.12); color:var(--crimson); font-family:var(--mono); font-size:10.5px; font-weight:800; cursor:pointer;">Scrub EXIF/GPS ↗</button>' : '') +
+            '</div>'
+          : '';
+        sectionsHtml.unshift(`
+          <section class="sec-card" id="sec-photo-integrity" style="border-color:rgba(252,209,22,0.35);">
+            <div class="sec-head">
+              <span class="sec-title">Deep Photo Integrity Check (Optional)</span>
+              <span class="sec-cnt" id="photo-scan-status">Ready</span>
+            </div>
+            <div style="padding:10px 12px; display:flex; flex-direction:column; gap:8px;">
+              <div style="font-size:11.5px; color:var(--muted); line-height:1.4;">Fully decodes image pixels to catch truncated / grey-bottom files and checks if the real image format matches its filename extension.</div>
+              <button type="button" id="btn-run-photo-scan" style="padding:9px 12px; border-radius:8px; border:1px solid rgba(252,209,22,0.55); background:rgba(252,209,22,0.12); color:var(--gold-text); font-family:var(--mono); font-size:11.5px; font-weight:800; cursor:pointer;">Verify Full Image Pixels ▶</button>
+              <div id="photo-scan-results" style="display:none; flex-direction:column; gap:6px; padding-top:4px;"></div>
+            </div>
+          </section>
+        `);
+        sectionsHtml.unshift(renderSection('1. Detected Photo Issues', photoIssues, photoFixBar));
         sectionsHtml.push(renderSection('4. Orientation, Timestamps & Privacy', secExifMeta, renderRawTagsBlock(allTags)));
         totalFields = secImgFile.length + secCamera.length + secExifMeta.length;
       }
@@ -859,6 +993,155 @@
     document.getElementById('btn-back').addEventListener('click', () => {
       window.location.href = 'conversion_vault_p1_home.html';
     });
+  </script>
+  <script>
+    function fmtTsShort(sec) {
+      if (sec == null || sec < 0 || !isFinite(sec)) return 'End';
+      const s = Math.floor(sec);
+      const m = Math.floor(s / 60);
+      const r = s % 60;
+      return m + ':' + String(r).padStart(2, '0');
+    }
+
+    document.addEventListener('click', (e) => {
+      const btn = e.target.closest('#btn-run-deep-scan');
+      if (!btn) return;
+      if (!lastReport || !lastReport.path) { showToast('Pick a video file first'); return; }
+      const isAudScan = btn.getAttribute('data-scan-mode') === 'audio';
+      const opts = {
+        audioOnly: isAudScan,
+        freeze: !isAudScan && !!(document.getElementById('chk-ds-freeze') && document.getElementById('chk-ds-freeze').checked),
+        black: !isAudScan && !!(document.getElementById('chk-ds-black') && document.getElementById('chk-ds-black').checked),
+        silence: !!(document.getElementById('chk-ds-silence') && document.getElementById('chk-ds-silence').checked),
+        clipping: !!(document.getElementById('chk-ds-clipping') && document.getElementById('chk-ds-clipping').checked),
+        deadChannel: !!(document.getElementById('chk-ds-deadch') && document.getElementById('chk-ds-deadch').checked),
+        corrupt: !!(document.getElementById('chk-ds-corrupt') && document.getElementById('chk-ds-corrupt').checked)
+      };
+      if (!opts.freeze && !opts.black && !opts.silence && !opts.clipping && !opts.deadChannel && !opts.corrupt) {
+        showToast('Select at least one check to run');
+        return;
+      }
+      if (!window.AndroidBridge || typeof window.AndroidBridge.scanVideoDeepIssuesAsync !== 'function') {
+        showToast('Deep Frame Scan runs inside Android APK');
+        return;
+      }
+      btn.disabled = true;
+      btn.textContent = 'Scanning frames... (please wait)';
+      const stEl = document.getElementById('deep-scan-status');
+      if (stEl) stEl.textContent = 'Scanning...';
+      const resEl = document.getElementById('deep-scan-results');
+      if (resEl) { resEl.style.display = 'none'; resEl.innerHTML = ''; }
+      window.AndroidBridge.scanVideoDeepIssuesAsync(lastReport.path, JSON.stringify(opts));
+    });
+
+
+    document.addEventListener('click', (e) => {
+      const pBtn = e.target.closest('#btn-run-photo-scan');
+      if (pBtn) {
+        if (!lastReport || !lastReport.path) { showToast('Pick a photo first'); return; }
+        if (!window.AndroidBridge || typeof window.AndroidBridge.verifyPhotoIntegrity !== 'function') {
+          showToast('Pixel check runs inside Android APK');
+          return;
+        }
+        const res = JSON.parse(window.AndroidBridge.verifyPhotoIntegrity(lastReport.path) || '{}');
+        const stEl = document.getElementById('photo-scan-status');
+        const resEl = document.getElementById('photo-scan-results');
+        if (!res || !res.ok) { showToast('Photo check failed'); return; }
+        const pRows = [];
+        if (!res.decodedOk) pRows.push({ k: '⚠ Corrupt Image File', v: 'Failed full pixel decode — image data is broken or unreadable.', cls: 'c-warn' });
+        if (res.truncatedTail) pRows.push({ k: '⚠ Truncated / Grey-Bottom JPEG', v: 'Bottom of image decoded as solid grey — file was likely cut off during download.', cls: 'c-warn' });
+        if (res.extMismatch) pRows.push({ k: '⚠ Mismatched Extension', v: 'Actual image format is ' + (res.realMime || 'unknown') + ' but saved as .' + (res.extension || '') + ' (some editors reject mismatched extensions).', cls: 'c-gold' });
+        if (stEl) stEl.textContent = pRows.length === 0 ? 'Clean ✓' : (pRows.length + ' issue(s)');
+        if (resEl) {
+          resEl.style.display = 'flex';
+          if (pRows.length === 0) {
+            resEl.innerHTML = '<div class="kv-cell" style="grid-column:1/-1; border-color:rgba(16,185,129,0.45);"><span class="kv-k">Pixel Check Result</span><span class="kv-v c-ok">✓ Full pixel decode succeeded &amp; extension matches real format (' + esc(res.realMime || res.extension || '') + ').</span></div>';
+          } else {
+            const fixBtn = res.extMismatch ? '<button type="button" data-fix-action="convert" style="padding:7px 10px; border-radius:8px; border:1px solid rgba(16,185,129,0.5); background:rgba(16,185,129,0.12); color:var(--emerald); font-family:var(--mono); font-size:10.5px; font-weight:800; cursor:pointer; margin-top:4px;">Re-Save with Correct Format ↗</button>' : '';
+            resEl.innerHTML = pRows.map(r => '<div class="kv-cell" style="grid-column:1/-1;"><span class="kv-k">' + esc(r.k) + '</span><span class="kv-v ' + (r.cls || '') + '">' + esc(r.v) + '</span></div>').join('') + fixBtn;
+          }
+        }
+        showToast(pRows.length === 0 ? '✓ Photo integrity clean' : ('Found ' + pRows.length + ' photo issue(s)'));
+        return;
+      }
+
+      const fixBtn = e.target.closest('[data-fix-action]');
+      if (fixBtn && lastReport && lastReport.path) {
+        const act = fixBtn.getAttribute('data-fix-action');
+        const filePayload = JSON.stringify([{ name: lastReport.filename || 'media', path: lastReport.path, sizeBytes: lastReport.sizeBytes || 0 }]);
+        try {
+          localStorage.setItem('cv_active_files', filePayload);
+          if (window.AndroidBridge && typeof window.AndroidBridge.setAppState === 'function') {
+            window.AndroidBridge.setAppState('cv_active_files', filePayload);
+          }
+        } catch (_) {}
+        const dest = act === 'metadata' ? 'conversion_vault_t1_metadata.html'
+          : (act === 'repair' ? 'conversion_vault_t8_integrity.html' : 'conversion_vault_p2a_single.html');
+        if (window.AndroidBridge && typeof window.AndroidBridge.navigate === 'function') {
+          window.AndroidBridge.navigate(dest);
+        } else {
+          window.location.href = dest;
+        }
+      }
+    });
+
+    window.onVaultDeepScanDone = function(res) {
+      const btn = document.getElementById('btn-run-deep-scan');
+      const stEl = document.getElementById('deep-scan-status');
+      const resEl = document.getElementById('deep-scan-results');
+      if (btn) { btn.disabled = false; btn.textContent = 'Re-Run Deep Frame Scan ▶'; }
+      if (!res || !res.ok) {
+        if (stEl) stEl.textContent = 'Failed';
+        showToast('Deep scan failed: ' + ((res && res.error) || 'Error'));
+        return;
+      }
+      const rows = [];
+      const freezes = Array.isArray(res.freezes) ? res.freezes : [];
+      const blacks = Array.isArray(res.blacks) ? res.blacks : [];
+      const silences = Array.isArray(res.silences) ? res.silences : [];
+      const corruptCount = Number(res.corruptCount) || 0;
+
+      if (freezes.length > 0) {
+        const list = freezes.slice(0, 8).map(x => fmtTsShort(x.start) + ' → ' + fmtTsShort(x.end) + (x.dur > 0 ? (' (' + x.dur.toFixed(1) + 's)') : '')).join(' · ');
+        rows.push({ k: '⚠ Frozen / Stuck Frames (' + freezes.length + ')', v: list + (freezes.length > 8 ? ' · +' + (freezes.length - 8) + ' more' : ''), cls: 'c-warn' });
+      }
+      if (blacks.length > 0) {
+        const list = blacks.slice(0, 8).map(x => fmtTsShort(x.start) + ' → ' + fmtTsShort(x.end) + ' (' + x.dur.toFixed(1) + 's)').join(' · ');
+        rows.push({ k: '⚠ Black Screen Dropouts (' + blacks.length + ')', v: list + (blacks.length > 8 ? ' · +' + (blacks.length - 8) + ' more' : ''), cls: 'c-gold' });
+      }
+      if (silences.length > 0) {
+        const list = silences.slice(0, 8).map(x => fmtTsShort(x.start) + ' → ' + fmtTsShort(x.end) + ' (' + x.dur.toFixed(1) + 's)').join(' · ');
+        rows.push({ k: 'ℹ Audio Silence Gaps (' + silences.length + ')', v: list + (silences.length > 8 ? ' · +' + (silences.length - 8) + ' more' : ''), cls: 'c-gold' });
+      }
+      if (res.isClipping) {
+        const mv = (typeof res.maxVolDb === 'number') ? (res.maxVolDb.toFixed(1) + ' dB') : '0.0 dB';
+        const mn = (typeof res.meanVolDb === 'number') ? (' · Mean ' + res.meanVolDb.toFixed(1) + ' dB') : '';
+        rows.push({ k: '⚠ Audio Clipping / Peaking', v: 'Peak hit ' + mv + mn + ' — audio may distort/crackle (fixable via Loudness Normalization).', cls: 'c-warn' });
+      }
+      if (res.deadChannelMsg) {
+        rows.push({ k: '⚠ Dead Stereo Channel', v: res.deadChannelMsg + ' (fixable by converting to Mono).', cls: 'c-warn' });
+      }
+      if (corruptCount > 0) {
+        const sample = (res.corruptSamples && res.corruptSamples[0]) ? (' — ' + res.corruptSamples[0]) : '';
+        rows.push({ k: '⚠ Corrupt / Decode Errors (' + corruptCount + ')', v: corruptCount + ' bitstream decode warning(s)' + sample, cls: 'c-warn' });
+      }
+
+      if (stEl) stEl.textContent = rows.length === 0 ? 'Clean ✓' : (rows.length + ' issue type' + (rows.length === 1 ? '' : 's'));
+      if (resEl) {
+        resEl.style.display = 'flex';
+        if (rows.length === 0) {
+          resEl.innerHTML = '<div class="kv-cell" style="grid-column:1/-1; border-color:rgba(16,185,129,0.45);"><span class="kv-k">Deep Frame Result</span><span class="kv-v c-ok">✓ Zero frozen frames, black dropouts, silence gaps, or corrupt packets found.</span></div>';
+        } else {
+          const fixBtns = '<div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:4px;">' +
+            (corruptCount > 0 ? '<button type="button" data-fix-action="repair" style="flex:1; padding:7px 10px; border-radius:8px; border:1px solid rgba(219,10,64,0.55); background:rgba(219,10,64,0.14); color:var(--crimson); font-family:var(--mono); font-size:10.5px; font-weight:800; cursor:pointer;">Repair in Integrity Tool ↗</button>' : '') +
+            '<button type="button" data-fix-action="convert" style="flex:1; padding:7px 10px; border-radius:8px; border:1px solid rgba(16,185,129,0.5); background:rgba(16,185,129,0.12); color:var(--emerald); font-family:var(--mono); font-size:10.5px; font-weight:800; cursor:pointer;">Re-Encode Clean Copy ↗</button>' +
+          '</div>';
+          resEl.innerHTML = rows.map(r => '<div class="kv-cell" style="grid-column:1/-1;"><span class="kv-k">' + esc(r.k) + '</span><span class="kv-v ' + (r.cls || '') + '">' + esc(r.v) + '</span></div>').join('') + fixBtns;
+        }
+      }
+      showToast(rows.length === 0 ? '✓ Deep scan clean' : ('Deep scan found ' + rows.length + ' issue(s)'));
+    };
+
   </script>
   <script src="vault-bridge.js"></script>
 </body>
