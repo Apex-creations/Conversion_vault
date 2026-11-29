@@ -1027,15 +1027,48 @@
       });
 
       document.getElementById('inp-search').addEventListener('input', renderList);
-      document.getElementById('sel-wf-sort').addEventListener('change', (e) => {
-        sortMode = e.target.value || 'default';
-        renderList();
-      });
+      const selWfSort = document.getElementById('sel-wf-sort');
+      if (selWfSort) {
+        (function restoreWfSort() {
+          let saved = '';
+          try {
+            if (window.AndroidBridge && typeof window.AndroidBridge.getAppState === 'function') {
+              saved = window.AndroidBridge.getAppState('cv_sort_workflows') || '';
+            }
+          } catch (_) {}
+          if (!saved) {
+            try { saved = localStorage.getItem('cv_sort_workflows') || ''; } catch (_) {}
+          }
+          if (saved && Array.from(selWfSort.options).some(o => o.value === saved)) {
+            sortMode = saved;
+            selWfSort.value = saved;
+          }
+        })();
+        selWfSort.addEventListener('change', (e) => {
+          sortMode = e.target.value || 'default';
+          try {
+            if (window.AndroidBridge && typeof window.AndroidBridge.setAppState === 'function') {
+              window.AndroidBridge.setAppState('cv_sort_workflows', sortMode);
+            }
+          } catch (_) {}
+          try { localStorage.setItem('cv_sort_workflows', sortMode); } catch (_) {}
+          renderList();
+        });
+      }
       document.getElementById('btn-wf-trash').addEventListener('click', () => {
         showTrash = !showTrash;
         selectedIds.clear();
         renderList();
       });
+      window.onVaultSystemBack = function() {
+        if (selectMode) {
+          selectMode = false;
+          selectedIds.clear();
+          renderList();
+          return true;
+        }
+        return false;
+      };
       document.getElementById('btn-wf-select').addEventListener('click', () => {
         selectMode = !selectMode;
         if (!selectMode) selectedIds.clear();

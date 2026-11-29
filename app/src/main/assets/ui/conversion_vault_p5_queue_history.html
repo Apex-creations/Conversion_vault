@@ -876,10 +876,47 @@
       }
     });
 
+    function loadSavedSort(key, fallback, selEl) {
+      let saved = '';
+      try {
+        if (window.AndroidBridge && typeof window.AndroidBridge.getAppState === 'function') {
+          saved = window.AndroidBridge.getAppState(key) || '';
+        }
+      } catch (_) {}
+      if (!saved) {
+        try { saved = localStorage.getItem(key) || ''; } catch (_) {}
+      }
+      if (saved && selEl && Array.from(selEl.options).some(o => o.value === saved)) {
+        selEl.value = saved;
+        return saved;
+      }
+      return fallback;
+    }
+    function saveSortPref(key, val) {
+      try {
+        if (window.AndroidBridge && typeof window.AndroidBridge.setAppState === 'function') {
+          window.AndroidBridge.setAppState(key, val);
+        }
+      } catch (_) {}
+      try { localStorage.setItem(key, val); } catch (_) {}
+    }
+
+    window.onVaultSystemBack = function() {
+      if (state.selectMode) {
+        state.selectMode = false;
+        state.selectedIds.clear();
+        render();
+        return true;
+      }
+      return false;
+    };
+
     const selSort = document.getElementById('sel-sort-jobs');
     if (selSort) {
+      state.sortBy = loadSavedSort('cv_sort_queue_history', 'date_desc', selSort);
       selSort.addEventListener('change', () => {
         state.sortBy = selSort.value || 'date_desc';
+        saveSortPref('cv_sort_queue_history', state.sortBy);
         render();
       });
     }

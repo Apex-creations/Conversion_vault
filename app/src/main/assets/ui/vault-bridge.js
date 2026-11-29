@@ -1422,8 +1422,29 @@
 
       const selPickSort = document.getElementById('sel-pick-sort');
       if (selPickSort) {
+        (function restorePickSort() {
+          let saved = '';
+          try {
+            if (window.AndroidBridge && typeof window.AndroidBridge.getAppState === 'function') {
+              saved = window.AndroidBridge.getAppState('cv_sort_pick') || '';
+            }
+          } catch (_) {}
+          if (!saved) {
+            try { saved = localStorage.getItem('cv_sort_pick') || ''; } catch (_) {}
+          }
+          if (saved && Array.from(selPickSort.options).some(o => o.value === saved)) {
+            pickSortMode = saved;
+            selPickSort.value = saved;
+          }
+        })();
         selPickSort.addEventListener('change', () => {
           pickSortMode = selPickSort.value || 'added';
+          try {
+            if (window.AndroidBridge && typeof window.AndroidBridge.setAppState === 'function') {
+              window.AndroidBridge.setAppState('cv_sort_pick', pickSortMode);
+            }
+          } catch (_) {}
+          try { localStorage.setItem('cv_sort_pick', pickSortMode); } catch (_) {}
           const sorted = sortPickedFiles(getActiveFiles());
           setActiveFiles(sorted.length > 1 ? 'multi' : 'single', sorted);
           renderUnifiedPickBasket();

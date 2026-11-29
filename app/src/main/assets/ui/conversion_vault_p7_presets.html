@@ -1461,10 +1461,43 @@
       } catch (_) {}
     }
 
-    document.getElementById('sel-preset-sort').addEventListener('change', function() {
-      state.sort = this.value || 'default';
-      render();
-    });
+    const selPresetSort = document.getElementById('sel-preset-sort');
+    if (selPresetSort) {
+      (function restorePresetSort() {
+        let saved = '';
+        try {
+          if (window.AndroidBridge && typeof window.AndroidBridge.getAppState === 'function') {
+            saved = window.AndroidBridge.getAppState('cv_sort_presets') || '';
+          }
+        } catch (_) {}
+        if (!saved) {
+          try { saved = localStorage.getItem('cv_sort_presets') || ''; } catch (_) {}
+        }
+        if (saved && Array.from(selPresetSort.options).some(o => o.value === saved)) {
+          state.sort = saved;
+          selPresetSort.value = saved;
+        }
+      })();
+      selPresetSort.addEventListener('change', function() {
+        state.sort = this.value || 'default';
+        try {
+          if (window.AndroidBridge && typeof window.AndroidBridge.setAppState === 'function') {
+            window.AndroidBridge.setAppState('cv_sort_presets', state.sort);
+          }
+        } catch (_) {}
+        try { localStorage.setItem('cv_sort_presets', state.sort); } catch (_) {}
+        render();
+      });
+    }
+    window.onVaultSystemBack = function() {
+      if (state.selectMode) {
+        state.selectMode = false;
+        state.selectedIds.clear();
+        render();
+        return true;
+      }
+      return false;
+    };
     document.getElementById('btn-preset-select').addEventListener('click', () => {
       state.selectMode = !state.selectMode;
       if (!state.selectMode) state.selectedIds.clear();

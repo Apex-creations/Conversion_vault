@@ -265,15 +265,20 @@ class MainActivity : AppCompatActivity() {
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                val curUrl = webView.url ?: ""
-                if (curUrl.contains("p4a_convert_single.html") || curUrl.contains("p4_convert_batch.html")) {
-                    loadUiPage("conversion_vault_p1_home.html")
-                } else if (curUrl.contains("p1_home.html")) {
-                    finish()
-                } else if (webView.canGoBack()) {
-                    webView.goBack()
-                } else {
-                    loadUiPage("conversion_vault_p1_home.html")
+                webView.evaluateJavascript(
+                    "(function(){try{return (typeof window.onVaultSystemBack==='function' && window.onVaultSystemBack()===true)?'1':'0';}catch(e){return '0';}})()"
+                ) { raw ->
+                    if (raw == "\"1\"" || raw == "1") return@evaluateJavascript
+                    val curUrl = webView.url ?: ""
+                    if (curUrl.contains("p4a_convert_single.html") || curUrl.contains("p4_convert_batch.html")) {
+                        loadUiPage("conversion_vault_p1_home.html")
+                    } else if (curUrl.contains("p1_home.html")) {
+                        finish()
+                    } else if (webView.canGoBack()) {
+                        webView.goBack()
+                    } else {
+                        loadUiPage("conversion_vault_p1_home.html")
+                    }
                 }
             }
         })

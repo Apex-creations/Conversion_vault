@@ -2842,8 +2842,28 @@
 
     const selBatchSort = document.getElementById('sel-batch-sort');
     if (selBatchSort) {
+      (function restoreBatchSort() {
+        let saved = '';
+        try {
+          if (window.AndroidBridge && typeof window.AndroidBridge.getAppState === 'function') {
+            saved = window.AndroidBridge.getAppState('cv_sort_batch') || '';
+          }
+        } catch (_) {}
+        if (!saved) {
+          try { saved = localStorage.getItem('cv_sort_batch') || ''; } catch (_) {}
+        }
+        if (saved && Array.from(selBatchSort.options).some(o => o.value === saved)) {
+          selBatchSort.value = saved;
+        }
+      })();
       selBatchSort.addEventListener('change', () => {
         const mode = selBatchSort.value || 'added';
+        try {
+          if (window.AndroidBridge && typeof window.AndroidBridge.setAppState === 'function') {
+            window.AndroidBridge.setAppState('cv_sort_batch', mode);
+          }
+        } catch (_) {}
+        try { localStorage.setItem('cv_sort_batch', mode); } catch (_) {}
         if (mode === 'name_asc') state.files.sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base' }));
         else if (mode === 'name_desc') state.files.sort((a, b) => String(b.name || '').localeCompare(String(a.name || ''), undefined, { sensitivity: 'base' }));
         else if (mode === 'size_desc') state.files.sort((a, b) => (b.sizeMB || 0) - (a.sizeMB || 0));
