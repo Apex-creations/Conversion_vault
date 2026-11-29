@@ -359,6 +359,8 @@ class AndroidBridge(
                     put("pixFmt", colorSpaceLbl)
                     put("width", w)
                     put("height", h)
+                    put("rotation", rotDeg)
+                    put("orientation", orientLbl)
                     put("megapixels", mp)
                     put("fps", 0.0)
                     put("colorSpace", colorSpaceLbl)
@@ -387,8 +389,18 @@ class AndroidBridge(
             try {
                 mmr.setDataSource(file.absolutePath)
                 val durMs = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
-                val w = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
-                val h = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
+                val rawW = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
+                val rawH = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
+                val rotDeg = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+                val swapDims = (kotlin.math.abs(rotDeg) % 180 == 90)
+                val w = if (swapDims) rawH else rawW
+                val h = if (swapDims) rawW else rawH
+                val orientLbl = when {
+                    w > 0 && h > 0 && h > w -> "Portrait ($rotDeg°)"
+                    w > 0 && h > 0 && w > h -> "Landscape ($rotDeg°)"
+                    w > 0 && h > 0 -> "Square ($rotDeg°)"
+                    else -> "$rotDeg°"
+                }
                 val br = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)?.toLongOrNull() ?: 0L
                 val fps = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CAPTURE_FRAMERATE)?.toDoubleOrNull() ?: 0.0
                 val mime = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_MIMETYPE) ?: ext
@@ -769,12 +781,56 @@ class AndroidBridge(
                 else -> if (colorRangeRaw.isBlank()) "—" else colorRangeRaw
             }
             val chaptersArr = rawProps.optJSONArray("chapters")
+            val extLow = file.extension.lowercase(Locale.US)
+            val exactFmtName = when (extLow) {
+                "mp4" -> "MP4"
+                "m4v" -> "M4V"
+                "mov" -> "MOV"
+                "mkv" -> "MKV"
+                "webm" -> "WebM"
+                "avi" -> "AVI"
+                "ts", "m2ts" -> "MPEG-TS"
+                "flv" -> "FLV"
+                "3gp" -> "3GP"
+                "mp3" -> "MP3"
+                "m4a" -> "M4A"
+                "opus" -> "Opus"
+                "ogg" -> "OGG"
+                "flac" -> "FLAC"
+                "wav" -> "WAV"
+                "aac" -> "AAC"
+                else -> if (extLow.isNotBlank()) extLow.uppercase(Locale.US) else (info.format ?: fmtObj.optString("format_name", "unknown"))
+            }
+            var vRotDeg = vObj?.optJSONObject("tags")?.optString("rotate", "")?.toIntOrNull() ?: 0
+            if (vRotDeg == 0) {
+                val sdArr = vObj?.optJSONArray("side_data_list")
+                if (sdArr != null) {
+                    for (si in 0 until sdArr.length()) {
+                        val sd = sdArr.optJSONObject(si) ?: continue
+                        if (sd.has("rotation")) {
+                            vRotDeg = sd.optInt("rotation", 0)
+                            break
+                        }
+                    }
+                }
+            }
+            val rawVW = vObj?.optInt("width", 0) ?: 0
+            val rawVH = vObj?.optInt("height", 0) ?: 0
+            val swapV = (kotlin.math.abs(vRotDeg) % 180 == 90)
+            val dispVW = if (swapV) rawVH else rawVW
+            val dispVH = if (swapV) rawVW else rawVH
+            val vOrientLbl = when {
+                dispVW > 0 && dispVH > 0 && dispVH > dispVW -> "Portrait ($vRotDeg°)"
+                dispVW > 0 && dispVH > 0 && dispVW > dispVH -> "Landscape ($vRotDeg°)"
+                dispVW > 0 && dispVH > 0 -> "Square ($vRotDeg°)"
+                else -> "$vRotDeg°"
+            }
 
             JSONObject().apply {
                 put("ok", true)
                 put("path", path)
                 put("filename", file.name)
-                put("format", info.format ?: fmtObj.optString("format_name", "unknown"))
+                put("format", exactFmtName)
                 put("formatLongName", fmtObj.optString("format_long_name", "—"))
                 put("startTime", fmtObj.optString("start_time", "0.0s"))
                 put("durationSec", info.duration?.toDoubleOrNull() ?: fmtObj.optString("duration", "0").toDoubleOrNull() ?: 0.0)
@@ -800,8 +856,10 @@ class AndroidBridge(
                 put("sar", vObj?.optString("sample_aspect_ratio", "—")?.ifBlank { "—" } ?: "—")
                 put("dar", vObj?.optString("display_aspect_ratio", "—")?.ifBlank { "—" } ?: "—")
                 put("videoBitrate", vObj?.optString("bit_rate", "0")?.toLongOrNull() ?: 0L)
-                put("width", vObj?.optInt("width", 0) ?: 0)
-                put("height", vObj?.optInt("height", 0) ?: 0)
+                put("width", dispVW)
+                put("height", dispVH)
+                put("rotation", vRotDeg)
+                put("orientation", vOrientLbl)
                 put("fps", fpsVal)
                 put("colorSpace", vObj?.optString("color_space", "—")?.ifBlank { "—" } ?: "—")
                 put("colorTransfer", vObj?.optString("color_transfer", "—")?.ifBlank { "—" } ?: "—")
@@ -818,8 +876,8 @@ class AndroidBridge(
                 put("audioBitrate", aObj?.optString("bit_rate", "0")?.toLongOrNull() ?: 0L)
                 put("allTags", allTags)
                 put("tagsCount", allTags.length())
-                var finalW = vObj?.optInt("width", 0) ?: 0
-                var finalH = vObj?.optInt("height", 0) ?: 0
+                var finalW = dispVW
+                var finalH = dispVH
                 var cameraModel = ""
                 var exifOrient = ""
                 var gpsCoords = ""

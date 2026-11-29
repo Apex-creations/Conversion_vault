@@ -2376,25 +2376,45 @@
               const aCodec = vCfg.audioCodec || 'aac';
               const aBr = vCfg.audioBr || '192k';
               const vfList = [];
-              if (vCfg.scale === '720') vfList.push('scale=-2:720');
-              else if (vCfg.scale === '480') vfList.push('scale=-2:480');
-              else if (vCfg.scale === '1080_v') vfList.push('scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2');
+              const scKey = String(vCfg.scale || 'original').toLowerCase().replace(/p$/, '');
+              const isPortSrc = (Number(f.height) > 0 && Number(f.width) > 0 && Number(f.height) > Number(f.width));
+              if (scKey === '2160' || scKey === '1440' || scKey === '1080' || scKey === '720' || scKey === '480') {
+                vfList.push(isPortSrc ? ('scale=' + scKey + ':-2') : ('scale=-2:' + scKey));
+              } else if (scKey === '1080_v') {
+                vfList.push('scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2');
+              }
               if (vCfg.orient === '90cw') vfList.push('transpose=1');
               else if (vCfg.orient === '90ccw') vfList.push('transpose=2');
               else if (vCfg.orient === '180') vfList.push('transpose=1,transpose=1');
               else if (vCfg.orient === 'hflip') vfList.push('hflip');
+              else if (vCfg.orient === 'vflip') vfList.push('vflip');
+              if (vCfg.vfilter === 'hqdn3d') vfList.push('hqdn3d=4:3:6:4.5');
+              else if (vCfg.vfilter === 'unsharp') vfList.push('unsharp=5:5:0.8:5:5:0.0');
+              else if (vCfg.vfilter === 'yadif') vfList.push('yadif');
+              if (vCfg.speed && vCfg.speed !== '1.0') {
+                const sp = parseFloat(vCfg.speed) || 1.0;
+                vfList.push('setpts=' + (1 / sp).toFixed(3) + '*PTS');
+              }
               const vfFlag = vfList.length ? (' -vf "' + vfList.join(',') + '"') : '';
               const fpsFlag = (vCfg.fps && vCfg.fps !== 'original') ? (' -r ' + vCfg.fps) : '';
-              const aPart = aCodec === 'none' ? '-an' : (aCodec === 'copy' ? '-c:a copy' : (aCodec === 'flac' ? '-c:a flac' : ('-c:a ' + aCodec + ' -b:a ' + aBr)));
+              const gopFlag = (vCfg.gop && vCfg.gop !== 'auto') ? (' -g ' + parseInt(vCfg.gop, 10)) : '';
+              const bfFlag = (vCfg.bframes !== undefined && vCfg.bframes !== '' && vCfg.bframes !== 'auto') ? (' -bf ' + parseInt(vCfg.bframes, 10)) : '';
+              const tuneFlag = (vCfg.tune && vCfg.tune !== 'none') ? (' -tune ' + vCfg.tune) : '';
+              const maxrateFlag = (vCfg.rcMode === 'crf_cap' && Number(vCfg.maxrate) > 0) ? (' -maxrate ' + Number(vCfg.maxrate) + 'M -bufsize ' + (Number(vCfg.maxrate) * 2) + 'M') : '';
+              const pixFmtEff = (vCfg.pixfmt === 'tonemap' || !vCfg.pixfmt) ? 'yuv420p' : vCfg.pixfmt;
+              const arFlag = (aCodec !== 'none' && aCodec !== 'copy' && vCfg.audioAr && vCfg.audioAr !== 'keep') ? (' -ar ' + vCfg.audioAr) : '';
+              const chMap = { mono: '1', stereo: '2', '5.1': '6' };
+              const acFlag = (aCodec !== 'none' && aCodec !== 'copy' && vCfg.audioCh && chMap[vCfg.audioCh]) ? (' -ac ' + chMap[vCfg.audioCh]) : '';
+              const aPart = aCodec === 'none' ? '-an' : (aCodec === 'copy' ? '-c:a copy' : (aCodec === 'flac' ? ('-c:a flac' + arFlag + acFlag) : ('-c:a ' + aCodec + ' -b:a ' + aBr + arFlag + acFlag)));
               const subFlag = vCfg.subMode === 'strip' ? ' -sn' : (vCfg.subMode === 'copy' ? ' -c:s copy' : '');
-              const effVidMeta = wfMetaPolicy !== 'preset' ? wfMetaPolicy : (vCfg.meta || (savedSettings.defaultMetadataPolicy === 'forensic' ? 'deep' : (savedSettings.defaultMetadataPolicy || 'wipe')));
+              const effVidMeta = wfMetaPolicy !== 'preset' ? wfMetaPolicy : (vCfg.meta || (savedSettings.defaultMetadataPolicy === 'forensic' ? 'deep' : (savedSettings.defaultMetadataPolicy === 'keep' ? 'keep' : 'wipe')));
               const metaFlag = effVidMeta === 'deep' ? ' -map_metadata -1 -map_chapters -1 -fflags +bitexact'
                 : (effVidMeta === 'wipe' ? ' -map_metadata -1'
                 : (effVidMeta === 'gps' ? ' -metadata location= -metadata location-eng= -metadata com.apple.quicktime.location.ISO6709=' : ''));
               const fastPart = (ext === 'mp4' && vCfg.faststart !== 'standard') ? ' -movflags +faststart' : '';
               args = vCodec === 'copy'
                 ? ('-y -i {INPUT} -c copy' + subFlag + metaFlag + fastPart + ' {OUTPUT}')
-                : ('-y -i {INPUT} -c:v ' + vCodec + ' -pix_fmt ' + (vCfg.pixfmt || 'yuv420p') + ' -crf ' + crf + ' -preset ' + preset + vfFlag + fpsFlag + ' ' + aPart + subFlag + metaFlag + fastPart + ' {OUTPUT}');
+                : ('-y -i {INPUT} -c:v ' + vCodec + ' -pix_fmt ' + pixFmtEff + ' -crf ' + crf + maxrateFlag + ' -preset ' + preset + tuneFlag + gopFlag + bfFlag + vfFlag + fpsFlag + ' ' + aPart + subFlag + metaFlag + fastPart + ' {OUTPUT}');
               outDir = (activeWf.video && activeWf.video.outputDir) || '';
             }
 
@@ -2588,25 +2608,41 @@
             const ssFlag = (tr.ok && tr.startSec > 0) ? (' -ss ' + vCfg.trimStart) : '';
             const toFlag = (tr.ok && tr.endSec != null) ? (' -to ' + vCfg.trimEnd) : '';
             const vfList = [];
-            if (vCfg.scale === '720') vfList.push('scale=-2:720');
-            else if (vCfg.scale === '480') vfList.push('scale=-2:480');
-            else if (vCfg.scale === '1080_v') vfList.push('scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2');
+            const scKey = String(vCfg.scale || 'original').toLowerCase().replace(/p$/, '');
+            const isPortSrc = (Number(f.height) > 0 && Number(f.width) > 0 && Number(f.height) > Number(f.width));
+            if (scKey === '2160' || scKey === '1440' || scKey === '1080' || scKey === '720' || scKey === '480') {
+              vfList.push(isPortSrc ? ('scale=' + scKey + ':-2') : ('scale=-2:' + scKey));
+            } else if (scKey === '1080_v') {
+              vfList.push('scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2');
+            }
             if (vCfg.orient === '90cw') vfList.push('transpose=1');
             else if (vCfg.orient === '90ccw') vfList.push('transpose=2');
             else if (vCfg.orient === '180') vfList.push('transpose=1,transpose=1');
             else if (vCfg.orient === 'hflip') vfList.push('hflip');
+            else if (vCfg.orient === 'vflip') vfList.push('vflip');
+            if (vCfg.vfilter === 'hqdn3d') vfList.push('hqdn3d=4:3:6:4.5');
+            else if (vCfg.vfilter === 'unsharp') vfList.push('unsharp=5:5:0.8:5:5:0.0');
+            else if (vCfg.vfilter === 'yadif') vfList.push('yadif');
             if (vCfg.speed && vCfg.speed !== '1.0') {
               const sp = parseFloat(vCfg.speed) || 1.0;
               vfList.push('setpts=' + (1 / sp).toFixed(3) + '*PTS');
             }
             const vfFlag = vfList.length ? (' -vf "' + vfList.join(',') + '"') : '';
             const fpsFlag = (vCfg.fps && vCfg.fps !== 'original') ? (' -r ' + vCfg.fps) : '';
+            const gopFlag = (vCfg.gop && vCfg.gop !== 'auto') ? (' -g ' + parseInt(vCfg.gop, 10)) : '';
+            const bfFlag = (vCfg.bframes !== undefined && vCfg.bframes !== '' && vCfg.bframes !== 'auto') ? (' -bf ' + parseInt(vCfg.bframes, 10)) : '';
+            const tuneFlag = (vCfg.tune && vCfg.tune !== 'none') ? (' -tune ' + vCfg.tune) : '';
+            const maxrateFlag = (vCfg.rcMode === 'crf_cap' && Number(vCfg.maxrate) > 0) ? (' -maxrate ' + Number(vCfg.maxrate) + 'M -bufsize ' + (Number(vCfg.maxrate) * 2) + 'M') : '';
+            const pixFmtEff = (vCfg.pixfmt === 'tonemap' || !vCfg.pixfmt) ? 'yuv420p' : vCfg.pixfmt;
             const afList = [];
             if (vCfg.audioNorm === 'loudnorm') afList.push('loudnorm=I=-14:TP=-1.5:LRA=11');
             if (vCfg.audioGain && vCfg.audioGain !== '0dB') afList.push('volume=' + vCfg.audioGain);
             if (vCfg.speed && vCfg.speed !== '1.0') afList.push('atempo=' + vCfg.speed);
             const afFlag = (aCodec !== 'none' && aCodec !== 'copy' && afList.length) ? (' -af "' + afList.join(',') + '"') : '';
-            const aPart = aCodec === 'none' ? '-an' : (aCodec === 'copy' ? '-c:a copy' : (aCodec === 'flac' ? '-c:a flac' : ('-c:a ' + aCodec + ' -b:a ' + aBr)));
+            const arFlag = (aCodec !== 'none' && aCodec !== 'copy' && vCfg.audioAr && vCfg.audioAr !== 'keep') ? (' -ar ' + vCfg.audioAr) : '';
+            const chMap = { mono: '1', stereo: '2', '5.1': '6' };
+            const acFlag = (aCodec !== 'none' && aCodec !== 'copy' && vCfg.audioCh && chMap[vCfg.audioCh]) ? (' -ac ' + chMap[vCfg.audioCh]) : '';
+            const aPart = aCodec === 'none' ? '-an' : (aCodec === 'copy' ? '-c:a copy' : (aCodec === 'flac' ? ('-c:a flac' + arFlag + acFlag) : ('-c:a ' + aCodec + ' -b:a ' + aBr + arFlag + acFlag)));
             const subFlag = vCfg.subMode === 'strip' ? ' -sn' : (vCfg.subMode === 'copy' ? ' -c:s copy' : '');
             const effVidMeta = vCfg.meta || (savedSettings.defaultMetadataPolicy === 'forensic' ? 'deep' : (savedSettings.defaultMetadataPolicy || 'wipe'));
             const metaFlag = effVidMeta === 'deep' ? ' -map_metadata -1 -map_chapters -1 -fflags +bitexact'
@@ -2617,7 +2653,7 @@
             const thFlag = (thNum >= 1 && thNum <= 16) ? (' -threads ' + thNum) : '';
             args = vCodec === 'copy'
               ? ('-y' + thFlag + ssFlag + toFlag + ' -i {INPUT} -c copy' + subFlag + metaFlag + fastPart + ' {OUTPUT}')
-              : ('-y' + thFlag + ssFlag + toFlag + ' -i {INPUT} -c:v ' + vCodec + ' -pix_fmt ' + (vCfg.pixfmt || 'yuv420p') + ' -crf ' + crf + ' -preset ' + preset + vfFlag + fpsFlag + ' ' + aPart + afFlag + subFlag + metaFlag + fastPart + ' {OUTPUT}');
+              : ('-y' + thFlag + ssFlag + toFlag + ' -i {INPUT} -c:v ' + vCodec + ' -pix_fmt ' + pixFmtEff + ' -crf ' + crf + maxrateFlag + ' -preset ' + preset + tuneFlag + gopFlag + bfFlag + vfFlag + fpsFlag + ' ' + aPart + afFlag + subFlag + metaFlag + fastPart + ' {OUTPUT}');
           }
 
           // Compute effective outputDir & subBucket from Output Destination UI + saved Settings

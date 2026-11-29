@@ -339,12 +339,28 @@
         const avgFps = parseFrac(v.avg_frame_rate);
         const rFps = parseFrac(v.r_frame_rate);
         const isVfr = avgFps > 0 && rFps > 0 && Math.abs(avgFps - rFps) > 0.35;
-        const w = Number(v.width) || 0;
-        const h = Number(v.height) || 0;
-        const cw = Number(v.coded_width) || w;
-        const ch = Number(v.coded_height) || h;
+        const rawW = Number(v.width) || 0;
+        const rawH = Number(v.height) || 0;
+        const rotStr = getVideoRotation(v);
+        const rotNum = parseInt(String(rotStr || '0').replace(/[^\d-]/g, ''), 10) || 0;
+        const isRot90 = (Math.abs(rotNum) % 180 === 90);
+        const w = isRot90 ? rawH : rawW;
+        const h = isRot90 ? rawW : rawH;
+        const cw = Number(v.coded_width) || rawW;
+        const ch = Number(v.coded_height) || rawH;
         const g = gcd(w, h);
-        const dar = (v.display_aspect_ratio && v.display_aspect_ratio !== '0:1') ? v.display_aspect_ratio : (w && h ? ((w / g) + ':' + (h / g)) : '—');
+        const dar = (w && h) ? ((w / g) + ':' + (h / g)) : ((v.display_aspect_ratio && v.display_aspect_ratio !== '0:1') ? v.display_aspect_ratio : '—');
+        const orientLabel = (w && h)
+          ? (h > w ? ('Portrait (Vertical) · ' + rotStr) : (w > h ? ('Landscape (Horizontal) · ' + rotStr) : ('Square · ' + rotStr)))
+          : rotStr;
+        const extClean = String(report.extension || (fname.includes('.') ? fname.split('.').pop() : '') || '').toLowerCase();
+        const EXACT_FMT_MAP = {
+          mp4: 'MP4 (MPEG-4 Part 14)', m4v: 'M4V (MPEG-4 Video)', mov: 'MOV (QuickTime)',
+          mkv: 'MKV (Matroska Video)', webm: 'WebM (VP8/VP9/AV1)', avi: 'AVI (Audio Video Interleave)',
+          ts: 'MPEG-TS (Transport Stream)', m2ts: 'M2TS (Blu-ray Stream)', flv: 'FLV (Flash Video)',
+          '3gp': '3GP (3GPP Mobile Video)', ogv: 'OGV (Ogg Video)', wmv: 'WMV (Windows Media)'
+        };
+        const exactFileFmt = EXACT_FMT_MAP[extClean] || (extClean ? extClean.toUpperCase() : (fmt.format_name || '—'));
         const bitDepth = bitDepthFromStream(v);
         const chroma = chromaFromPixFmt(v.pix_fmt);
         const levelNum = Number(v.level);
@@ -386,63 +402,49 @@
         const privLbl = hasGps ? 'High (GPS + Tags)' : (hasDevice ? 'Moderate (Device Tags)' : (tagEntries.length > 0 ? 'Low (' + tagEntries.length + ' tags)' : 'Clean ✓'));
         const privCls = hasGps ? 'c-warn' : (hasDevice ? 'c-gold' : 'c-ok');
 
-        // Section 2: Container & Muxer (10 fields)
+        // Section 2: File & Container
         const secContainer = [
-          { k: 'Format Name', v: fmt.format_name || report.extension || '—' },
-          { k: 'Format Long Name', v: fmt.format_long_name || '—' },
-          { k: 'Major Brand', v: fmtTags.major_brand || '—' },
-          { k: 'Compatible Brands', v: fmtTags.compatible_brands || '—' },
-          { k: 'Exact Byte Size', v: fmtBytes(report.sizeBytes || fmt.size) },
+          { k: 'File Format', v: exactFileFmt },
+          { k: 'File Size', v: fmtBytes(report.sizeBytes || fmt.size) },
           { k: 'Duration', v: fmtDuration(fmt.duration || v.duration) },
-          { k: 'Start Time', v: fmt.start_time ? (Number(fmt.start_time).toFixed(3) + 's') : '0.000s' },
           { k: 'Overall Bitrate', v: fmtBitrate(fmt.bit_rate) },
-          { k: 'Streams (V/A/S/D)', v: `${videoStreams.length}V · ${audioStreams.length}A · ${subStreams.length}S · ${dataStreams.length}D (${streams.length} total)` },
-          { k: 'Chapters / Probe Score', v: `${chapters.length} ch · Score ${fmt.probe_score || '—'}` }
+          { k: 'Streams (V/A/S)', v: `${videoStreams.length} Video · ${audioStreams.length} Audio` + (subStreams.length ? ` · ${subStreams.length} Sub` : '') },
+          ...(chapters.length > 0 ? [{ k: 'Chapters', v: chapters.length + ' chapters' }] : [])
         ];
 
-        // Section 3: Video Stream v:0 (18 fields)
+        // Section 3: Video Stream v:0
         const secVideo = [
-          { k: 'Codec & FourCC Tag', v: (v.codec_name || '—').toUpperCase() + (v.codec_tag_string && v.codec_tag_string !== '[0][0][0][0]' ? ' (' + v.codec_tag_string + ')' : '') },
-          { k: 'Codec Long Name', v: v.codec_long_name || '—' },
-          { k: 'Profile & Level', v: (v.profile || '—') + (levelStr !== '—' ? ' @ ' + levelStr : '') },
+          { k: 'Video Codec', v: (v.codec_name || '—').toUpperCase() + (v.codec_tag_string && v.codec_tag_string !== '[0][0][0][0]' ? ' (' + v.codec_tag_string + ')' : '') },
           { k: 'Display Resolution', v: (w && h) ? `${w} × ${h} (${((w * h) / 1e6).toFixed(2)} MP)` : '—' },
-          { k: 'Coded Dimensions', v: (cw && ch) ? `${cw} × ${ch}` : '—' },
-          { k: 'SAR / DAR Aspect', v: `${v.sample_aspect_ratio || '1:1'} · ${dar}` },
-          { k: 'Avg Frame Rate', v: avgFps > 0 ? (avgFps.toFixed(3).replace(/\.?0+$/, '') + ' fps (' + v.avg_frame_rate + ')') : '—' },
-          { k: 'Real Base FPS', v: rFps > 0 ? (rFps.toFixed(3).replace(/\.?0+$/, '') + ' fps (' + v.r_frame_rate + ')') : '—' },
-          { k: 'Frame Rate Mode', v: isVfr ? 'VFR (Variable)' : (avgFps > 0 ? 'CFR (Constant)' : '—'), cls: isVfr ? 'c-gold' : 'c-ok' },
-          { k: 'Total Frames', v: v.nb_frames ? Number(v.nb_frames).toLocaleString() + ' frames' : '—' },
-          { k: 'Pixel Format', v: v.pix_fmt || '—' },
-          { k: 'Bit Depth', v: bitDepth },
-          { k: 'Chroma Subsampling', v: chroma },
-          { k: 'Chroma Location', v: v.chroma_location || '—' },
+          { k: 'Orientation', v: orientLabel },
+          ...((cw !== w || ch !== h) ? [{ k: 'Coded Dimensions', v: `${cw} × ${ch}` }] : []),
+          { k: 'Aspect Ratio', v: dar },
+          { k: 'Frame Rate', v: avgFps > 0 ? (avgFps.toFixed(2).replace(/\.?0+$/, '') + ' fps') : (rFps > 0 ? (rFps.toFixed(2).replace(/\.?0+$/, '') + ' fps') : '—') },
+          { k: 'Frame Rate Mode', v: isVfr ? ('VFR (Base ' + rFps.toFixed(2).replace(/\.?0+$/, '') + ' fps)') : (avgFps > 0 ? 'CFR (Constant)' : '—'), cls: isVfr ? 'c-gold' : 'c-ok' },
+          ...(v.nb_frames ? [{ k: 'Total Frames', v: Number(v.nb_frames).toLocaleString() + ' frames' }] : []),
+          { k: 'Video Bitrate', v: fmtBitrate(v.bit_rate || fmt.bit_rate) },
+          { k: 'Pixel Format & Depth', v: (v.pix_fmt || '—') + ' · ' + bitDepth + ' (' + chroma + ')' },
+          { k: 'Scan Order', v: (!v.field_order || v.field_order === 'progressive') ? 'Progressive' : ('Interlaced (' + v.field_order + ')') },
           { k: 'Frame Structure', v: frameStruct },
-          { k: 'Scan / Field Order', v: (!v.field_order || v.field_order === 'progressive') ? 'Progressive' : ('Interlaced (' + v.field_order + ')') },
-          { k: 'Rotation Matrix', v: getVideoRotation(v) },
-          { k: 'Video Bitrate / TBN', v: fmtBitrate(v.bit_rate) + ' · tbn ' + (v.time_base || '—') }
+          ...((v.profile && String(v.profile).toLowerCase() !== 'unknown') ? [{ k: 'Profile & Level', v: v.profile + (levelStr !== '—' ? ' @ ' + levelStr : '') }] : [])
         ];
 
-        // Section 4: Color, HDR & Hardware Decode (6 fields)
+        // Section 4: Color, HDR & Hardware Decode
         const isHdr = /smpte2084|arib-std-b67/i.test(String(v.color_transfer || '')) || /bt2020/i.test(String(v.color_primaries || ''));
         const secColor = [
-          { k: 'Color Primaries', v: v.color_primaries || '—' },
-          { k: 'Transfer (SDR/HDR)', v: (v.color_transfer || '—') + (isHdr ? ' (HDR)' : ''), cls: isHdr ? 'c-gold' : '' },
-          { k: 'Color Space Matrix', v: v.color_space || '—' },
+          { k: 'Color Space', v: v.color_space || v.color_primaries || '—' },
+          { k: 'Transfer (SDR/HDR)', v: (v.color_transfer || 'SDR') + (isHdr ? ' (HDR)' : ' (SDR)'), cls: isHdr ? 'c-gold' : '' },
           { k: 'Color Range', v: colorRangeLabel(v.color_range) },
-          { k: 'Closed Captions / Side Data', v: (v.closed_captions ? 'Yes' : 'None') + ' · ' + ((v.side_data_list && v.side_data_list.length) || 0) + ' side data' },
           { k: 'MediaCodec HW Decode', v: hwLabel, cls: hwCls }
         ];
 
-        // Section 5: Audio Track a:0 (8 fields)
+        // Section 5: Audio Track a:0
         const secAudio = a ? [
-          { k: 'Audio Codec & Tag', v: (a.codec_name || '—').toUpperCase() + (a.codec_tag_string && a.codec_tag_string !== '[0][0][0][0]' ? ' (' + a.codec_tag_string + ')' : '') },
-          { k: 'Audio Profile', v: a.profile || '—' },
+          { k: 'Audio Codec', v: (a.codec_name || '—').toUpperCase() + (a.codec_tag_string && a.codec_tag_string !== '[0][0][0][0]' ? ' (' + a.codec_tag_string + ')' : '') },
           { k: 'Sample Rate', v: a.sample_rate ? (Number(a.sample_rate).toLocaleString() + ' Hz') : '—' },
-          { k: 'Sample Fmt / Depth', v: (a.sample_fmt || '—') + (a.bits_per_sample ? (' · ' + a.bits_per_sample + '-bit') : (a.bits_per_raw_sample ? (' · ' + a.bits_per_raw_sample + '-bit') : '')) },
-          { k: 'Channels & Layout', v: (a.channels ? a.channels + ' ch' : '—') + (a.channel_layout ? ' · ' + a.channel_layout : '') },
+          { k: 'Channels', v: (a.channels ? a.channels + ' ch' : '—') + (a.channel_layout ? ' · ' + a.channel_layout : '') },
           { k: 'Audio Bitrate', v: fmtBitrate(a.bit_rate) },
-          { k: 'Timebase / Packets', v: (a.time_base || '—') + (a.nb_frames ? (' · ' + Number(a.nb_frames).toLocaleString() + ' pkts') : '') },
-          { k: 'Language / Start', v: ((a.tags && a.tags.language) || 'und') + ' · ' + (a.start_time ? Number(a.start_time).toFixed(3) + 's' : '0.000s') }
+          ...((a.tags && a.tags.language && a.tags.language !== 'und') ? [{ k: 'Language', v: a.tags.language }] : [])
         ] : [
           { k: 'Audio Track', v: 'No audio track detected (Video Only / Muted)', wide: true }
         ];
@@ -496,10 +498,8 @@
         // Section 2: Audio Container & File (8 fields)
         const secAudioContainer = [
           { k: 'Container Format', v: fmt.format_name || report.extension || '—' },
-          { k: 'Format Long Name', v: fmt.format_long_name || '—' },
           { k: 'Exact Byte Size', v: fmtBytes(report.sizeBytes || fmt.size) },
           { k: 'Duration', v: fmtDuration(fmt.duration || a.duration) },
-          { k: 'Start Time', v: fmt.start_time ? (Number(fmt.start_time).toFixed(3) + 's') : '0.000s' },
           { k: 'Overall Bitrate', v: fmtBitrate(fmt.bit_rate) },
           { k: 'Total Streams', v: `${audioStreams.length} Audio · ${artStreams.length} Cover Art (${streams.length} total)` },
           { k: 'Embedded Cover Art', v: artStreams.length > 0 ? ('Yes (' + (artStreams[0].codec_name || 'img').toUpperCase() + (artStreams[0].width ? ' · ' + artStreams[0].width + '×' + artStreams[0].height : '') + ')') : 'None', cls: artStreams.length > 0 ? 'c-sky' : '' }
