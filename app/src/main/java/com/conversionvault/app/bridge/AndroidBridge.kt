@@ -2072,9 +2072,12 @@ class AndroidBridge(
     }
 
     @JavascriptInterface
-    fun runIntegrityCheckAsync(uriOrPath: String, deepScan: Boolean): String {
+    fun runIntegrityCheckModeAsync(uriOrPath: String, scanMode: String): String {
+        val mode = scanMode.lowercase(Locale.US).trim()
+        val deep = mode == "deep" || mode == "forensic"
+        val forensic = mode == "forensic"
         Thread {
-            val res = runIntegrityCheck(uriOrPath, deepScan)
+            val res = runIntegrityCheckInternal(uriOrPath, deep, forensic)
                 .replace("\u2028", "\\u2028")
                 .replace("\u2029", "\\u2029")
             activity.runOnUiThread {
@@ -2085,7 +2088,16 @@ class AndroidBridge(
     }
 
     @JavascriptInterface
+    fun runIntegrityCheckAsync(uriOrPath: String, deepScan: Boolean): String {
+        return runIntegrityCheckModeAsync(uriOrPath, if (deepScan) "deep" else "quick")
+    }
+
+    @JavascriptInterface
     fun runIntegrityCheck(uriOrPath: String, deepScan: Boolean): String {
+        return runIntegrityCheckInternal(uriOrPath, deepScan, false)
+    }
+
+    private fun runIntegrityCheckInternal(uriOrPath: String, deepScan: Boolean, forensicScan: Boolean): String {
         val t0 = System.currentTimeMillis()
         return try {
             val path = VaultStorageManager.resolveInputPath(context, uriOrPath)
@@ -2251,6 +2263,14 @@ class AndroidBridge(
             val vDur = vObj?.optString("duration", "0")?.toDoubleOrNull() ?: durationSec
             val aDur = aObj?.optString("duration", "0")?.toDoubleOrNull() ?: durationSec
             val avDriftMs = if (mediaKind == "video" && vCount > 0 && aCount > 0 && vDur > 0 && aDur > 0) Math.round(Math.abs(vDur - aDur) * 1000.0) else 0L
+            val avDriftLabel = if (mediaKind == "video" && vCount > 0 && aCount > 0 && vDur > 0 && aDur > 0) {
+                val diffMs = Math.round((aDur - vDur) * 1000.0)
+                when {
+                    diffMs > 100L -> "Audio extends ${diffMs} ms past Video (${String.format(Locale.US, "%.2f", diffMs / 1000.0)}s)"
+                    diffMs < -100L -> "Audio ends ${-diffMs} ms before Video (${String.format(Locale.US, "%.2f", (-diffMs) / 1000.0)}s behind)"
+                    else -> "Video & Audio durations aligned (${avDriftMs} ms delta)"
+                }
+            } else ""
 
             val fmtTags = fmtObj.optJSONObject("tags")
             val aTags = aObj?.optJSONObject("tags")
@@ -2288,6 +2308,26 @@ class AndroidBridge(
             var corruptFrameErrors = 0
             var timestampErrors = 0
             var eofErrors = 0
+            val frozenRangesList = mutableListOf<String>()
+            val blackRangesList = mutableListOf<String>()
+            val silenceRangesList = mutableListOf<String>()
+            var isClippingAudio = false
+            var maxVolDbStr = ""
+            var meanVolDbStr = ""
+            var deadChannelMsg = ""
+            var isVfrVideo = false
+            var isHdrVideo = false
+            var isOddResVideo = false
+            var isInterlacedVideo = false
+            var heavyCompMsg = ""
+            var lowBitrateAudioMsg = ""
+            var photoTruncatedTail = false
+            var photoWideGamut = false
+            var photoHasGps = false
+            fun fmtTs(sec: Double): String {
+                val s = sec.toInt().coerceAtLeast(0)
+                return "${s / 60}:${String.format(Locale.US, "%02d", s % 60)}"
+            }
             val logBlocks = mutableListOf<String>()
 
             var bitmapDecoded = true
@@ -2341,6 +2381,30 @@ class AndroidBridge(
                         bitmapDecoded = true
                         if (resolution.isBlank()) resolution = "${bmp.width}×${bmp.height}"
                         bitmapConfig = bmp.config?.name ?: "ARGB_8888"
+                        if (forensicScan && (ext == "jpg" || ext == "jpeg") && bmp.height >= 40 && bmp.width >= 40) {
+                            try {
+                                val yStart = (bmp.height * 0.88).toInt()
+                                val firstPx = bmp.getPixel(bmp.width / 2, yStart)
+                                val r0 = (firstPx shr 16) and 0xFF
+                                val g0 = (firstPx shr 8) and 0xFF
+                                val b0 = firstPx and 0xFF
+                                val isGreyish = Math.abs(r0 - g0) <= 6 && Math.abs(g0 - b0) <= 6 && r0 in 95..165
+                                if (isGreyish) {
+                                    var sameCount = 0
+                                    val samples = 16
+                                    for (si in 0 until samples) {
+                                        val sx = ((bmp.width - 1) * si) / (samples - 1)
+                                        val sy = yStart + (((bmp.height - 1 - yStart) * (si % 4)) / 4)
+                                        val px = bmp.getPixel(sx.coerceIn(0, bmp.width - 1), sy.coerceIn(0, bmp.height - 1))
+                                        val dr = Math.abs(((px shr 16) and 0xFF) - r0)
+                                        val dg = Math.abs(((px shr 8) and 0xFF) - g0)
+                                        val db = Math.abs((px and 0xFF) - b0)
+                                        if (dr <= 4 && dg <= 4 && db <= 4) sameCount++
+                                    }
+                                    if (sameCount >= 14) photoTruncatedTail = true
+                                }
+                            } catch (_: Throwable) {}
+                        }
                         bmp.recycle()
                     } else {
                         bitmapDecoded = false
@@ -2366,6 +2430,13 @@ class AndroidBridge(
                     )
                     exifTagCount = checkTags.count { !ex.getAttribute(it).isNullOrBlank() }
                     exifValid = true
+                    if (forensicScan) {
+                        val cs = ex.getAttribute(ExifInterface.TAG_COLOR_SPACE) ?: ""
+                        if (cs == "65535") photoWideGamut = true
+                        val gpsLat = ex.getAttribute(ExifInterface.TAG_GPS_LATITUDE)
+                        val gpsLon = ex.getAttribute(ExifInterface.TAG_GPS_LONGITUDE)
+                        if (!gpsLat.isNullOrBlank() || !gpsLon.isNullOrBlank()) photoHasGps = true
+                    }
                 } catch (_: Throwable) {
                     exifValid = false
                 }
@@ -2407,6 +2478,60 @@ class AndroidBridge(
                         @Suppress("UNCHECKED_CAST")
                         val linesV = stV[4] as List<String>
                         if (linesV.isNotEmpty()) logBlocks.add("[VIDEO STREAM v:0]\n" + linesV.take(20).joinToString("\n"))
+                        if (forensicScan) {
+                            // Stream metadata traits (VFR, 10-bit HDR, Odd Res, Interlaced, Heavy Compression)
+                            val vw = vObj?.optInt("width", 0) ?: 0
+                            val vh = vObj?.optInt("height", 0) ?: 0
+                            if (vw > 0 && vh > 0 && (vw % 2 != 0 || vh % 2 != 0)) isOddResVideo = true
+                            val pixFmt = (vObj?.optString("pix_fmt", "") ?: "").lowercase(Locale.US)
+                            val cTr = (vObj?.optString("color_transfer", "") ?: "").lowercase(Locale.US)
+                            if (pixFmt.contains("10le") || pixFmt.contains("10be") || pixFmt.contains("p010") || pixFmt.contains("12le") || cTr == "smpte2084" || cTr == "arib-std-b67") isHdrVideo = true
+                            val fOrd = (vObj?.optString("field_order", "") ?: "").lowercase(Locale.US)
+                            if (fOrd in setOf("tt", "bb", "tb", "bt")) isInterlacedVideo = true
+                            fun parseRate(r: String): Double {
+                                if (!r.contains("/")) return r.toDoubleOrNull() ?: 0.0
+                                val p = r.split("/")
+                                val n = p.getOrNull(0)?.toDoubleOrNull() ?: 0.0
+                                val d = p.getOrNull(1)?.toDoubleOrNull() ?: 1.0
+                                return if (d > 0.0) n / d else 0.0
+                            }
+                            val avgFps = parseRate(vObj?.optString("avg_frame_rate", "") ?: "")
+                            val rFps = parseRate(vObj?.optString("r_frame_rate", "") ?: "")
+                            if (avgFps > 1.0 && rFps > 1.0 && Math.abs(avgFps - rFps) / maxOf(avgFps, rFps) > 0.015) isVfrVideo = true
+                            if (vw > 0 && vh > 0 && avgFps > 1.0 && overallBitrate > 0L) {
+                                val bpp = overallBitrate.toDouble() / (vw.toDouble() * vh.toDouble() * avgFps)
+                                if (bpp < 0.035) {
+                                    heavyCompMsg = "Very low bitrate (${overallBitrate / 1000} kbps for ${vw}×${vh} — heavy compression/blockiness)"
+                                }
+                            }
+
+                            // Forensic Video Pass: Frozen / stuck frames + Black screen dropouts
+                            emitUiProgress("onIntegrityProgress", 64, "Forensic scan: frozen frames & blackouts...", file.name)
+                            val sFrz = FFmpegKit.execute("-nostdin -v info -i \"$safePath\" -map 0:v:0 -an -sn -dn -vf \"fps=10,freezedetect=n=0.005:d=1.5,blackdetect=d=1.5:pix_th=0.10\" -f null -")
+                            val frzLogs = sFrz.allLogsAsString ?: ""
+                            var curFStart: Double? = null
+                            Regex("freeze_start:\\s*([0-9.]+)|freeze_end:\\s*([0-9.]+).*?freeze_duration:\\s*([0-9.]+)").findAll(frzLogs).forEach { fm ->
+                                val st = fm.groupValues[1].toDoubleOrNull()
+                                val en = fm.groupValues[2].toDoubleOrNull()
+                                val dur = fm.groupValues[3].toDoubleOrNull()
+                                if (st != null) curFStart = st
+                                else if (en != null && dur != null) {
+                                    val sV = curFStart ?: (en - dur).coerceAtLeast(0.0)
+                                    frozenRangesList.add("${fmtTs(sV)} → ${fmtTs(en)} (${String.format(Locale.US, "%.1f", dur)}s)")
+                                    curFStart = null
+                                }
+                            }
+                            if (curFStart != null) frozenRangesList.add("${fmtTs(curFStart!!)} → End")
+                            if (frozenRangesList.isNotEmpty()) logBlocks.add("[FROZEN / STUCK FRAMES]\n" + frozenRangesList.joinToString("\n"))
+
+                            Regex("black_start:([0-9.]+)\\s+black_end:([0-9.]+)\\s+black_duration:([0-9.]+)").findAll(frzLogs).forEach { bm ->
+                                val st = bm.groupValues[1].toDoubleOrNull() ?: 0.0
+                                val en = bm.groupValues[2].toDoubleOrNull() ?: 0.0
+                                val dur = bm.groupValues[3].toDoubleOrNull() ?: 0.0
+                                blackRangesList.add("${fmtTs(st)} → ${fmtTs(en)} (${String.format(Locale.US, "%.1f", dur)}s)")
+                            }
+                            if (blackRangesList.isNotEmpty()) logBlocks.add("[BLACK SCREEN DROPOUTS]\n" + blackRangesList.joinToString("\n"))
+                        }
                     }
                     if (aCount > 0) {
                         val expDurMsA = (durationSec * 1000.0).toLong().coerceAtLeast(1000L)
@@ -2425,6 +2550,49 @@ class AndroidBridge(
                         @Suppress("UNCHECKED_CAST")
                         val linesA = stA[4] as List<String>
                         if (linesA.isNotEmpty()) logBlocks.add("[AUDIO STREAM a:0]\n" + linesA.take(20).joinToString("\n"))
+                        if (forensicScan) {
+                            emitUiProgress("onIntegrityProgress", 83, "Forensic scan: silence, clipping & stereo L/R...", file.name)
+                            val sAF = FFmpegKit.execute("-nostdin -v info -i \"$safePath\" -map 0:a:0 -vn -sn -dn -af \"silencedetect=n=-50dB:d=2,volumedetect,astats=metadata=0:reset=0\" -f null -")
+                            val afLogs = sAF.allLogsAsString ?: ""
+                            var curSStart: Double? = null
+                            Regex("silence_start:\\s*([0-9.]+)|silence_end:\\s*([0-9.]+)\\s*\\|\\s*silence_duration:\\s*([0-9.]+)").findAll(afLogs).forEach { sm ->
+                                val st = sm.groupValues[1].toDoubleOrNull()
+                                val en = sm.groupValues[2].toDoubleOrNull()
+                                val dur = sm.groupValues[3].toDoubleOrNull()
+                                if (st != null) curSStart = st
+                                else if (en != null && dur != null) {
+                                    val sV = curSStart ?: (en - dur).coerceAtLeast(0.0)
+                                    silenceRangesList.add("${fmtTs(sV)} → ${fmtTs(en)} (${String.format(Locale.US, "%.1f", dur)}s)")
+                                    curSStart = null
+                                }
+                            }
+                            if (silenceRangesList.isNotEmpty()) logBlocks.add("[AUDIO SILENCE GAPS]\n" + silenceRangesList.joinToString("\n"))
+                            val maxM = Regex("max_volume:\\s*(-?[0-9.]+)\\s*dB").find(afLogs)?.groupValues?.getOrNull(1)?.toDoubleOrNull()
+                            val meanM = Regex("mean_volume:\\s*(-?[0-9.]+)\\s*dB").find(afLogs)?.groupValues?.getOrNull(1)?.toDoubleOrNull()
+                            if (maxM != null) {
+                                maxVolDbStr = String.format(Locale.US, "%.1f dB", maxM)
+                                if (maxM >= -0.1) isClippingAudio = true
+                            }
+                            if (meanM != null) meanVolDbStr = String.format(Locale.US, "%.1f dB", meanM)
+                            val chPeaks = mutableListOf<Pair<Int, Double>>()
+                            var curCh = 0
+                            afLogs.lineSequence().forEach { line ->
+                                val chM = Regex("Channel:\\s*(\\d+)").find(line)
+                                if (chM != null) curCh = chM.groupValues[1].toIntOrNull() ?: 0
+                                else if (curCh > 0 && line.contains("Peak level dB:")) {
+                                    val pkStr = line.substringAfter("Peak level dB:").trim()
+                                    val pkVal = if (pkStr.contains("-inf", true)) -999.0 else (pkStr.split(Regex("\\s+")).firstOrNull()?.toDoubleOrNull() ?: 0.0)
+                                    chPeaks.add(Pair(curCh, pkVal))
+                                }
+                            }
+                            val ch1 = chPeaks.firstOrNull { it.first == 1 }?.second
+                            val ch2 = chPeaks.firstOrNull { it.first == 2 }?.second
+                            if (ch1 != null && ch2 != null) {
+                                if (ch1 <= -80.0 && ch2 > -50.0) deadChannelMsg = "Left channel dead (${if (ch1 < -200) "-inf" else String.format(Locale.US, "%.1f", ch1)} dB) while Right is active"
+                                else if (ch2 <= -80.0 && ch1 > -50.0) deadChannelMsg = "Right channel dead (${if (ch2 < -200) "-inf" else String.format(Locale.US, "%.1f", ch2)} dB) while Left is active"
+                            }
+                            if (deadChannelMsg.isNotEmpty()) logBlocks.add("[DEAD STEREO CHANNEL]\n$deadChannelMsg")
+                        }
                     }
                 }
             } else {
@@ -2455,6 +2623,55 @@ class AndroidBridge(
                         @Suppress("UNCHECKED_CAST")
                         val linesA = stA[4] as List<String>
                         if (linesA.isNotEmpty()) logBlocks.add("[AUDIO STREAM a:0]\n" + linesA.take(30).joinToString("\n"))
+                        if (forensicScan) {
+                            val aCodecL = (aObj?.optString("codec_name", "") ?: "").lowercase(Locale.US)
+                            if (overallBitrate in 1L..64000L && aCodecL !in setOf("opus", "amr_nb", "amr_wb")) {
+                                lowBitrateAudioMsg = "Low bitrate (${overallBitrate / 1000} kbps — heavy audio compression)"
+                            } else if (overallBitrate in 1L..32000L) {
+                                lowBitrateAudioMsg = "Very low bitrate (${overallBitrate / 1000} kbps)"
+                            }
+                            emitUiProgress("onIntegrityProgress", 76, "Forensic scan: silence, clipping & stereo L/R...", file.name)
+                            val sAF = FFmpegKit.execute("-nostdin -v info -i \"$safePath\" -map 0:a:0 -vn -sn -dn -af \"silencedetect=n=-50dB:d=2,volumedetect,astats=metadata=0:reset=0\" -f null -")
+                            val afLogs = sAF.allLogsAsString ?: ""
+                            var curSStart: Double? = null
+                            Regex("silence_start:\\s*([0-9.]+)|silence_end:\\s*([0-9.]+)\\s*\\|\\s*silence_duration:\\s*([0-9.]+)").findAll(afLogs).forEach { sm ->
+                                val st = sm.groupValues[1].toDoubleOrNull()
+                                val en = sm.groupValues[2].toDoubleOrNull()
+                                val dur = sm.groupValues[3].toDoubleOrNull()
+                                if (st != null) curSStart = st
+                                else if (en != null && dur != null) {
+                                    val sV = curSStart ?: (en - dur).coerceAtLeast(0.0)
+                                    silenceRangesList.add("${fmtTs(sV)} → ${fmtTs(en)} (${String.format(Locale.US, "%.1f", dur)}s)")
+                                    curSStart = null
+                                }
+                            }
+                            if (silenceRangesList.isNotEmpty()) logBlocks.add("[AUDIO SILENCE GAPS]\n" + silenceRangesList.joinToString("\n"))
+                            val maxM = Regex("max_volume:\\s*(-?[0-9.]+)\\s*dB").find(afLogs)?.groupValues?.getOrNull(1)?.toDoubleOrNull()
+                            val meanM = Regex("mean_volume:\\s*(-?[0-9.]+)\\s*dB").find(afLogs)?.groupValues?.getOrNull(1)?.toDoubleOrNull()
+                            if (maxM != null) {
+                                maxVolDbStr = String.format(Locale.US, "%.1f dB", maxM)
+                                if (maxM >= -0.1) isClippingAudio = true
+                            }
+                            if (meanM != null) meanVolDbStr = String.format(Locale.US, "%.1f dB", meanM)
+                            val chPeaks = mutableListOf<Pair<Int, Double>>()
+                            var curCh = 0
+                            afLogs.lineSequence().forEach { line ->
+                                val chM = Regex("Channel:\\s*(\\d+)").find(line)
+                                if (chM != null) curCh = chM.groupValues[1].toIntOrNull() ?: 0
+                                else if (curCh > 0 && line.contains("Peak level dB:")) {
+                                    val pkStr = line.substringAfter("Peak level dB:").trim()
+                                    val pkVal = if (pkStr.contains("-inf", true)) -999.0 else (pkStr.split(Regex("\\s+")).firstOrNull()?.toDoubleOrNull() ?: 0.0)
+                                    chPeaks.add(Pair(curCh, pkVal))
+                                }
+                            }
+                            val ch1 = chPeaks.firstOrNull { it.first == 1 }?.second
+                            val ch2 = chPeaks.firstOrNull { it.first == 2 }?.second
+                            if (ch1 != null && ch2 != null) {
+                                if (ch1 <= -80.0 && ch2 > -50.0) deadChannelMsg = "Left channel dead (${if (ch1 < -200) "-inf" else String.format(Locale.US, "%.1f", ch1)} dB) while Right is active"
+                                else if (ch2 <= -80.0 && ch1 > -50.0) deadChannelMsg = "Right channel dead (${if (ch2 < -200) "-inf" else String.format(Locale.US, "%.1f", ch2)} dB) while Left is active"
+                            }
+                            if (deadChannelMsg.isNotEmpty()) logBlocks.add("[DEAD STEREO CHANNEL]\n$deadChannelMsg")
+                        }
                     }
                     if (coverArtCount > 0) {
                         val sArt = FFmpegKit.execute("-v error -i \"$safePath\" -map 0:v:0 -frames:v 1 -f null -")
@@ -2516,16 +2733,40 @@ class AndroidBridge(
                 (mediaKind == "video" && (videoDecodeErrors > 0 || audioDecodeErrors > 0 || truncatedAtom || (isMp4VideoOrAudio && detectedSig.startsWith("ISO-BMFF") && !moovFound))) ||
                 (mediaKind == "audio" && (audioDecodeErrors > 0 || truncatedAtom || (isMp4VideoOrAudio && detectedSig.startsWith("ISO-BMFF") && !moovFound)))
 
+            if (frozenRangesList.isNotEmpty()) {
+                score = (score - minOf(25, frozenRangesList.size * 12)).coerceAtLeast(15)
+                issues.add("${frozenRangesList.size} frozen/stuck frame gap(s)")
+            }
+            if (blackRangesList.isNotEmpty()) {
+                score = (score - minOf(15, blackRangesList.size * 8)).coerceAtLeast(15)
+                issues.add("${blackRangesList.size} black screen dropout(s)")
+            }
+            if (silenceRangesList.isNotEmpty()) {
+                score = (score - minOf(12, silenceRangesList.size * 5)).coerceAtLeast(20)
+                issues.add("${silenceRangesList.size} audio silence gap(s)")
+            }
+            if (isClippingAudio) { score = (score - 8).coerceAtLeast(20); issues.add("audio clipping ($maxVolDbStr)") }
+            if (deadChannelMsg.isNotEmpty()) { score = (score - 12).coerceAtLeast(20); issues.add("dead stereo channel") }
+            if (isVfrVideo) { score = (score - 5).coerceAtLeast(25); issues.add("Variable Frame Rate (VFR)") }
+            if (isHdrVideo) { score = (score - 4).coerceAtLeast(25); issues.add("10-bit HDR color") }
+            if (isOddResVideo) { score = (score - 5).coerceAtLeast(25); issues.add("odd video dimensions") }
+            if (isInterlacedVideo) { score = (score - 5).coerceAtLeast(25); issues.add("interlaced scan") }
+            if (heavyCompMsg.isNotEmpty()) { score = (score - 6).coerceAtLeast(25); issues.add("heavy video compression") }
+            if (lowBitrateAudioMsg.isNotEmpty()) { score = (score - 6).coerceAtLeast(25); issues.add("low audio bitrate") }
+            if (photoTruncatedTail) { score = (score - 30).coerceAtLeast(15); issues.add("grey-bottom truncated JPEG pixels") }
+            if (photoWideGamut) { score = (score - 4).coerceAtLeast(30); issues.add("wide-gamut / non-sRGB color profile") }
+            if (photoHasGps) { score = (score - 4).coerceAtLeast(30); issues.add("embedded GPS location metadata") }
+
             val verdict = when {
-                isCorrupt -> "CORRUPTED"
+                isCorrupt || photoTruncatedTail -> "CORRUPTED"
                 score < 95 || issues.isNotEmpty() -> "WARNING"
                 else -> "HEALTHY"
             }
             val summary = when (verdict) {
                 "HEALTHY" -> when (mediaKind) {
-                    "photo" -> if (deepScan) "Image signature, EOF marker, full pixel decode, EXIF block, and bitstream passed with 0 errors." else "Image signature, EOF marker, EXIF block, and full pixel decode passed cleanly."
-                    "audio" -> if (deepScan) "Audio signature, container header, and every audio packet decoded cleanly with 0 errors." else "Audio signature, container header, and tags are intact (run Deep Scan to verify every packet)."
-                    else -> if (deepScan) "Container atoms, Video stream (v:0), and Audio stream (a:0) all decoded cleanly with 0 errors." else "Container header, magic bytes, and MP4 atoms are intact (run Deep Scan to verify video & audio streams)."
+                    "photo" -> if (forensicScan) "Image signature, EOF, full pixel decode, grey-tail check, color profile, GPS privacy, and bitstream all passed with 0 issues." else if (deepScan) "Image signature, EOF marker, full pixel decode, EXIF block, and bitstream passed with 0 errors." else "Image signature, EOF marker, EXIF block, and full pixel decode passed cleanly."
+                    "audio" -> if (forensicScan) "Audio container, packets, silence gaps, peak clipping, stereo L/R balance, and bitrate all passed with 0 issues." else if (deepScan) "Audio signature, container header, and every audio packet decoded cleanly with 0 errors." else "Audio signature, container header, and tags are intact (run Deep or Forensic Scan for full checks)."
+                    else -> if (forensicScan) "Container, streams, frozen/black frames, audio silence/clipping/L-R channels, and editor compatibility all passed with 0 issues." else if (deepScan) "Container atoms, Video stream (v:0), and Audio stream (a:0) all decoded cleanly with 0 errors." else "Container header, magic bytes, and MP4 atoms are intact (run Deep or Forensic Scan to inspect streams)."
                 }
                 else -> "Detected: " + issues.joinToString("; ") + "."
             }
@@ -2594,6 +2835,28 @@ class AndroidBridge(
                 put("decodeErrorCount", decodeErrors)
                 put("corruptFrameErrors", corruptFrameErrors)
                 put("timestampErrors", timestampErrors)
+                put("forensicScan", forensicScan)
+                put("scanMode", if (forensicScan) "forensic" else if (deepScan) "deep" else "quick")
+                put("avDriftLabel", avDriftLabel)
+                put("frozenCount", frozenRangesList.size)
+                put("frozenRanges", frozenRangesList.take(8).joinToString(" · "))
+                put("blackCount", blackRangesList.size)
+                put("blackRanges", blackRangesList.take(8).joinToString(" · "))
+                put("silenceCount", silenceRangesList.size)
+                put("silenceRanges", silenceRangesList.take(8).joinToString(" · "))
+                put("isClippingAudio", isClippingAudio)
+                put("maxVolDbStr", maxVolDbStr)
+                put("meanVolDbStr", meanVolDbStr)
+                put("deadChannelMsg", deadChannelMsg)
+                put("isVfrVideo", isVfrVideo)
+                put("isHdrVideo", isHdrVideo)
+                put("isOddResVideo", isOddResVideo)
+                put("isInterlacedVideo", isInterlacedVideo)
+                put("heavyCompMsg", heavyCompMsg)
+                put("lowBitrateAudioMsg", lowBitrateAudioMsg)
+                put("photoTruncatedTail", photoTruncatedTail)
+                put("photoWideGamut", photoWideGamut)
+                put("photoHasGps", photoHasGps)
                 put("eofErrors", eofErrors)
                 put("errorSnippet", errorSnippet)
                 put("sha256", sha256)
@@ -2928,7 +3191,7 @@ class AndroidBridge(
             try {
                 val vfParts = mutableListOf<String>()
                 if (!isAudioOnly) {
-                    if (chkFreeze) vfParts.add("freezedetect=n=-60dB:d=2")
+                    if (chkFreeze) vfParts.add("fps=10,freezedetect=n=0.005:d=1.5")
                     if (chkBlack) vfParts.add("blackdetect=d=1.5:pix_th=0.10")
                 }
                 val afParts = mutableListOf<String>()

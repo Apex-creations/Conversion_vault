@@ -139,6 +139,10 @@
             <strong>Quick Header &amp; Atom Check</strong>
             <small>Magic bytes, moov/EOF, FFprobe &amp; SHA-256</small>
           </button>
+          <button type="button" class="mode-btn" data-scan="forensic" style="grid-column:1 / -1;">
+            <strong>Forensic Full Diagnostic</strong>
+            <small>Frozen/stuck frames &amp; dropped chunks, blackouts, silence gaps, audio clipping, dead L/R channel, VFR/HDR/compression &amp; photo pixel/GPS checks</small>
+          </button>
         </div>
       </section>
 
@@ -165,7 +169,11 @@
           <span class="score-pill" id="verdict-score">100/100</span>
         </div>
         <div class="verdict-desc" id="verdict-desc"></div>
-        <button type="button" id="btn-repair" class="btn-sm hidden" style="align-self:flex-start; border-color:var(--crimson); color:var(--crimson);">Attempt Lossless Remux Repair ↗</button>
+        <div id="fix-actions-row" style="display:flex; flex-wrap:wrap; gap:8px; margin-top:2px;">
+          <button type="button" id="btn-repair" class="btn-sm hidden" style="border-color:var(--crimson); color:var(--crimson);">Attempt Lossless Remux Repair ↗</button>
+          <button type="button" id="btn-fix-clean" class="btn-sm hidden" style="border-color:var(--gold); color:var(--gold-text);">Fix via Clean Convert ↗</button>
+          <button type="button" id="btn-fix-gps" class="btn-sm hidden" style="border-color:var(--sky); color:var(--sky);">Scrub GPS Metadata ↗</button>
+        </div>
       </section>
 
       <section class="card-box hidden" id="checks-card">
@@ -244,9 +252,11 @@
     function renderCmd() {
       document.querySelectorAll('.mode-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-scan') === state.scan));
       const target = state.path || state.fname || '<select_file>';
-      const cmd = state.scan === 'deep'
-        ? `ffmpeg -v error -err_detect +crccheck+bitstream+buffer+explode -i "${target}" -f null -`
-        : `ffprobe -v error -show_entries format=format_name,duration,size,bit_rate,probe_score -show_streams "${target}"`;
+      const cmd = state.scan === 'forensic'
+        ? `ffmpeg -v info -i "${target}" -vf "fps=10,freezedetect=n=0.005:d=1.5,blackdetect=d=1.5:pix_th=0.10" -af "silencedetect=n=-50dB:d=2,volumedetect,astats=metadata=0:reset=0" -f null -`
+        : (state.scan === 'deep'
+          ? `ffmpeg -v error -err_detect +crccheck+bitstream+buffer+explode -i "${target}" -f null -`
+          : `ffprobe -v error -show_entries format=format_name,duration,size,bit_rate,probe_score -show_streams "${target}"`);
       document.getElementById('cmd-box').textContent = '$ ' + cmd;
     }
 
@@ -289,7 +299,8 @@
       document.getElementById('verdict-box').classList.add('hidden');
       document.getElementById('checks-card').classList.add('hidden');
       document.getElementById('err-card').classList.add('hidden');
-      window.onIntegrityProgress({ pct: 4, stage: state.scan === 'deep' ? 'Starting Deep Frame & Packet Scan...' : 'Starting Quick Header & Atom Check...', detail: state.fname });
+      const stageTxt = state.scan === 'forensic' ? 'Starting Forensic Full Diagnostic...' : (state.scan === 'deep' ? 'Starting Deep Frame & Packet Scan...' : 'Starting Quick Header & Atom Check...');
+      window.onIntegrityProgress({ pct: 4, stage: stageTxt, detail: state.fname });
       if (scanTimerId) clearInterval(scanTimerId);
       scanTimerId = setInterval(() => {
         const el = document.getElementById('scan-prog-time');
@@ -332,7 +343,8 @@
       const score = typeof res.healthScore === 'number' ? res.healthScore : (res.ok ? 100 : 25);
       const kind = (res.mediaKind || 'media').toUpperCase();
       document.getElementById('lbl-type-pill').textContent = kind;
-      document.getElementById('lbl-scan-ms').textContent = (res.elapsedMs ? (res.elapsedMs / 1000).toFixed(2) + 's' : '') + ' · ' + (res.deepScan ? 'DEEP' : 'QUICK');
+      const modeLbl = res.forensicScan ? 'FORENSIC' : (res.deepScan ? 'DEEP' : 'QUICK');
+      document.getElementById('lbl-scan-ms').textContent = (res.elapsedMs ? (res.elapsedMs / 1000).toFixed(2) + 's' : '') + ' · ' + modeLbl;
 
       const hdrBadge = document.getElementById('hdr-badge');
       hdrBadge.className = 'badge' + (verdict === 'CORRUPTED' ? ' b-bad' : (verdict === 'WARNING' ? ' b-warn' : ''));
@@ -344,6 +356,17 @@
       const vScore = document.getElementById('verdict-score');
       const vDesc = document.getElementById('verdict-desc');
       const repBtn = document.getElementById('btn-repair');
+      const fixCleanBtn = document.getElementById('btn-fix-clean');
+      const fixGpsBtn = document.getElementById('btn-fix-gps');
+
+      const needsCleanConvert = Boolean(
+        (res.frozenCount || 0) > 0 || (res.blackCount || 0) > 0 || (res.silenceCount || 0) > 0 ||
+        res.isClippingAudio || (res.deadChannelMsg && res.deadChannelMsg.length > 0) ||
+        res.isVfrVideo || res.isHdrVideo || res.isOddResVideo || res.isInterlacedVideo ||
+        (res.heavyCompMsg && res.heavyCompMsg.length > 0) || (res.lowBitrateAudioMsg && res.lowBitrateAudioMsg.length > 0) ||
+        (Number(res.avDriftMs) || 0) > 500 || res.photoTruncatedTail || res.photoWideGamut ||
+        (res.decodeErrorCount || 0) > 0
+      );
 
       vBox.classList.remove('hidden', 'is-bad', 'is-warn');
       vScore.textContent = score + '/100';
@@ -354,14 +377,16 @@
         if (res.mediaKind !== 'photo') repBtn.classList.remove('hidden'); else repBtn.classList.add('hidden');
       } else if (verdict === 'WARNING') {
         vBox.classList.add('is-warn');
-        vTitle.textContent = '⚠ File Playable with Structural Warnings';
-        vDesc.textContent = res.summary || 'Minor container, sync, or timestamp anomalies detected.';
+        vTitle.textContent = '⚠ File Playable with Diagnostic Warnings';
+        vDesc.textContent = res.summary || 'Structural, sync, or forensic anomalies detected (no automatic changes made).';
         if (res.mediaKind !== 'photo') repBtn.classList.remove('hidden'); else repBtn.classList.add('hidden');
       } else {
         vTitle.textContent = '✓ File Complete & Healthy (0 Errors)';
         vDesc.textContent = res.summary || 'Container structure, binary signatures, and streams passed verification cleanly.';
         repBtn.classList.add('hidden');
       }
+      if (needsCleanConvert && verdict !== 'HEALTHY') fixCleanBtn.classList.remove('hidden'); else fixCleanBtn.classList.add('hidden');
+      if (res.photoHasGps) fixGpsBtn.classList.remove('hidden'); else fixGpsBtn.classList.add('hidden');
 
       // Build Media-Type-Specific Real-Time Breakdown Rows
       const rows = [];
@@ -440,7 +465,7 @@
         const driftMs = Number(res.avDriftMs) || 0;
         rows.push(renderCheckRow(
           'A/V Sync Drift (Video vs Audio)',
-          hasAud ? ('Video vs Audio length delta: ' + driftMs + ' ms') : 'Not applicable (no audio track)',
+          hasAud ? (res.avDriftLabel || ('Video vs Audio length delta: ' + driftMs + ' ms')) : 'Not applicable (no audio track)',
           !hasAud ? 'N/A' : (driftMs > 500 ? ('Drift ' + driftMs + 'ms ⚠') : ('Synced (' + driftMs + 'ms) ✓')),
           !hasAud ? 'st-info' : (driftMs > 500 ? 'st-warn' : 'st-ok')
         ));
@@ -451,6 +476,74 @@
           res.deepScan ? (res.timestampErrors > 0 ? (res.timestampErrors + ' PTS Errs ⚠') : 'Clean ✓') : 'Quick Mode (Skipped)',
           res.deepScan ? (res.timestampErrors > 0 ? 'st-warn' : 'st-ok') : 'st-info'
         ));
+
+        if (res.forensicScan) {
+          const fCnt = Number(res.frozenCount) || 0;
+          rows.push(renderCheckRow(
+            'Frozen / Stuck Frames & Dropped Chunks',
+            fCnt > 0 ? ('Detected at: ' + (res.frozenRanges || (fCnt + ' segment(s)'))) : 'No stuck frames or missing-chunk gaps detected',
+            fCnt > 0 ? (fCnt + ' Freeze' + (fCnt === 1 ? '' : 's') + ' ⚠') : 'No Freezes ✓',
+            fCnt > 0 ? 'st-warn' : 'st-ok'
+          ));
+
+          const bCnt = Number(res.blackCount) || 0;
+          rows.push(renderCheckRow(
+            'Black Screen Dropouts',
+            bCnt > 0 ? ('Blackouts at: ' + (res.blackRanges || (bCnt + ' segment(s)'))) : 'No mid-video black screen dropouts detected',
+            bCnt > 0 ? (bCnt + ' Blackout' + (bCnt === 1 ? '' : 's') + ' ⚠') : 'None ✓',
+            bCnt > 0 ? 'st-warn' : 'st-ok'
+          ));
+
+          if (hasAud) {
+            const sCnt = Number(res.silenceCount) || 0;
+            rows.push(renderCheckRow(
+              'Audio Silence Gaps (≤ -50 dB)',
+              sCnt > 0 ? ('Silent at: ' + (res.silenceRanges || (sCnt + ' gap(s)'))) : 'No extended audio dropouts detected',
+              sCnt > 0 ? (sCnt + ' Silence' + (sCnt === 1 ? '' : 's') + ' ⚠') : 'Continuous ✓',
+              sCnt > 0 ? 'st-warn' : 'st-ok'
+            ));
+
+            rows.push(renderCheckRow(
+              'Audio Peak & Clipping',
+              (res.maxVolDbStr ? ('Peak: ' + res.maxVolDbStr) : 'Peak N/A') + (res.meanVolDbStr ? (' · Mean: ' + res.meanVolDbStr) : ''),
+              res.isClippingAudio ? 'Clipping ⚠' : 'Clean Headroom ✓',
+              res.isClippingAudio ? 'st-warn' : 'st-ok'
+            ));
+
+            rows.push(renderCheckRow(
+              'Stereo L/R Channel Balance',
+              res.deadChannelMsg ? res.deadChannelMsg : 'All active audio channels present',
+              res.deadChannelMsg ? 'Dead Channel ⚠' : 'Balanced ✓',
+              res.deadChannelMsg ? 'st-warn' : 'st-ok'
+            ));
+          }
+
+          const traits = [];
+          if (res.isVfrVideo) traits.push('VFR (Variable FPS)');
+          if (res.isHdrVideo) traits.push('10-bit HDR');
+          if (res.isOddResVideo) traits.push('Odd Dimensions');
+          if (res.isInterlacedVideo) traits.push('Interlaced');
+          rows.push(renderCheckRow(
+            'Editor & Hardware Compatibility',
+            traits.length ? ('Detected: ' + traits.join(' · ') + ' (use Software / Clean Convert for editing)') : 'Standard CFR · 8-bit · Even dims · Progressive',
+            traits.length ? (traits.length + ' Trait' + (traits.length === 1 ? '' : 's') + ' ⚠') : 'Compatible ✓',
+            traits.length ? 'st-warn' : 'st-ok'
+          ));
+
+          rows.push(renderCheckRow(
+            'Video Compression & Bitrate',
+            res.heavyCompMsg ? res.heavyCompMsg : 'Bitrate density looks healthy for this resolution',
+            res.heavyCompMsg ? 'Heavy Comp ⚠' : 'Healthy ✓',
+            res.heavyCompMsg ? 'st-warn' : 'st-ok'
+          ));
+        } else {
+          rows.push(renderCheckRow(
+            'Forensic Diagnostics (Freezes, Blackouts, Audio)',
+            'Select "Forensic Full Diagnostic" above to scan frozen frames, blackouts, silence gaps, clipping, dead L/R channels & VFR/HDR',
+            'Not Run',
+            'st-info'
+          ));
+        }
 
       } else if (mk === 'audio') {
         rows.push(renderCheckRow(
@@ -515,6 +608,41 @@
           'st-info'
         ));
 
+        if (res.forensicScan) {
+          const sCnt = Number(res.silenceCount) || 0;
+          rows.push(renderCheckRow(
+            'Audio Silence Gaps (≤ -50 dB)',
+            sCnt > 0 ? ('Silent at: ' + (res.silenceRanges || (sCnt + ' gap(s)'))) : 'No extended silence dropouts detected',
+            sCnt > 0 ? (sCnt + ' Silence' + (sCnt === 1 ? '' : 's') + ' ⚠') : 'Continuous ✓',
+            sCnt > 0 ? 'st-warn' : 'st-ok'
+          ));
+          rows.push(renderCheckRow(
+            'Audio Peak & Clipping',
+            (res.maxVolDbStr ? ('Peak: ' + res.maxVolDbStr) : 'Peak N/A') + (res.meanVolDbStr ? (' · Mean: ' + res.meanVolDbStr) : ''),
+            res.isClippingAudio ? 'Clipping ⚠' : 'Clean Headroom ✓',
+            res.isClippingAudio ? 'st-warn' : 'st-ok'
+          ));
+          rows.push(renderCheckRow(
+            'Stereo L/R Channel Balance',
+            res.deadChannelMsg ? res.deadChannelMsg : 'All active audio channels present',
+            res.deadChannelMsg ? 'Dead Channel ⚠' : 'Balanced ✓',
+            res.deadChannelMsg ? 'st-warn' : 'st-ok'
+          ));
+          rows.push(renderCheckRow(
+            'Audio Bitrate & Compression',
+            res.lowBitrateAudioMsg ? res.lowBitrateAudioMsg : 'Bitrate density looks healthy',
+            res.lowBitrateAudioMsg ? 'Low Bitrate ⚠' : 'Healthy ✓',
+            res.lowBitrateAudioMsg ? 'st-warn' : 'st-ok'
+          ));
+        } else {
+          rows.push(renderCheckRow(
+            'Forensic Audio Diagnostics',
+            'Select "Forensic Full Diagnostic" above to scan silence gaps, peak clipping, dead L/R channel & low bitrate',
+            'Not Run',
+            'st-info'
+          ));
+        }
+
       } else {
         // PHOTO-ONLY BREAKDOWN (Zero video/audio/duration/PTS rows!)
         rows.push(renderCheckRow(
@@ -552,6 +680,34 @@
           res.exifValid ? 'Valid EXIF ✓' : 'EXIF Error ⚠',
           res.exifValid ? 'st-ok' : 'st-warn'
         ));
+
+        if (res.forensicScan) {
+          rows.push(renderCheckRow(
+            'Truncated Grey-Bottom Pixel Check',
+            res.photoTruncatedTail ? 'Bottom region decoded as uniform solid grey (classic truncated JPEG)' : 'No grey-band pixel truncation detected',
+            res.photoTruncatedTail ? 'Grey Band ✗' : 'Clean Pixels ✓',
+            res.photoTruncatedTail ? 'st-bad' : 'st-ok'
+          ));
+          rows.push(renderCheckRow(
+            'Color Profile / Gamut',
+            res.photoWideGamut ? 'Uncalibrated / Wide-Gamut (non-sRGB) — may look washed out on some apps' : 'Standard sRGB / compatible color space',
+            res.photoWideGamut ? 'Wide-Gamut ⚠' : 'sRGB OK ✓',
+            res.photoWideGamut ? 'st-warn' : 'st-ok'
+          ));
+          rows.push(renderCheckRow(
+            'Embedded GPS Location (Privacy)',
+            res.photoHasGps ? 'EXIF GPS coordinates found in this photo (tap Scrub GPS Metadata to remove)' : 'No GPS coordinates embedded',
+            res.photoHasGps ? 'GPS Present ⚠' : 'No GPS ✓',
+            res.photoHasGps ? 'st-warn' : 'st-ok'
+          ));
+        } else {
+          rows.push(renderCheckRow(
+            'Forensic Photo Diagnostics',
+            'Select "Forensic Full Diagnostic" above to check grey-bottom JPEG truncation, wide-gamut color & embedded GPS',
+            'Not Run',
+            'st-info'
+          ));
+        }
       }
 
       document.getElementById('empty-state').classList.add('hidden');
@@ -589,12 +745,14 @@
       state.scanning = true;
       const runBtn = document.getElementById('btn-run');
       runBtn.disabled = true;
-      runBtn.textContent = state.scan === 'deep' ? '⏳ Deep Scanning Frames...' : '⏳ Checking Header & Atoms...';
+      runBtn.textContent = state.scan === 'forensic' ? '⏳ Running Forensic Diagnostic...' : (state.scan === 'deep' ? '⏳ Deep Scanning Frames...' : '⏳ Checking Header & Atoms...');
       startScanProgressUI();
-      showToast(state.scan === 'deep' ? 'Running deep frame/packet decode scan...' : 'Running quick header & atom check...');
+      showToast(state.scan === 'forensic' ? 'Running Forensic Full Diagnostic...' : (state.scan === 'deep' ? 'Running deep frame/packet decode scan...' : 'Running quick header & atom check...'));
 
-      const deep = state.scan === 'deep';
-      if (window.AndroidBridge && typeof window.AndroidBridge.runIntegrityCheckAsync === 'function') {
+      const deep = state.scan === 'deep' || state.scan === 'forensic';
+      if (window.AndroidBridge && typeof window.AndroidBridge.runIntegrityCheckModeAsync === 'function') {
+        window.AndroidBridge.runIntegrityCheckModeAsync(state.path, state.scan);
+      } else if (window.AndroidBridge && typeof window.AndroidBridge.runIntegrityCheckAsync === 'function') {
         window.AndroidBridge.runIntegrityCheckAsync(state.path, deep);
       } else if (window.AndroidBridge && typeof window.AndroidBridge.runIntegrityCheck === 'function') {
         setTimeout(() => {
@@ -682,7 +840,7 @@
         'File        : ' + (state.fname || r.filename || ''),
         'Path        : ' + (r.path || state.path || ''),
         'Verdict     : ' + (r.verdict || '') + ' (' + (r.healthScore || 0) + '/100)',
-        'Scan Mode   : ' + (r.deepScan ? 'Deep Frame/Packet Scan' : 'Quick Header & Atom Check'),
+        'Scan Mode   : ' + (r.forensicScan ? 'Forensic Full Diagnostic' : (r.deepScan ? 'Deep Frame/Packet Scan' : 'Quick Header & Atom Check')),
         'Elapsed     : ' + ((r.elapsedMs || 0) / 1000).toFixed(2) + 's',
         'Size        : ' + fmtBytes(r.fileSizeBytes),
         'Signature   : ' + (r.detectedSignature || 'Unknown') + (r.signatureMismatch ? ' (MISMATCH)' : ' (OK)'),
@@ -703,6 +861,31 @@
       } else {
         showToast('Saved to Reports/' + base + '.txt');
       }
+    });
+
+    function stageFileAndGo(targetPage) {
+      if (!state.path) { showToast('Pick a file first'); return; }
+      const payload = JSON.stringify([{
+        name: state.fname || state.path.split('/').pop() || 'media_file',
+        path: state.path,
+        uri: state.path,
+        size: state.sizeBytes || 0
+      }]);
+      try {
+        if (window.AndroidBridge && typeof window.AndroidBridge.setAppState === 'function') {
+          window.AndroidBridge.setAppState('cv_active_files', payload);
+        }
+      } catch (_) {}
+      try { localStorage.setItem('cv_active_files', payload); } catch (_) {}
+      window.location.href = targetPage;
+    }
+
+    document.getElementById('btn-fix-clean').addEventListener('click', () => {
+      stageFileAndGo('conversion_vault_p2a_single.html');
+    });
+
+    document.getElementById('btn-fix-gps').addEventListener('click', () => {
+      stageFileAndGo('conversion_vault_t1_metadata.html');
     });
 
     document.getElementById('btn-back').addEventListener('click', () => {
