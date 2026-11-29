@@ -585,6 +585,45 @@
       font-size: 12px; font-weight: 700; opacity: 0; pointer-events: none; transition: opacity 0.2s ease; z-index: 120;
     }
     .toast.show { opacity: 1; }
+  
+    /* Inline Hardware / Software Encoder Switcher & Smart Tip */
+    .enc-mode-wrap { display: flex; flex-direction: column; gap: 6px; margin-top: 2px; }
+    .enc-mode-lbl { font-family: var(--mono); font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); display: flex; justify-content: space-between; align-items: center; }
+    .enc-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: var(--input); padding: 4px; border-radius: 10px; border: 1px solid var(--border); }
+    .enc-seg-btn {
+      padding: 7px 8px; border-radius: 7px; border: 1px solid transparent;
+      background: transparent; color: var(--muted);
+      font-family: var(--mono); font-size: 11px; font-weight: 800;
+      cursor: pointer; text-align: center; transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+    .enc-seg-btn.active[data-enc-mode="hw_fast"] {
+      background: var(--emerald-soft, rgba(16, 185, 129, 0.14));
+      border-color: rgba(16, 185, 129, 0.55);
+      color: var(--emerald, #10b981);
+    }
+    .enc-seg-btn.active[data-enc-mode="sw_quality"] {
+      background: var(--crimson-soft, rgba(219, 10, 64, 0.14));
+      border-color: rgba(219, 10, 64, 0.55);
+      color: var(--crimson, #db0a40);
+    }
+    .hw-tip-box {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+      padding: 8px 10px; border-radius: 9px;
+      background: var(--gold-soft, rgba(252, 209, 22, 0.12));
+      border: 1px solid rgba(252, 209, 22, 0.5);
+      font-size: 11.5px; line-height: 1.38; color: var(--text);
+    }
+    .hw-tip-txt { flex: 1; min-width: 170px; }
+    .hw-tip-txt strong { color: var(--gold-text, #fcd116); }
+    .hw-tip-btn {
+      padding: 5px 10px; border-radius: 7px;
+      border: 1px solid rgba(16, 185, 129, 0.6);
+      background: var(--emerald-soft, rgba(16, 185, 129, 0.16));
+      color: var(--emerald, #10b981);
+      font-family: var(--mono); font-size: 10.5px; font-weight: 800;
+      cursor: pointer; white-space: nowrap;
+    }
+
   </style>
   <script>
     (function(){
@@ -774,6 +813,21 @@
           <div class="hstat">
             <span class="info-k">Est. Battery</span>
             <span class="info-v" id="perf-batt">~1.4%</span>
+          </div>
+        </div>
+
+        <div class="enc-mode-wrap" id="batch-enc-mode-wrap" style="margin-top:10px;">
+          <div class="enc-mode-lbl">
+            <span>Encoder Engine</span>
+            <span id="batch-enc-mode-badge" style="color:var(--emerald);">Hardware</span>
+          </div>
+          <div class="enc-seg" id="batch-enc-seg">
+            <button type="button" class="enc-seg-btn active" data-enc-mode="hw_fast">⚡ Hardware</button>
+            <button type="button" class="enc-seg-btn" data-enc-mode="sw_quality">Software CPU</button>
+          </div>
+          <div class="hw-tip-box hidden" id="batch-hw-tip">
+            <span class="hw-tip-txt" id="batch-hw-tip-txt"><strong>Hardware chip detected:</strong> Switch to Hardware for faster conversion.</span>
+            <button type="button" class="hw-tip-btn" id="btn-batch-switch-hw">Switch ⚡</button>
           </div>
         </div>
       </section>
@@ -1029,27 +1083,118 @@
       return '.' + cfg.fmt + ' · ' + (cfg.fmt === 'png' ? 'Lossless' : 'Q' + cfg.qual) + (cfg.scale !== 'original' ? ' · ' + cfg.scale + 'px' : '') + ori;
     }
 
+    const BATCH_ENC_ENV = { hwPref: 'hw_fast', benchFps: 0, codecs: null };
+    function refreshBatchEncEnv() {
+      try {
+        if (window.AndroidBridge && typeof window.AndroidBridge.getSettings === 'function') {
+          const st = JSON.parse(window.AndroidBridge.getSettings() || '{}');
+          if (st.hwPreference === 'sw_quality' || st.hwPreference === 'hw_fast') BATCH_ENC_ENV.hwPref = st.hwPreference;
+          if (Number(st.benchFps) > 0) BATCH_ENC_ENV.benchFps = Number(st.benchFps);
+        }
+      } catch (_) {}
+      try {
+        if (window.AndroidBridge && typeof window.AndroidBridge.getDeviceTelemetry === 'function') {
+          const tel = JSON.parse(window.AndroidBridge.getDeviceTelemetry() || '{}');
+          if (tel && tel.codecs) BATCH_ENC_ENV.codecs = tel.codecs;
+        }
+      } catch (_) {}
+    }
+    refreshBatchEncEnv();
+
+    function batchCodecHasDeviceHw(codec) {
+      const c = BATCH_ENC_ENV.codecs;
+      if (codec === 'libx264') return c ? !!(c.h264HwEncode && c.h264HwDecode) : true;
+      if (codec === 'libx265') return c ? !!(c.hevcHwEncode && c.hevc10bitHwDecode) : true;
+      return false;
+    }
+    function batchCfgUsesHardware(cfg) {
+      if (!cfg || BATCH_ENC_ENV.hwPref !== 'hw_fast') return false;
+      if (cfg.codec !== 'libx264' && cfg.codec !== 'libx265') return false;
+      if (!batchCodecHasDeviceHw(cfg.codec)) return false;
+      if (Number(cfg.crf) === 0 || String(cfg.gop) === '1' || cfg.pixfmt === 'yuv422p') return false;
+      if (cfg.codec === 'libx264' && cfg.pixfmt === 'yuv420p10le') return false;
+      return true;
+    }
+    function setBatchEncoderPreference(mode) {
+      BATCH_ENC_ENV.hwPref = (mode === 'sw_quality') ? 'sw_quality' : 'hw_fast';
+      try {
+        if (window.AndroidBridge && typeof window.AndroidBridge.saveSettings === 'function') {
+          window.AndroidBridge.saveSettings(JSON.stringify({ hwPreference: BATCH_ENC_ENV.hwPref }));
+        }
+      } catch (_) {}
+      renderAll();
+      if (typeof showToast === 'function') {
+        showToast(BATCH_ENC_ENV.hwPref === 'hw_fast' ? '⚡ Switched to Hardware (MediaCodec)' : 'Switched to Software CPU');
+      }
+    }
+    function updateBatchEncUI() {
+      const activeVids = (state.files || []).filter(f => !f.skipped && f.cat === 'video');
+      const wrap = document.getElementById('batch-enc-mode-wrap');
+      if (wrap) wrap.classList.toggle('hidden', activeVids.length === 0);
+      const seg = document.getElementById('batch-enc-seg');
+      if (seg) {
+        seg.querySelectorAll('[data-enc-mode]').forEach(b => {
+          b.classList.toggle('active', b.getAttribute('data-enc-mode') === BATCH_ENC_ENV.hwPref);
+        });
+      }
+      const hwCapableCodecs = new Set();
+      let anyUsingHw = false;
+      activeVids.forEach(f => {
+        const c = (f.cfg && f.cfg.codec) || 'libx264';
+        if (batchCfgUsesHardware(f.cfg)) anyUsingHw = true;
+        if ((c === 'libx264' || c === 'libx265') && batchCodecHasDeviceHw(c)) {
+          hwCapableCodecs.add(c === 'libx265' ? 'HEVC' : 'H.264');
+        }
+      });
+      const badge = document.getElementById('batch-enc-mode-badge');
+      if (badge) {
+        badge.textContent = BATCH_ENC_ENV.hwPref === 'hw_fast'
+          ? (anyUsingHw ? '⚡ Hardware Active' : 'Hardware (CPU fallback)')
+          : 'Software CPU';
+        badge.style.color = anyUsingHw ? 'var(--emerald)' : 'var(--crimson)';
+      }
+      const tipBox = document.getElementById('batch-hw-tip');
+      const tipTxt = document.getElementById('batch-hw-tip-txt');
+      if (tipBox) {
+        const showTip = BATCH_ENC_ENV.hwPref === 'sw_quality' && hwCapableCodecs.size > 0;
+        tipBox.classList.toggle('hidden', !showTip);
+        if (showTip && tipTxt) {
+          tipTxt.innerHTML = '<strong>Built-in ' + Array.from(hwCapableCodecs).join(' / ') + ' hardware chip detected:</strong> Switch to Hardware for much faster conversion.';
+        }
+      }
+    }
+
     function estimateFile(item) {
       const cfg = item.cfg || cloneDef(item.cat);
       const cMultCore = state.cores === '0-3' ? 0.62 : (state.cores === '7' ? 0.35 : (state.cores === '4-7' ? 0.78 : 1.0));
       const tMult = (state.threads === 8 ? 1.0 : (state.threads === 6 ? 0.82 : 0.58)) * cMultCore;
       const srcMB = item.sizeMB > 0 ? item.sizeMB : 0.1;
       if (item.cat === 'video') {
-        if (cfg.codec === 'copy') return { sec: Math.max(0.2, srcMB / 180), outMB: srcMB, speedLbl: 'Stream Copy' };
-        const preFps = { ultrafast: 260, fast: 115, medium: 85, slow: 56, slower: 38, veryslow: 20 }[cfg.preset] || 60;
-        const cMult = cfg.codec === 'libx265' ? 0.48 : (cfg.codec === 'libsvtav1' ? 0.30 : (cfg.codec === 'libvpx-vp9' ? 0.42 : 1.0));
+        if (cfg.codec === 'copy') return { sec: Math.max(0.2, srcMB / 180), outMB: srcMB, speedLbl: 'Stream Copy', isHw: false };
         const srcPx = (item.width > 0 && item.height > 0) ? (item.width * item.height) : (1920 * 1080);
-        const targetPx = cfg.scale === '720' ? (1280 * 720) : (cfg.scale === '480' ? (854 * 480) : (cfg.scale === '1080_v' ? (1080 * 1920) : srcPx));
+        const targetPx = cfg.scale === '720' ? (1280 * 720) : (cfg.scale === '480' ? (854 * 480) : ((cfg.scale === '1080' || cfg.scale === '1080p' || cfg.scale === '1080_v') ? (1920 * 1080) : srcPx));
         const resFactor = Math.max(0.22, Math.min(3.0, (1920 * 1080) / Math.max(1, targetPx)));
-        const fps = Math.max(2, preFps * cMult * resFactor * tMult);
+        const isHw = batchCfgUsesHardware(cfg);
+        let fps;
+        if (isHw) {
+          const hwBase1080 = cfg.codec === 'libx265' ? 115 : 155;
+          fps = Math.max(12, hwBase1080 * resFactor);
+        } else {
+          const baseSw1080 = BATCH_ENC_ENV.benchFps > 0 ? BATCH_ENC_ENV.benchFps : 22;
+          const preMult = { ultrafast: 2.8, superfast: 2.2, veryfast: 1.75, faster: 1.5, fast: 1.35, medium: 1.0, slow: 0.62, slower: 0.42, veryslow: 0.22 }[cfg.preset] || 1.0;
+          const cMult = cfg.codec === 'libx265' ? 0.45 : (cfg.codec === 'libsvtav1' ? 0.28 : (cfg.codec === 'libvpx-vp9' ? 0.40 : 1.0));
+          fps = Math.max(1.2, baseSw1080 * preMult * cMult * resFactor * tMult);
+        }
         const srcFps = item.fps > 0 ? item.fps : 30;
+        const outFps = cfg.fps === 'original' ? srcFps : (parseInt(cfg.fps, 10) || srcFps);
         const durSec = item.durSec > 0 ? item.durSec : Math.max(1, srcMB * 0.8);
-        const sec = Math.max(0.3, (durSec * srcFps) / fps);
+        const sec = Math.max(0.3, (durSec * outFps) / fps);
         const intraMult = cfg.gop === '1' ? 1.75 : 1.0;
         const cSize = cfg.codec === 'libx265' ? 0.46 : (cfg.codec === 'libsvtav1' ? 0.38 : (cfg.codec === 'libvpx-vp9' ? 0.50 : 0.68));
         const scaleRatio = Math.min(1.0, Math.sqrt(targetPx / Math.max(1, srcPx)));
         const outMB = Math.max(0.1, srcMB * cSize * scaleRatio * intraMult * Math.pow(2, (20 - (cfg.crf || 20)) / 8));
-        return { sec, outMB, speedLbl: '~' + Math.round(fps) + ' fps' };
+        const fpsStr = fps < 10 ? fps.toFixed(1) : String(Math.round(fps));
+        return { sec, outMB, speedLbl: (isHw ? '⚡ HW ~' : 'CPU ~') + fpsStr + ' fps', isHw };
       }
       if (item.cat === 'audio') {
         const durSec = item.durSec > 0 ? item.durSec : Math.max(1, (srcMB * 8000) / 192);
@@ -1339,6 +1484,7 @@
     }
 
     function renderAll() {
+      updateBatchEncUI();
       let totalActive = 0, totalSec = 0, totalInMB = 0, totalOutMB = 0;
       const catStats = {
         video: { count: 0, sec: 0, inMB: 0, outMB: 0, dir: 'Converted/Videos/', color: 'var(--crimson)' },
@@ -1513,6 +1659,7 @@
 
     function openModalForIds(cat, ids) {
       if (!ids || ids.length === 0) return;
+      if (typeof syncBatchSavedPresetsFromRoom === 'function') syncBatchSavedPresetsFromRoom();
       state.modal.open = true;
       state.modal.cat = cat;
       state.modal.targetIds = ids.slice();
@@ -2455,10 +2602,22 @@
         if (bEl && c !== p.cat) bEl.classList.add('hidden');
       });
       if (applied > 0) {
-        window.VaultPresets.clearPendingPreset();
         if (typeof showToast === 'function') showToast('✓ Pre-applied "' + p.name + '" to ' + applied + ' ' + p.cat + ' file(s)');
       }
     }
+    const batchEncSeg = document.getElementById('batch-enc-seg');
+    if (batchEncSeg) {
+      batchEncSeg.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-enc-mode]');
+        if (!b) return;
+        setBatchEncoderPreference(b.getAttribute('data-enc-mode'));
+      });
+    }
+    const btnBatchSwHw = document.getElementById('btn-batch-switch-hw');
+    if (btnBatchSwHw) {
+      btnBatchSwHw.addEventListener('click', () => setBatchEncoderPreference('hw_fast'));
+    }
+    window.addEventListener('pageshow', () => { refreshBatchEncEnv(); renderAll(); });
     syncBatchSavedPresetsFromRoom();
     applyPendingPresetToBatch();
     renderAll();

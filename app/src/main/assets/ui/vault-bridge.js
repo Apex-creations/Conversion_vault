@@ -1930,7 +1930,6 @@
               if (typeof c.brightness !== 'undefined' && document.getElementById('sp-bright')) document.getElementById('sp-bright').value = String(c.brightness);
               const q = parseInt(c.qual || c.quality || p.crfOrBitrate, 10);
               if (q >= 15 && q <= 100 && document.getElementById('sp-qual')) document.getElementById('sp-qual').value = String(q);
-              window.VaultPresets.clearPendingPreset();
               appliedPendingPhoto = true;
               const fmtCard = document.querySelector('section.s-format');
               if (fmtCard) fmtCard.classList.add('hidden');
@@ -2240,7 +2239,6 @@
               if (c.ar && document.getElementById('sa-ar') && Array.from(document.getElementById('sa-ar').options).some(o => o.value === String(c.ar))) document.getElementById('sa-ar').value = String(c.ar);
               if (c.ch && document.getElementById('sa-ch') && Array.from(document.getElementById('sa-ch').options).some(o => o.value === String(c.ch))) document.getElementById('sa-ch').value = String(c.ch);
               if (c.meta && document.getElementById('sa-meta') && Array.from(document.getElementById('sa-meta').options).some(o => o.value === String(c.meta))) document.getElementById('sa-meta').value = String(c.meta);
-              window.VaultPresets.clearPendingPreset();
               appliedPendingAudio = true;
               const fmtCard = document.querySelector('section.s-format');
               if (fmtCard) fmtCard.classList.add('hidden');

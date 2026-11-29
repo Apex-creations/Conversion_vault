@@ -131,7 +131,7 @@
       codec: String(p.codec || baseCfg.codec || baseCfg.fmt || 'libx264'),
       crfOrBitrate: String(p.crfOrBitrate || ''),
       desc: parsed.desc || (isBuiltIn ? 'Built-in preset synced across the entire app.' : 'Saved preset synced across the entire app.'),
-      specs: parsed.specs || fallbackSpecs,
+      specs: (Array.isArray(parsed.specs) ? parsed.specs.join(' · ') : (typeof parsed.specs === 'string' && parsed.specs.trim() ? parsed.specs : fallbackSpecs)),
       bars: parsed.bars || null,
       cfg: baseCfg,
       raw: p,

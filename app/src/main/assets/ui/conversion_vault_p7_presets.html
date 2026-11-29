@@ -460,7 +460,7 @@
             <div style="font-family:var(--mono); font-size:10px; color:var(--muted);">Import from /ConversionVault/Presets/ or storage</div>
           </div>
           <button type="button" id="btn-import" class="btn-import">Import .json ↗</button>
-          <input type="file" id="inp-import-json" class="hidden" accept=".json,application/json">
+          <input type="file" id="inp-import-json" class="hidden" accept=".json,application/json,text/plain,*/*">
         </div>
         <div class="field"><label for="m-name">Preset Name</label><input type="text" id="m-name" placeholder="e.g. Night Car Reels 60fps"></div>
         <div class="grid-2">
@@ -634,6 +634,7 @@
                 <button type="button" class="btn-sec" style="border-color:rgba(219,10,64,0.5); color:var(--crimson);" data-act="perm-del" data-id="${t.id}">Delete Forever</button>
               ` : `
                 <button type="button" class="btn-use" data-act="use" data-id="${t.id}">Use Preset ↗</button>
+                <button type="button" class="btn-sec" data-act="edit" data-id="${t.id}">Edit</button>
                 <button type="button" class="btn-sec" data-act="rename" data-id="${t.id}">Rename</button>
                 <button type="button" class="btn-sec" data-act="dup" data-id="${t.id}">Duplicate</button>
                 <button type="button" class="btn-sec" data-act="share" data-id="${t.id}">Export JSON</button>
@@ -662,19 +663,58 @@
 
     document.getElementById('btn-import').addEventListener('click', () => document.getElementById('inp-import-json').click());
     document.getElementById('inp-import-json').addEventListener('change', function() {
-      if (this.files && this.files.length > 0) {
-        const fname = this.files[0].name.replace(/\.json$/i, '');
-        state.templates.unshift({
-          id: Date.now(), cat: 'video', origin: 'saved', name: fname,
-          desc: 'Imported from ' + this.files[0].name,
-          specs: '.mp4 · libx264 · Imported .json preset',
-          qual: 88, comp: 66, speed: 60
-        });
-        document.getElementById('tpl-modal').classList.add('hidden');
-        state.filter = 'all';
-        render();
-        showToast('Imported "' + fname + '" into Presets Hub');
-      }
+      const file = this.files && this.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const rawText = String(reader.result || '');
+          if (window.VaultJsonGuard) {
+            const chk = window.VaultJsonGuard.validateJson(rawText, 'preset');
+            if (!chk.ok) { showToast('Blocked unsafe preset JSON: ' + chk.reason); return; }
+          }
+          const parsed = JSON.parse(rawText);
+          let arr = [];
+          if (Array.isArray(parsed)) arr = parsed;
+          else if (parsed && Array.isArray(parsed.presets)) arr = parsed.presets;
+          else if (parsed && typeof parsed === 'object' && parsed.name) arr = [parsed];
+          if (!arr.length) {
+            showToast('No valid presets found in JSON file');
+            return;
+          }
+          let added = 0;
+          if (window.VaultPresets && typeof window.VaultPresets.importArray === 'function') {
+            added = window.VaultPresets.importArray(arr);
+          } else {
+            arr.forEach(p => {
+              if (!p || !p.name) return;
+              if (window.AndroidBridge && typeof window.AndroidBridge.savePreset === 'function') {
+                const r = JSON.parse(window.AndroidBridge.savePreset(JSON.stringify({
+                  name: String(p.name),
+                  category: String(p.category || 'Video'),
+                  container: String(p.container || 'mp4'),
+                  codec: String(p.codec || 'libx264'),
+                  crfOrBitrate: String(p.crfOrBitrate || '18'),
+                  isBuiltIn: false,
+                  extraFlags: typeof p.extraFlags === 'string' ? p.extraFlags : JSON.stringify(p.extraFlags || {})
+                })) || '{}');
+                if (r && r.ok) added++;
+              }
+            });
+          }
+          document.getElementById('tpl-modal').classList.add('hidden');
+          state.filter = 'all';
+          if (typeof syncHubFromVaultPresets === 'function') {
+            syncHubFromVaultPresets();
+          } else {
+            render();
+          }
+          showToast(added > 0 ? ('Imported ' + added + ' preset' + (added === 1 ? '' : 's') + ' ✓') : 'Could not save imported preset');
+        } catch (_) {
+          showToast('Invalid JSON preset file');
+        }
+      };
+      reader.readAsText(file);
       this.value = '';
     });
     const DEF_CFG = {
@@ -1185,9 +1225,29 @@
       return 'wipe';
     }
 
+    let editingPresetObj = null;
+    function openEditPresetModal(t) {
+      if (!t) return;
+      editingId = t.roomId || t.id;
+      editingPresetObj = t;
+      document.getElementById('m-title').textContent = 'Edit Preset';
+      const saveBtn = document.getElementById('btn-m-save');
+      if (saveBtn) saveBtn.textContent = 'Save Changes';
+      document.getElementById('m-name').value = t.name || '';
+      document.getElementById('m-desc').value = t.desc || '';
+      modalCfg.cat = t.cat || 'video';
+      document.getElementById('m-cat').value = modalCfg.cat;
+      modalCfg.draft = Object.assign({}, DEF_CFG[modalCfg.cat], t.cfg || {});
+      renderModalFields();
+      document.getElementById('tpl-modal').classList.remove('hidden');
+    }
+
     document.getElementById('btn-new-preset').addEventListener('click', () => {
       editingId = null;
+      editingPresetObj = null;
       document.getElementById('m-title').textContent = 'Create New Preset';
+      const saveBtn = document.getElementById('btn-m-save');
+      if (saveBtn) saveBtn.textContent = 'Save Template';
       document.getElementById('m-name').value = '';
       document.getElementById('m-desc').value = '';
       modalCfg.cat = 'video';
@@ -1241,25 +1301,42 @@
       const specs = buildAutoSpec(cat, modalCfg.draft);
       const bars = computeModalBars(cat, modalCfg.draft);
       const desc = document.getElementById('m-desc').value.trim() || 'User-created preset template.';
-      const tplObj = { id: Date.now(), cat, origin: 'saved', name: nm, desc, specs, qual: bars.qual, comp: bars.comp, speed: bars.speed, compat: bars.compat, edit: bars.edit, batt: bars.batt, cfg: Object.assign({}, modalCfg.draft, { presetName: nm }) };
-      state.templates.unshift(tplObj);
+      const isEditing = !!editingId;
+      const targetRoomId = (editingPresetObj && editingPresetObj.roomId) ? String(editingPresetObj.roomId) : (isEditing ? String(editingId) : '');
+      const isBuiltInOrig = !!(editingPresetObj && editingPresetObj.origin === 'builtin');
+      const cfgCopy = Object.assign({}, modalCfg.draft, { presetName: nm });
+
       if (window.AndroidBridge && typeof window.AndroidBridge.savePreset === 'function') {
         try {
-          const saveRes = JSON.parse(window.AndroidBridge.savePreset(JSON.stringify({
+          const payload = {
             name: nm,
             category: cat === 'audio' ? 'Audio' : (cat === 'image' ? 'Image' : 'Video'),
-            codec: (modalCfg.draft && (modalCfg.draft.codec || modalCfg.draft.fmt)) || 'libx264',
-            container: (modalCfg.draft && (modalCfg.draft.container || modalCfg.draft.fmt)) || 'mp4',
+            codec: (modalCfg.draft && (modalCfg.draft.codec || modalCfg.draft.fmt)) || (cat === 'audio' ? 'libopus' : (cat === 'image' ? 'libwebp' : 'libx264')),
+            container: (modalCfg.draft && (modalCfg.draft.container || modalCfg.draft.fmt)) || (cat === 'audio' ? 'opus' : (cat === 'image' ? 'webp' : 'mp4')),
             crfOrBitrate: String((modalCfg.draft && (modalCfg.draft.crf || modalCfg.draft.br || modalCfg.draft.qual)) || '18'),
-            extraFlags: JSON.stringify({ desc, specs, bars, cfg: tplObj.cfg })
-          })) || '{}');
-          if (saveRes && saveRes.id) tplObj.roomId = saveRes.id;
+            isBuiltIn: isBuiltInOrig,
+            extraFlags: JSON.stringify({ desc, specs, bars, cfg: cfgCopy })
+          };
+          if (targetRoomId) payload.id = targetRoomId;
+          window.AndroidBridge.savePreset(JSON.stringify(payload));
         } catch (_) {}
+      } else {
+        if (isEditing && editingPresetObj) {
+          Object.assign(editingPresetObj, { cat, name: nm, desc, specs, qual: bars.qual, comp: bars.comp, speed: bars.speed, compat: bars.compat, edit: bars.edit, batt: bars.batt, cfg: cfgCopy });
+        } else {
+          state.templates.unshift({ id: Date.now(), cat, origin: 'saved', name: nm, desc, specs, qual: bars.qual, comp: bars.comp, speed: bars.speed, compat: bars.compat, edit: bars.edit, batt: bars.batt, cfg: cfgCopy });
+        }
       }
+      editingId = null;
+      editingPresetObj = null;
       document.getElementById('tpl-modal').classList.add('hidden');
-      state.filter = 'all';
-      render();
-      showToast('Saved "' + nm + '" (synced to Studio & Batch)');
+      if (!isEditing) state.filter = 'all';
+      if (typeof syncHubFromVaultPresets === 'function') {
+        syncHubFromVaultPresets();
+      } else {
+        render();
+      }
+      showToast((isEditing ? 'Updated "' : 'Saved "') + nm + '" ✓');
     });
 
     document.addEventListener('click', (e) => {
@@ -1287,6 +1364,11 @@
           window.location.href = 'conversion_vault_p2_select.html?mode=preset';
           return;
         }
+        else if (act === 'edit') {
+          e.preventDefault(); e.stopPropagation();
+          openEditPresetModal(t);
+          return;
+        }
         else if (act === 'rename') {
           e.preventDefault(); e.stopPropagation();
           openRenamePresetModal(t);
@@ -1312,7 +1394,12 @@
           render();
           showToast('Duplicated as editable Saved Preset');
         } else if (act === 'share') {
-          showToast('Saved to /ConversionVault/Presets/' + t.name.replace(/\s+/g, '_') + '.json');
+          if (t.roomId && window.VaultPresets && typeof window.VaultPresets.exportSelected === 'function') {
+            const res = window.VaultPresets.exportSelected([String(t.roomId)]);
+            showToast(res && res.ok ? ('Exported "' + t.name + '" → Presets/ ✓') : ('Export failed: ' + ((res && res.error) || 'Error')));
+          } else {
+            showToast('Exported "' + t.name + '.json"');
+          }
         } else if (act === 'del') {
           state.pendingDelete = { mode: 'soft', id: t.id, name: t.name };
           document.getElementById('confirm-title').textContent = 'Move Preset to Deleted?';

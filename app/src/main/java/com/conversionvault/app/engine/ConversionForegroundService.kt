@@ -351,23 +351,143 @@ class ConversionForegroundService : Service() {
             } catch (_: Throwable) {}
         }
 
-        // MediaCodec Hardware Encoder Preference with automatic software fallback
+        // Offline security check before either Hardware or Software path
+        if (Regex("\\b(https?|ftps?|rtmps?|rtsp|tcp|udp|srt|smb|sftp)://", RegexOption.IGNORE_CASE).containsMatchIn(ffmpegArgs)) {
+            return Pair(false, "Blocked non-offline network protocol in FFmpeg arguments")
+        }
+
+        // Probe input dimensions & duration once for VFR/odd-dimension/bitrate safety
+        var srcWidth = 0
+        var srcHeight = 0
+        var srcDurationMs = job.durationMs
+        if (job.mediaType.equals("video", ignoreCase = true) && job.inputPath.isNotBlank()) {
+            val mmrSrc = MediaMetadataRetriever()
+            try {
+                mmrSrc.setDataSource(job.inputPath)
+                srcWidth = mmrSrc.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
+                srcHeight = mmrSrc.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
+                if (srcDurationMs <= 0L) {
+                    srcDurationMs = mmrSrc.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                }
+            } catch (_: Throwable) {
+            } finally {
+                try { mmrSrc.release() } catch (_: Throwable) {}
+            }
+        }
+
+        val isVideoReencode = job.mediaType.equals("video", ignoreCase = true) && !ffmpegArgs.contains("-c:v copy") && !ffmpegArgs.contains("-vn")
+        val hasTrimOrSpeed = ffmpegArgs.contains("-ss ") || ffmpegArgs.contains("-to ") || ffmpegArgs.contains("-t ") || ffmpegArgs.contains("setpts")
+
+        // Universal VFR -> CFR, timestamp regeneration, odd-dimension & BT.709 color safety
+        var normalizedArgs = ffmpegArgs
+        if (!normalizedArgs.contains("-nostdin")) {
+            normalizedArgs = "-nostdin $normalizedArgs"
+        }
+        if (isVideoReencode) {
+            // Regenerate clean monotonic PTS/DTS before -i to prevent VFR timestamp jumps & dropped frames
+            if (!normalizedArgs.contains("-fflags") && normalizedArgs.contains(" -i ")) {
+                normalizedArgs = normalizedArgs.replaceFirst(" -i ", " -fflags +genpts -i ")
+            }
+            // Enforce strict CFR pacing whenever an explicit output frame rate (-r) is set
+            if (Regex("(?<!\\S)-r\\s+\\d").containsMatchIn(normalizedArgs) && !normalizedArgs.contains("-fps_mode") && !normalizedArgs.contains("-vsync")) {
+                normalizedArgs = normalizedArgs.replaceFirst(Regex("(?<!\\S)(-r\\s+\\d+(?:\\.\\d+)?)"), "-fps_mode cfr $1")
+            }
+            // Guard against odd-dimension video (e.g. 1079x1920) which causes green diagonal shear or encoder crash in 4:2:0
+            if (srcWidth > 0 && srcHeight > 0 && (srcWidth % 2 != 0 || srcHeight % 2 != 0) && !normalizedArgs.contains("trunc(iw/2)*2")) {
+                if (normalizedArgs.contains("-vf ")) {
+                    normalizedArgs = normalizedArgs.replaceFirst("-vf ", "-vf scale=trunc(iw/2)*2:trunc(ih/2)*2,")
+                } else if (normalizedArgs.contains("-c:v ")) {
+                    normalizedArgs = normalizedArgs.replaceFirst("-c:v ", "-vf scale=trunc(iw/2)*2:trunc(ih/2)*2 -c:v ")
+                }
+            }
+            // Preserve accurate SDR BT.709 color tags for 8-bit outputs so editors (Alight Motion/CapCut) don't shift colors
+            if (!normalizedArgs.contains("yuv420p10le") && !normalizedArgs.contains("-colorspace")) {
+                normalizedArgs = normalizedArgs.replaceFirst(
+                    Regex("(-pix_fmt\\s+\\S+)"),
+                    "$1 -color_primaries bt709 -color_trc bt709 -colorspace bt709"
+                )
+            }
+        }
+
+        // MediaCodec Hardware Encoder Preference with strict glitch-prevention & auto software fallback
         val hwPref = settingsPrefs.getString("hw_preference", "hw_fast") ?: "hw_fast"
-        if (hwPref == "hw_fast" && (ffmpegArgs.contains("-c:v libx264") || ffmpegArgs.contains("-c:v libx265"))) {
-            val hwCodec = if (ffmpegArgs.contains("-c:v libx265")) "hevc_mediacodec" else "h264_mediacodec"
-            var hwArgs = ffmpegArgs
-                .replace("-c:v libx264", "-c:v $hwCodec")
-                .replace("-c:v libx265", "-c:v $hwCodec")
-                .replace(Regex("-crf\\s+\\d+"), "-b:v 10M")
-                .replace(Regex("-preset\\s+\\S+"), "").replace(Regex("-tune\\s+\\S+"), "")
+        val wantsSwOnlyFeature = normalizedArgs.contains("-crf 0") ||
+            Regex("(?<!\\S)-g\\s+1(?!\\d)").containsMatchIn(normalizedArgs) ||
+            normalizedArgs.contains("yuv422p") ||
+            (normalizedArgs.contains("-c:v libx264") && normalizedArgs.contains("yuv420p10le"))
+
+        if (hwPref == "hw_fast" && !wantsSwOnlyFeature && (normalizedArgs.contains("-c:v libx264") || normalizedArgs.contains("-c:v libx265"))) {
+            val isHevc = normalizedArgs.contains("-c:v libx265")
+            val hwCodec = if (isHevc) "hevc_mediacodec" else "h264_mediacodec"
+
+            // Compute quality- and resolution-appropriate hardware bitrate instead of flat 10M
+            val crfVal = Regex("-crf\\s+(\\d+)").find(normalizedArgs)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 18
+            val maxDim = maxOf(srcWidth, srcHeight)
+            val is4K = maxDim >= 2500 && !normalizedArgs.contains("scale=1920") && !normalizedArgs.contains("scale=1280") && !normalizedArgs.contains("scale=1080") && !normalizedArgs.contains("scale=720") && !normalizedArgs.contains("scale=480")
+            val is720OrLess = (maxDim in 1..1300) || normalizedArgs.contains("scale=1280") || normalizedArgs.contains("scale=720") || normalizedArgs.contains("scale=480")
+            val hwBitrate = when {
+                is4K -> if (crfVal <= 17) "28M" else if (crfVal <= 21) "20M" else "14M"
+                is720OrLess -> if (crfVal <= 17) "8M" else if (crfVal <= 21) "5M" else "3M"
+                else -> if (crfVal <= 17) "18M" else if (crfVal <= 21) "12M" else "7M"
+            }
+
+            // Strip x264/x265-only flags that corrupt Android MediaCodec (maxrate/bufsize/bf/preset/tune)
+            // and use nv12 (native MediaCodec semi-planar buffer format) to prevent MediaTek chroma glitches
+            var hwArgs = normalizedArgs
+                .replace("-c:v libx264", "-c:v $hwCodec -bitrate_mode vbr")
+                .replace("-c:v libx265", "-c:v $hwCodec -bitrate_mode vbr")
+                .replace(Regex("-crf\\s+\\d+"), "-b:v $hwBitrate")
+                .replace(Regex("-maxrate\\s+\\S+"), "")
+                .replace(Regex("-bufsize\\s+\\S+"), "")
+                .replace(Regex("-bf\\s+\\d+"), "")
+                .replace(Regex("-preset\\s+\\S+"), "")
+                .replace(Regex("-tune\\s+\\S+"), "")
+                .replace(Regex("-x264-params\\s+\\S+"), "")
+                .replace(Regex("-x265-params\\s+\\S+"), "")
+                .replace("-pix_fmt yuv420p", "-pix_fmt nv12")
+                .replace(Regex("\\s+"), " ")
+                .trim()
+
+            // Always enforce clean CFR frame sync on MediaCodec when input is video
+            if (!hwArgs.contains("-fps_mode") && !hwArgs.contains("-vsync")) {
+                hwArgs = hwArgs.replaceFirst("-c:v $hwCodec", "-fps_mode cfr -c:v $hwCodec")
+            }
+
             val hwRes = executeFfmpegBlocking(job, hwArgs)
-            if (hwRes.first) return hwRes
-            // Automatic fallback to software encoder if MediaCodec rejects pixel format/profile
-            try { File(job.outputPath).delete() } catch (_: Throwable) {}
+            if (hwRes.first) {
+                // Post-encode output verification: catch silent MediaCodec frame drops / truncated output
+                var hwOutputHealthy = true
+                val outFile = File(job.outputPath)
+                if (!outFile.exists() || outFile.length() < 4096L) {
+                    hwOutputHealthy = false
+                } else if (!hasTrimOrSpeed && srcDurationMs >= 5000L) {
+                    val mmrOut = MediaMetadataRetriever()
+                    try {
+                        mmrOut.setDataSource(job.outputPath)
+                        val outDur = mmrOut.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                        val outW = mmrOut.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
+                        val outH = mmrOut.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
+                        if (outW <= 0 || outH <= 0 || outDur < (srcDurationMs * 0.85).toLong() || outDur > (srcDurationMs * 1.15).toLong()) {
+                            hwOutputHealthy = false
+                        }
+                    } catch (_: Throwable) {
+                        hwOutputHealthy = false
+                    } finally {
+                        try { mmrOut.release() } catch (_: Throwable) {}
+                    }
+                }
+                if (hwOutputHealthy) return hwRes
+                // MediaCodec silently dropped frames or corrupted output -> discard & auto-fallback to Software CPU
+                emitEvent("job_progress", job.id, 1, 0f, "Hardware output glitch detected · Switching to Software CPU...")
+                try { outFile.delete() } catch (_: Throwable) {}
+            } else {
+                // Automatic fallback to software encoder if MediaCodec rejects pixel format/profile
+                try { File(job.outputPath).delete() } catch (_: Throwable) {}
+            }
         }
 
         // Universal FFmpeg command sanitizer for AV1, VP9, 24-bit Audio, and MP4/Opus muxing
-        var safeArgs = ffmpegArgs
+        var safeArgs = normalizedArgs
             .replace("-sample_fmt s24", "-sample_fmt s32 -bits_per_raw_sample 24")
             .replace("-deadline realtime", "-deadline good -cpu-used 5 -row-mt 1")
 
