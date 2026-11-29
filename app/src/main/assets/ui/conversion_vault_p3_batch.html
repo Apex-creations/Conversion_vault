@@ -825,9 +825,17 @@
             <button type="button" class="enc-seg-btn active" data-enc-mode="hw_fast">⚡ Hardware</button>
             <button type="button" class="enc-seg-btn" data-enc-mode="sw_quality">Software CPU</button>
           </div>
-          <div class="hw-tip-box hidden" id="batch-hw-tip">
+          <div class="hw-tip-box hidden" id="batch-hw-tip" style="flex-direction:column; align-items:stretch; gap:7px;">
             <span class="hw-tip-txt" id="batch-hw-tip-txt"><strong>Hardware chip detected:</strong> Switch to Hardware for faster conversion.</span>
-            <button type="button" class="hw-tip-btn" id="btn-batch-switch-hw">Switch ⚡</button>
+            <div id="batch-hw-affected-list" class="hidden" style="display:flex; flex-direction:column; gap:3px; padding:6px 8px; border-radius:7px; background:rgba(9,13,22,0.45); border:1px solid rgba(219,10,64,0.28); font-family:var(--mono); font-size:10.5px; color:var(--text);"></div>
+            <div style="display:flex; flex-wrap:wrap; gap:6px; justify-content:flex-end;">
+              <button type="button" class="hw-tip-btn hidden" id="btn-batch-sw-affected" style="flex:1; min-width:140px; border-color:rgba(252,209,22,0.55); background:rgba(252,209,22,0.14); color:var(--gold-text);">Software for These Only</button>
+              <button type="button" class="hw-tip-btn" id="btn-batch-switch-hw" style="flex:1; min-width:120px;">Switch ⚡</button>
+            </div>
+          </div>
+          <div id="batch-perclip-sw-pill" class="hidden" style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 10px; border-radius:8px; background:rgba(16,185,129,0.10); border:1px solid rgba(16,185,129,0.4); font-family:var(--mono); font-size:10.5px; color:var(--emerald);">
+            <span id="batch-perclip-sw-txt">✓ Software CPU set for affected clips</span>
+            <button type="button" id="btn-batch-reset-perclip" style="background:none; border:none; color:var(--muted); font-family:var(--mono); font-size:10px; font-weight:700; cursor:pointer; text-decoration:underline;">Reset</button>
           </div>
         </div>
       </section>
@@ -1108,7 +1116,7 @@
       return false;
     }
     function batchCfgUsesHardware(cfg) {
-      if (!cfg || BATCH_ENC_ENV.hwPref !== 'hw_fast') return false;
+      if (!cfg || cfg.forceSoftware || BATCH_ENC_ENV.hwPref !== 'hw_fast') return false;
       if (cfg.codec !== 'libx264' && cfg.codec !== 'libx265') return false;
       if (!batchCodecHasDeviceHw(cfg.codec)) return false;
       if (Number(cfg.crf) === 0 || String(cfg.gop) === '1' || cfg.pixfmt === 'yuv422p') return false;
@@ -1153,13 +1161,85 @@
           : 'Software CPU';
         badge.style.color = anyUsingHw ? 'var(--emerald)' : 'var(--crimson)';
       }
+      const batchRiskSet = new Set();
+      const flaggedItems = [];
+      const perClipSwItems = [];
+      activeVids.forEach(f => {
+        if (f.cfg && f.cfg.codec === 'copy') return;
+        const reasons = [];
+        if (f.isVfr) reasons.push('VFR');
+        if (f.isHdr) reasons.push('10-bit HDR');
+        if (f.width > 0 && f.height > 0 && (f.width % 2 !== 0 || f.height % 2 !== 0)) reasons.push('Odd Res');
+        if (f.isInterlaced) reasons.push('Interlaced');
+        if (f.cfg && f.cfg.forceSoftware) {
+          perClipSwItems.push(f);
+        } else if (reasons.length > 0) {
+          reasons.forEach(r => batchRiskSet.add(r));
+          flaggedItems.push({ item: f, reasons });
+        }
+      });
+      const hasAnyRisk = flaggedItems.length > 0;
       const tipBox = document.getElementById('batch-hw-tip');
       const tipTxt = document.getElementById('batch-hw-tip-txt');
+      const affListEl = document.getElementById('batch-hw-affected-list');
+      const swAffBtn = document.getElementById('btn-batch-sw-affected');
+      const tipBtn = document.getElementById('btn-batch-switch-hw');
+      const perClipPill = document.getElementById('batch-perclip-sw-pill');
+      const perClipTxt = document.getElementById('batch-perclip-sw-txt');
+
+      if (perClipPill) {
+        const showPerClip = BATCH_ENC_ENV.hwPref === 'hw_fast' && perClipSwItems.length > 0;
+        perClipPill.classList.toggle('hidden', !showPerClip);
+        if (showPerClip && perClipTxt) {
+          const restHw = activeVids.length - perClipSwItems.length;
+          perClipTxt.textContent = '✓ Software CPU for ' + perClipSwItems.length + ' flagged clip' + (perClipSwItems.length === 1 ? '' : 's') + (restHw > 0 ? (' · ⚡ Hardware for ' + restHw) : '');
+        }
+      }
+
       if (tipBox) {
-        const showTip = BATCH_ENC_ENV.hwPref === 'sw_quality' && hwCapableCodecs.size > 0;
-        tipBox.classList.toggle('hidden', !showTip);
-        if (showTip && tipTxt) {
-          tipTxt.innerHTML = '<strong>Built-in ' + Array.from(hwCapableCodecs).join(' / ') + ' hardware chip detected:</strong> Switch to Hardware for much faster conversion.';
+        const showVfrWarn = hasAnyRisk && BATCH_ENC_ENV.hwPref === 'hw_fast';
+        const showHwTip = !hasAnyRisk && perClipSwItems.length === 0 && BATCH_ENC_ENV.hwPref === 'sw_quality' && hwCapableCodecs.size > 0;
+        tipBox.classList.toggle('hidden', !(showVfrWarn || showHwTip));
+        if (showVfrWarn) {
+          tipBox.style.borderColor = 'rgba(219, 10, 64, 0.58)';
+          tipBox.style.background = 'rgba(219, 10, 64, 0.12)';
+          const reasonList = Array.from(batchRiskSet).join(' + ');
+          if (tipTxt) tipTxt.innerHTML = '<strong style="color:var(--crimson);">' + reasonList + ' detected (' + flaggedItems.length + ' clip' + (flaggedItems.length === 1 ? '' : 's') + '):</strong> Hardware mode may drop frames, shift colors, or glitch on these clips.';
+          if (affListEl) {
+            const shown = flaggedItems.slice(0, 6);
+            const escName = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            let rowsHtml = shown.map(x => '<div style="display:flex; justify-content:space-between; gap:8px;"><span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">• ' + escName(x.item.name) + '</span><span style="color:var(--gold-text); flex-shrink:0;">' + x.reasons.join(' · ') + '</span></div>').join('');
+            if (flaggedItems.length > 6) {
+              rowsHtml += '<div style="color:var(--muted);">+ ' + (flaggedItems.length - 6) + ' more clip(s)</div>';
+            }
+            affListEl.innerHTML = rowsHtml;
+            affListEl.classList.remove('hidden');
+          }
+          if (swAffBtn) {
+            const hasCleanOthers = activeVids.length > flaggedItems.length;
+            swAffBtn.classList.toggle('hidden', !hasCleanOthers);
+            swAffBtn.textContent = 'Software for These Only (' + flaggedItems.length + ')';
+          }
+          if (tipBtn) {
+            tipBtn.textContent = activeVids.length > flaggedItems.length ? 'Whole Batch Software' : 'Switch to Software';
+            tipBtn.setAttribute('data-target-mode', 'sw_quality');
+            tipBtn.style.borderColor = 'rgba(219, 10, 64, 0.6)';
+            tipBtn.style.background = 'rgba(219, 10, 64, 0.16)';
+            tipBtn.style.color = 'var(--crimson)';
+          }
+        } else if (showHwTip) {
+          tipBox.style.borderColor = '';
+          tipBox.style.background = '';
+          if (affListEl) affListEl.classList.add('hidden');
+          if (swAffBtn) swAffBtn.classList.add('hidden');
+          if (tipTxt) tipTxt.innerHTML = '<strong>Built-in ' + Array.from(hwCapableCodecs).join(' / ') + ' hardware chip detected:</strong> Switch to Hardware for much faster conversion.';
+          if (tipBtn) {
+            tipBtn.textContent = 'Switch ⚡';
+            tipBtn.setAttribute('data-target-mode', 'hw_fast');
+            tipBtn.style.borderColor = '';
+            tipBtn.style.background = '';
+            tipBtn.style.color = '';
+          }
         }
       }
     }
@@ -1264,6 +1344,9 @@
             if (merged.width > 0) item.width = merged.width;
             if (merged.height > 0) item.height = merged.height;
             if (merged.fps > 0) item.fps = Math.round(merged.fps * 100) / 100;
+            if (typeof merged.isVfr === 'boolean') item.isVfr = merged.isVfr;
+            if (typeof merged.isHdr === 'boolean') item.isHdr = merged.isHdr;
+            if (typeof merged.isInterlaced === 'boolean') item.isInterlaced = merged.isInterlaced;
             if (item.cat === 'audio') {
               item.res = merged.sampleRate && merged.sampleRate !== '—' ? (merged.sampleRate + ' Hz') : 'Audio';
               item.codec = (merged.audioCodec && merged.audioCodec !== 'None') ? merged.audioCodec.toUpperCase() : item.codec;
@@ -2476,6 +2559,9 @@
                 if (info.width > 0) item.width = info.width;
                 if (info.height > 0) item.height = info.height;
                 if (info.fps > 0) item.fps = Math.round(info.fps * 100) / 100;
+                if (typeof info.isVfr === 'boolean') item.isVfr = info.isVfr;
+                if (typeof info.isHdr === 'boolean') item.isHdr = info.isHdr;
+                if (typeof info.isInterlaced === 'boolean') item.isInterlaced = info.isInterlaced;
                 item.res = (item.width > 0 && item.height > 0) ? (item.width + '×' + item.height) : (item.cat === 'audio' ? (info.sampleRate && info.sampleRate !== '—' ? info.sampleRate + ' Hz' : 'Audio') : '—');
                 if (item.cat === 'audio') {
                   item.codec = (info.audioCodec && info.audioCodec !== 'None') ? info.audioCodec.toUpperCase() : item.codec;
@@ -2615,7 +2701,33 @@
     }
     const btnBatchSwHw = document.getElementById('btn-batch-switch-hw');
     if (btnBatchSwHw) {
-      btnBatchSwHw.addEventListener('click', () => setBatchEncoderPreference('hw_fast'));
+      btnBatchSwHw.addEventListener('click', () => setBatchEncoderPreference(btnBatchSwHw.getAttribute('data-target-mode') || 'hw_fast'));
+    }
+    const btnBatchSwAff = document.getElementById('btn-batch-sw-affected');
+    if (btnBatchSwAff) {
+      btnBatchSwAff.addEventListener('click', () => {
+        let countSw = 0;
+        (state.files || []).forEach(f => {
+          if (f.skipped || f.cat !== 'video' || (f.cfg && f.cfg.codec === 'copy')) return;
+          const risky = !!(f.isVfr || f.isHdr || f.isInterlaced || (f.width > 0 && f.height > 0 && (f.width % 2 !== 0 || f.height % 2 !== 0)));
+          if (risky) {
+            if (!f.cfg) f.cfg = cloneDef('video');
+            f.cfg.forceSoftware = true;
+            countSw++;
+          }
+        });
+        renderAll();
+        if (typeof showToast === 'function' && countSw > 0) {
+          showToast('✓ Software CPU enabled for ' + countSw + ' flagged clip' + (countSw === 1 ? '' : 's') + ' (rest stay Hardware)');
+        }
+      });
+    }
+    const btnResetPerClip = document.getElementById('btn-batch-reset-perclip');
+    if (btnResetPerClip) {
+      btnResetPerClip.addEventListener('click', () => {
+        (state.files || []).forEach(f => { if (f.cfg && f.cfg.forceSoftware) delete f.cfg.forceSoftware; });
+        renderAll();
+      });
     }
     window.addEventListener('pageshow', () => { refreshBatchEncEnv(); renderAll(); });
     syncBatchSavedPresetsFromRoom();

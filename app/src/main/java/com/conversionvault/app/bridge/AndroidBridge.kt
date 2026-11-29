@@ -713,15 +713,21 @@ class AndroidBridge(
                 else if (cType.equals("subtitle", true)) subCount++
             }
 
-            val fpsStr = vObj?.optString("avg_frame_rate", "")?.ifBlank { vObj.optString("r_frame_rate", "") } ?: ""
-            val fpsVal = if (fpsStr.contains("/")) {
-                val p = fpsStr.split("/")
-                val num = p.getOrNull(0)?.toDoubleOrNull() ?: 0.0
-                val den = p.getOrNull(1)?.toDoubleOrNull() ?: 1.0
-                if (den > 0.0) num / den else 0.0
-            } else {
-                fpsStr.toDoubleOrNull() ?: 0.0
+            fun parseFracFps(s: String): Double {
+                if (s.isBlank()) return 0.0
+                return if (s.contains("/")) {
+                    val p = s.split("/")
+                    val num = p.getOrNull(0)?.toDoubleOrNull() ?: 0.0
+                    val den = p.getOrNull(1)?.toDoubleOrNull() ?: 1.0
+                    if (den > 0.0) num / den else 0.0
+                } else {
+                    s.toDoubleOrNull() ?: 0.0
+                }
             }
+            val avgFpsVal = parseFracFps(vObj?.optString("avg_frame_rate", "") ?: "")
+            val rFpsVal = parseFracFps(vObj?.optString("r_frame_rate", "") ?: "")
+            val fpsVal = if (avgFpsVal > 0.0) avgFpsVal else rFpsVal
+            val isVfrVal = avgFpsVal > 0.0 && rFpsVal > 0.0 && kotlin.math.abs(avgFpsVal - rFpsVal) > 0.35
 
             val fmtObj = rawProps.optJSONObject("format") ?: JSONObject()
             val allTags = JSONObject()
@@ -862,6 +868,13 @@ class AndroidBridge(
                 put("rotation", vRotDeg)
                 put("orientation", vOrientLbl)
                 put("fps", fpsVal)
+                put("isVfr", isVfrVal)
+                val cTrc = vObj?.optString("color_transfer", "") ?: ""
+                val cPri = vObj?.optString("color_primaries", "") ?: ""
+                val isHdrVal = bitDepth == "10-bit" || bitDepth == "12-bit" || cTrc.contains("smpte2084", true) || cTrc.contains("arib-std-b67", true) || cPri.contains("bt2020", true)
+                val isInterlacedVal = fieldOrder.startsWith("Interlaced", true)
+                put("isHdr", isHdrVal)
+                put("isInterlaced", isInterlacedVal)
                 put("colorSpace", vObj?.optString("color_space", "—")?.ifBlank { "—" } ?: "—")
                 put("colorTransfer", vObj?.optString("color_transfer", "—")?.ifBlank { "—" } ?: "—")
                 put("colorPrimaries", vObj?.optString("color_primaries", "—")?.ifBlank { "—" } ?: "—")

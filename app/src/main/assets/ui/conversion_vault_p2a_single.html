@@ -635,6 +635,9 @@
         if (info.width > 0) FILE.width = info.width;
         if (info.height > 0) FILE.height = info.height;
         if (info.bitrate > 0) FILE.bitrate = info.bitrate;
+        if (typeof info.isVfr === 'boolean') FILE.isVfr = info.isVfr;
+        if (typeof info.isHdr === 'boolean') FILE.isHdr = info.isHdr;
+        if (typeof info.isInterlaced === 'boolean') FILE.isInterlaced = info.isInterlaced;
       }
       if (typeof renderMain === 'function') renderMain();
     };
@@ -804,12 +807,41 @@
       }
       const tipBox = document.getElementById('single-hw-tip');
       const tipTxt = document.getElementById('single-hw-tip-txt');
+      const tipBtn = document.getElementById('btn-single-switch-hw');
       if (tipBox) {
-        const showTip = state.hasPreset && ENC_ENV.hwPref === 'sw_quality' && cfg && (cfg.codec === 'libx264' || cfg.codec === 'libx265') && codecHasDeviceHw(cfg.codec);
-        tipBox.classList.toggle('hidden', !showTip);
-        if (showTip && tipTxt) {
+        const hwRiskReasons = [];
+        if (FILE.isVfr) hwRiskReasons.push('VFR (Variable Frame Rate)');
+        if (FILE.isHdr) hwRiskReasons.push('10-bit HDR');
+        if (FILE.width > 0 && FILE.height > 0 && (FILE.width % 2 !== 0 || FILE.height % 2 !== 0)) hwRiskReasons.push('Odd Resolution (' + FILE.width + '×' + FILE.height + ')');
+        if (FILE.isInterlaced) hwRiskReasons.push('Interlaced Video');
+        const hasHwRisk = hwRiskReasons.length > 0;
+        const showVfrWarn = state.hasPreset && hasHwRisk && ENC_ENV.hwPref === 'hw_fast' && cfg && cfg.codec !== 'copy';
+        const showHwTip = state.hasPreset && !hasHwRisk && ENC_ENV.hwPref === 'sw_quality' && cfg && (cfg.codec === 'libx264' || cfg.codec === 'libx265') && codecHasDeviceHw(cfg.codec);
+        tipBox.classList.toggle('hidden', !(showVfrWarn || showHwTip));
+        if (showVfrWarn) {
+          tipBox.style.borderColor = 'rgba(219, 10, 64, 0.58)';
+          tipBox.style.background = 'rgba(219, 10, 64, 0.12)';
+          const reasonList = hwRiskReasons.join(' + ');
+          if (tipTxt) tipTxt.innerHTML = '<strong style="color:var(--crimson);">' + reasonList + ' detected:</strong> Hardware encoding may drop frames, shift colors, or glitch on this video. Switch to Software CPU for clean output.';
+          if (tipBtn) {
+            tipBtn.textContent = 'Switch to Software';
+            tipBtn.setAttribute('data-target-mode', 'sw_quality');
+            tipBtn.style.borderColor = 'rgba(219, 10, 64, 0.6)';
+            tipBtn.style.background = 'rgba(219, 10, 64, 0.16)';
+            tipBtn.style.color = 'var(--crimson)';
+          }
+        } else if (showHwTip) {
+          tipBox.style.borderColor = '';
+          tipBox.style.background = '';
           const fmtLbl = cfg.codec === 'libx265' ? 'HEVC (H.265)' : 'H.264';
-          tipTxt.innerHTML = '<strong>Built-in ' + fmtLbl + ' hardware chip detected:</strong> Switch to Hardware for much faster conversion.';
+          if (tipTxt) tipTxt.innerHTML = '<strong>Built-in ' + fmtLbl + ' hardware chip detected:</strong> Switch to Hardware for much faster conversion.';
+          if (tipBtn) {
+            tipBtn.textContent = 'Switch ⚡';
+            tipBtn.setAttribute('data-target-mode', 'hw_fast');
+            tipBtn.style.borderColor = '';
+            tipBtn.style.background = '';
+            tipBtn.style.color = '';
+          }
         }
       }
     }
@@ -1402,7 +1434,7 @@
     }
     const btnSingleSwHw = document.getElementById('btn-single-switch-hw');
     if (btnSingleSwHw) {
-      btnSingleSwHw.addEventListener('click', () => setEncoderPreference('hw_fast'));
+      btnSingleSwHw.addEventListener('click', () => setEncoderPreference(btnSingleSwHw.getAttribute('data-target-mode') || 'hw_fast'));
     }
     window.addEventListener('pageshow', () => { refreshEncEnv(); renderMain(); });
     syncSavedPresetsFromRoom();

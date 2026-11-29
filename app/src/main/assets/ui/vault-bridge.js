@@ -2412,9 +2412,10 @@
                 : (effVidMeta === 'wipe' ? ' -map_metadata -1'
                 : (effVidMeta === 'gps' ? ' -metadata location= -metadata location-eng= -metadata com.apple.quicktime.location.ISO6709=' : ''));
               const fastPart = (ext === 'mp4' && vCfg.faststart !== 'standard') ? ' -movflags +faststart' : '';
+              const swOnlyMarker = vCfg.forceSoftware ? '-cv_sw_only ' : '';
               args = vCodec === 'copy'
                 ? ('-y -i {INPUT} -c copy' + subFlag + metaFlag + fastPart + ' {OUTPUT}')
-                : ('-y -i {INPUT} -c:v ' + vCodec + ' -pix_fmt ' + pixFmtEff + ' -crf ' + crf + maxrateFlag + ' -preset ' + preset + tuneFlag + gopFlag + bfFlag + vfFlag + fpsFlag + ' ' + aPart + subFlag + metaFlag + fastPart + ' {OUTPUT}');
+                : (swOnlyMarker + '-y -i {INPUT} -c:v ' + vCodec + ' -pix_fmt ' + pixFmtEff + ' -crf ' + crf + maxrateFlag + ' -preset ' + preset + tuneFlag + gopFlag + bfFlag + vfFlag + fpsFlag + ' ' + aPart + subFlag + metaFlag + fastPart + ' {OUTPUT}');
               outDir = (activeWf.video && activeWf.video.outputDir) || '';
             }
 
@@ -2651,9 +2652,10 @@
             const fastPart = (ext === 'mp4' && vCfg.faststart !== 'standard') ? ' -movflags +faststart' : '';
             const thNum = parseInt(vCfg.threads || (pendingCfg.batch && pendingCfg.batch.threads) || '', 10);
             const thFlag = (thNum >= 1 && thNum <= 16) ? (' -threads ' + thNum) : '';
+            const swOnlyMarker = vCfg.forceSoftware ? '-cv_sw_only ' : '';
             args = vCodec === 'copy'
               ? ('-y' + thFlag + ssFlag + toFlag + ' -i {INPUT} -c copy' + subFlag + metaFlag + fastPart + ' {OUTPUT}')
-              : ('-y' + thFlag + ssFlag + toFlag + ' -i {INPUT} -c:v ' + vCodec + ' -pix_fmt ' + pixFmtEff + ' -crf ' + crf + maxrateFlag + ' -preset ' + preset + tuneFlag + gopFlag + bfFlag + vfFlag + fpsFlag + ' ' + aPart + afFlag + subFlag + metaFlag + fastPart + ' {OUTPUT}');
+              : (swOnlyMarker + '-y' + thFlag + ssFlag + toFlag + ' -i {INPUT} -c:v ' + vCodec + ' -pix_fmt ' + pixFmtEff + ' -crf ' + crf + maxrateFlag + ' -preset ' + preset + tuneFlag + gopFlag + bfFlag + vfFlag + fpsFlag + ' ' + aPart + afFlag + subFlag + metaFlag + fastPart + ' {OUTPUT}');
           }
 
           // Compute effective outputDir & subBucket from Output Destination UI + saved Settings

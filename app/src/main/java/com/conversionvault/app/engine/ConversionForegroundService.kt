@@ -378,6 +378,12 @@ class ConversionForegroundService : Service() {
         val isVideoReencode = job.mediaType.equals("video", ignoreCase = true) && !ffmpegArgs.contains("-c:v copy") && !ffmpegArgs.contains("-vn")
         val hasTrimOrSpeed = ffmpegArgs.contains("-ss ") || ffmpegArgs.contains("-to ") || ffmpegArgs.contains("-t ") || ffmpegArgs.contains("setpts")
 
+        // Per-clip Software CPU override marker (-cv_sw_only), stripped before FFmpeg runs
+        val forceSwJob = ffmpegArgs.contains("-cv_sw_only")
+        if (forceSwJob) {
+            ffmpegArgs = ffmpegArgs.replace("-cv_sw_only", "").replace(Regex("\\s+"), " ").trim()
+        }
+
         // Universal VFR -> CFR, timestamp regeneration, odd-dimension & BT.709 color safety
         var normalizedArgs = ffmpegArgs
         if (!normalizedArgs.contains("-nostdin")) {
@@ -411,7 +417,8 @@ class ConversionForegroundService : Service() {
 
         // MediaCodec Hardware Encoder Preference with strict glitch-prevention & auto software fallback
         val hwPref = settingsPrefs.getString("hw_preference", "hw_fast") ?: "hw_fast"
-        val wantsSwOnlyFeature = normalizedArgs.contains("-crf 0") ||
+        val wantsSwOnlyFeature = forceSwJob ||
+            normalizedArgs.contains("-crf 0") ||
             Regex("(?<!\\S)-g\\s+1(?!\\d)").containsMatchIn(normalizedArgs) ||
             normalizedArgs.contains("yuv422p") ||
             (normalizedArgs.contains("-c:v libx264") && normalizedArgs.contains("yuv420p10le"))
