@@ -621,7 +621,7 @@ class ConversionForegroundService : Service() {
         // Low-end device auto-tuning: use veryfast preset on software fallback when user hasn't customized settings
         if (settingsPrefs.getBoolean("is_low_end_device", false) && !settingsPrefs.getBoolean("user_customized_settings", false)) {
             if (normalizedArgs.contains("-c:v libx264") || normalizedArgs.contains("-c:v libx265")) {
-                normalizedArgs = normalizedArgs.replace(Regex("-preset\s+medium\b"), "-preset veryfast")
+                normalizedArgs = normalizedArgs.replace(Regex("-preset\\s+medium\\b"), "-preset veryfast")
             }
         }
 
