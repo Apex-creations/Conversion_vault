@@ -599,6 +599,111 @@
       white-space: nowrap;
     }
     .toast.show { opacity: 1; }
+
+    /* Custom Modules Manage Button & Modals */
+    .cm-head-actions { display: inline-flex; align-items: center; gap: 7px; }
+    .cm-manage-btn {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 4px 10px; border-radius: 999px;
+      background: var(--crimson-soft); border: 1px solid rgba(219, 10, 64, 0.45);
+      color: var(--crimson); font-size: 10.5px; font-weight: 800; letter-spacing: 0.04em;
+      text-transform: uppercase; cursor: pointer;
+    }
+    .cm-manage-btn:active { transform: scale(0.96); }
+    .cm-mgr-sheet {
+      width: 100%; max-width: 480px; max-height: 86vh;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 12px;
+      box-shadow: 0 20px 48px rgba(0, 0, 0, 0.55); overflow: hidden;
+    }
+    .cm-mgr-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding-bottom: 10px; border-bottom: 1px solid var(--border);
+    }
+    .cm-mgr-title { font-size: 15px; font-weight: 800; display: flex; align-items: center; gap: 8px; }
+    .cm-mgr-done {
+      padding: 6px 12px; border-radius: 9px; border: 1px solid var(--border);
+      background: var(--card); color: var(--text); font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    .cm-mgr-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 8px 10px;
+    }
+    .cm-mgr-bar-grp { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .cm-pill-btn {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 5px 10px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text); font-size: 11px; font-weight: 700; cursor: pointer;
+    }
+    .cm-pill-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+    .cm-pill-btn.cm-pill-danger {
+      border-color: rgba(219, 10, 64, 0.5); background: var(--crimson-soft); color: var(--crimson);
+    }
+    .cm-pill-btn.cm-pill-gold {
+      border-color: rgba(252, 209, 22, 0.45); background: rgba(252, 209, 22, 0.12); color: var(--gold-text);
+    }
+    .cm-mgr-list {
+      display: flex; flex-direction: column; gap: 10px;
+      overflow-y: auto; padding-right: 2px; flex: 1; min-height: 0;
+    }
+    .cm-mgr-row {
+      background: var(--card); border: 1px solid var(--border); border-radius: 13px;
+      padding: 11px 12px; display: flex; flex-direction: column; gap: 9px;
+      transition: border-color 0.14s ease, background 0.14s ease;
+    }
+    .cm-mgr-row.selected {
+      border-color: rgba(219, 10, 64, 0.65);
+      background: rgba(219, 10, 64, 0.08);
+    }
+    .cm-mgr-row-top { display: flex; align-items: flex-start; gap: 10px; }
+    .cm-mgr-chk {
+      width: 17px; height: 17px; margin-top: 2px; accent-color: var(--crimson); flex-shrink: 0; cursor: pointer;
+    }
+    .cm-mgr-meta { flex: 1; min-width: 0; }
+    .cm-mgr-name-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .cm-mgr-name { font-size: 13.5px; font-weight: 700; color: var(--text); word-break: break-word; }
+    .cm-mgr-tag {
+      font-size: 9.5px; font-weight: 800; padding: 2px 7px; border-radius: 999px;
+      background: var(--crimson-soft); color: var(--crimson); border: 1px solid rgba(219, 10, 64, 0.35);
+      text-transform: uppercase; letter-spacing: 0.04em;
+    }
+    .cm-mgr-sub { font-size: 11px; color: var(--muted); margin-top: 3px; line-height: 1.35; }
+    .cm-mgr-actions {
+      display: flex; align-items: center; gap: 5px; flex-wrap: wrap;
+      padding-top: 8px; border-top: 1px solid var(--border);
+    }
+    .cm-act-btn {
+      padding: 5px 8px; border-radius: 7px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text); font-size: 10.5px; font-weight: 700; cursor: pointer;
+    }
+    .cm-act-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+    .cm-act-btn.danger {
+      border-color: rgba(219, 10, 64, 0.45); background: var(--crimson-soft); color: var(--crimson); margin-left: auto;
+    }
+    .cm-field { display: flex; flex-direction: column; gap: 5px; }
+    .cm-field label { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .cm-field input, .cm-field textarea {
+      width: 100%; background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+      color: var(--text); font-size: 13px; padding: 9px 11px; font-family: inherit; outline: none;
+    }
+    .cm-field textarea { min-height: 68px; resize: vertical; }
+    .cm-field input:focus, .cm-field textarea:focus { border-color: var(--crimson); }
+    .cm-code-box {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 10px;
+      padding: 10px 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11.5px; line-height: 1.45; color: var(--text); word-break: break-all;
+      max-height: 180px; overflow-y: auto; user-select: text; -webkit-user-select: text;
+    }
+    .cm-spec-grid {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px;
+    }
+    .cm-spec-cell {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px;
+    }
+    .cm-spec-k { font-size: 9.5px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .cm-spec-v { font-size: 12px; font-weight: 700; color: var(--text); margin-top: 2px; word-break: break-word; }
+    .cm-btn-row { display: flex; gap: 8px; margin-top: 4px; }
+    .cm-btn-row button { flex: 1; }
   </style>
   <script>
     (function(){
@@ -626,7 +731,7 @@
         </div>
         <div>
           <div class="brand-name">Conversion Vault</div>
-          <div class="brand-sub">OFFLINE MEDIA ENGINE · v2.0.62</div>
+          <div class="brand-sub">OFFLINE MEDIA ENGINE · v2.0.64</div>
         </div>
       </div>
     </header>
@@ -826,7 +931,13 @@
       <div id="custom-modules-sec" class="hidden" style="display:flex; flex-direction:column; gap:10px;">
         <div class="sec-head">
           <span class="sec-title">Custom Module</span>
-          <span class="sec-badge red-badge" id="cm-count-badge">0 Installed</span>
+          <div class="cm-head-actions">
+            <span class="sec-badge red-badge" id="cm-count-badge">0 Installed</span>
+            <button type="button" id="btn-manage-custom-modules" class="cm-manage-btn" aria-label="Manage Custom Modules">
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+              <span>Manage</span>
+            </button>
+          </div>
         </div>
         <section class="tool-grid" id="custom-modules-grid" aria-label="Custom Modules"></section>
       </div>
@@ -938,6 +1049,86 @@
     </div>
   </div>
 
+  <!-- Manage Custom Modules Modal -->
+  <div class="cm-modal-backdrop hidden" id="cm-manage-modal" role="dialog" aria-modal="true" aria-label="Manage Custom Modules">
+    <div class="cm-mgr-sheet">
+      <div class="cm-mgr-head">
+        <div class="cm-mgr-title">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--crimson)" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+          <span>Manage Custom Modules</span>
+        </div>
+        <button type="button" id="btn-cm-mgr-done" class="cm-mgr-done">Done</button>
+      </div>
+      <div class="cm-mgr-bar">
+        <div class="cm-mgr-bar-grp">
+          <button type="button" id="btn-cm-sel-all" class="cm-pill-btn">Select All</button>
+          <span id="lbl-cm-sel-count" style="font-size:11px; color:var(--muted); font-weight:700;">0 selected</span>
+        </div>
+        <div class="cm-mgr-bar-grp">
+          <button type="button" id="btn-cm-bulk-export" class="cm-pill-btn cm-pill-gold" disabled>Export</button>
+          <button type="button" id="btn-cm-bulk-delete" class="cm-pill-btn cm-pill-danger" disabled>Delete</button>
+        </div>
+      </div>
+      <div class="cm-mgr-list" id="cm-mgr-list"></div>
+    </div>
+  </div>
+
+  <!-- Edit Custom Module Details Modal -->
+  <div class="cm-modal-backdrop hidden" id="cm-edit-modal" role="dialog" aria-modal="true" aria-label="Edit Custom Module">
+    <div class="cm-modal-card" style="max-width:440px;">
+      <div class="cm-modal-title"><span>Edit Custom Module</span></div>
+      <div class="cm-field">
+        <label for="inp-cm-edit-name">Module Name</label>
+        <input type="text" id="inp-cm-edit-name" maxlength="60" placeholder="Module name">
+      </div>
+      <div class="cm-field">
+        <label for="inp-cm-edit-badge">Badge Tag</label>
+        <input type="text" id="inp-cm-edit-badge" maxlength="18" placeholder="Custom">
+      </div>
+      <div class="cm-field">
+        <label for="inp-cm-edit-desc">Description</label>
+        <textarea id="inp-cm-edit-desc" maxlength="220" placeholder="What this module does"></textarea>
+      </div>
+      <div class="cm-field">
+        <label for="inp-cm-edit-sub">Output Subfolder (Optional)</label>
+        <input type="text" id="inp-cm-edit-sub" maxlength="48" placeholder="Default module folder">
+      </div>
+      <div class="cm-btn-row">
+        <button type="button" id="btn-cm-edit-cancel" class="btn-cm-cancel">Cancel</button>
+        <button type="button" id="btn-cm-edit-save" class="btn-open-fm-big" style="padding:10px 14px;">Save Changes</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Inspect Custom Module Modal -->
+  <div class="cm-modal-backdrop hidden" id="cm-inspect-modal" role="dialog" aria-modal="true" aria-label="Inspect Custom Module">
+    <div class="cm-modal-card" style="max-width:460px;">
+      <div class="cm-modal-title"><span id="cm-insp-title">Module Specs</span></div>
+      <div class="cm-spec-grid" id="cm-insp-grid"></div>
+      <div class="cm-field">
+        <label>FFmpeg Command Template</label>
+        <div class="cm-code-box" id="cm-insp-cmd"></div>
+      </div>
+      <div class="cm-field" id="cm-insp-inputs-wrap">
+        <label>Inputs</label>
+        <div class="cm-code-box" id="cm-insp-inputs" style="max-height:110px;"></div>
+      </div>
+      <button type="button" id="btn-cm-insp-close" class="btn-cm-cancel">Close</button>
+    </div>
+  </div>
+
+  <!-- Confirm Delete Custom Module Modal -->
+  <div class="cm-modal-backdrop hidden" id="cm-confirm-del-modal" role="dialog" aria-modal="true" aria-label="Confirm Delete Custom Module">
+    <div class="cm-modal-card" style="max-width:380px;">
+      <div class="cm-modal-title" style="color:var(--crimson);"><span>Remove Custom Module?</span></div>
+      <div class="cm-modal-desc" id="cm-confirm-del-msg">Are you sure you want to remove this custom module?</div>
+      <div class="cm-btn-row">
+        <button type="button" id="btn-cm-del-cancel" class="btn-cm-cancel">Cancel</button>
+        <button type="button" id="btn-cm-del-confirm" class="btn-open-fm-big" style="padding:10px 14px;">Delete</button>
+      </div>
+    </div>
+  </div>
+
   <div class="toast" id="toast">Selected!</div>
 
   <script>
@@ -999,6 +1190,36 @@
         clearTimeout(window.__cmHomeToastT);
         window.__cmHomeToastT = setTimeout(() => t.classList.remove('show'), 2200);
       }
+      const selectedIds = new Set();
+      let editingId = null;
+      let pendingDeleteIds = [];
+
+      function exportModulesJson(ids, labelName) {
+        if (!window.VaultCustomModules) return;
+        const jsonStr = window.VaultCustomModules.exportJson(ids);
+        const safeBase = String(labelName || 'custom_modules').toLowerCase().replace(/[^a-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 36) || 'custom_module';
+        const baseName = 'cv_module_' + safeBase;
+        if (window.AndroidBridge && typeof window.AndroidBridge.exportVaultBackupJson === 'function') {
+          try {
+            const res = JSON.parse(window.AndroidBridge.exportVaultBackupJson(baseName, jsonStr) || '{}');
+            if (res && res.ok) {
+              showHomeToast('Exported → Backups/' + (res.name || (baseName + '.json')));
+              return;
+            }
+            showHomeToast('Export failed: ' + ((res && res.error) || 'Unknown error'));
+            return;
+          } catch (_) {}
+        }
+        try {
+          const blob = new Blob([jsonStr], { type: 'application/json' });
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = baseName + '.json';
+          a.click();
+          showHomeToast('Exported ' + baseName + '.json');
+        } catch (_) { showHomeToast('Export failed'); }
+      }
+
       function renderCustomModules() {
         const sec = document.getElementById('custom-modules-sec');
         const grid = document.getElementById('custom-modules-grid');
@@ -1014,7 +1235,6 @@
         if (badge) badge.textContent = list.length + (list.length === 1 ? ' Module' : ' Modules');
         grid.innerHTML = list.map(m =>
           '<div class="tool-card red-tile" role="button" tabindex="0" data-custom-mod-id="' + escHtml(m.id) + '">' +
-            '<button type="button" class="cm-del-btn" data-cm-remove="' + escHtml(m.id) + '" aria-label="Remove Custom Module" title="Remove">×</button>' +
             '<div class="tool-card-top">' +
               '<div class="tool-icon">' +
                 '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' +
@@ -1032,6 +1252,256 @@
             '</div>' +
           '</div>'
         ).join('');
+      }
+
+      const mgrModal = document.getElementById('cm-manage-modal');
+      const mgrList = document.getElementById('cm-mgr-list');
+      const btnManage = document.getElementById('btn-manage-custom-modules');
+      const btnMgrDone = document.getElementById('btn-cm-mgr-done');
+      const btnSelAll = document.getElementById('btn-cm-sel-all');
+      const lblSelCount = document.getElementById('lbl-cm-sel-count');
+      const btnBulkExp = document.getElementById('btn-cm-bulk-export');
+      const btnBulkDel = document.getElementById('btn-cm-bulk-delete');
+
+      const editModal = document.getElementById('cm-edit-modal');
+      const inpEditName = document.getElementById('inp-cm-edit-name');
+      const inpEditBadge = document.getElementById('inp-cm-edit-badge');
+      const inpEditDesc = document.getElementById('inp-cm-edit-desc');
+      const inpEditSub = document.getElementById('inp-cm-edit-sub');
+      const btnEditCancel = document.getElementById('btn-cm-edit-cancel');
+      const btnEditSave = document.getElementById('btn-cm-edit-save');
+
+      const inspModal = document.getElementById('cm-inspect-modal');
+      const inspTitle = document.getElementById('cm-insp-title');
+      const inspGrid = document.getElementById('cm-insp-grid');
+      const inspCmd = document.getElementById('cm-insp-cmd');
+      const inspInputsWrap = document.getElementById('cm-insp-inputs-wrap');
+      const inspInputs = document.getElementById('cm-insp-inputs');
+      const btnInspClose = document.getElementById('btn-cm-insp-close');
+
+      const delModal = document.getElementById('cm-confirm-del-modal');
+      const delMsg = document.getElementById('cm-confirm-del-msg');
+      const btnDelCancel = document.getElementById('btn-cm-del-cancel');
+      const btnDelConfirm = document.getElementById('btn-cm-del-confirm');
+
+      function updateBulkBar(totalCount) {
+        const selCount = selectedIds.size;
+        if (lblSelCount) lblSelCount.textContent = selCount + ' selected';
+        if (btnSelAll) btnSelAll.textContent = (totalCount > 0 && selCount === totalCount) ? 'Clear' : 'Select All';
+        if (btnBulkExp) btnBulkExp.disabled = selCount === 0;
+        if (btnBulkDel) btnBulkDel.disabled = selCount === 0;
+      }
+
+      function renderManageList() {
+        if (!mgrList) return;
+        const list = (window.VaultCustomModules && window.VaultCustomModules.list()) || [];
+        const validSet = new Set(list.map(m => m.id));
+        Array.from(selectedIds).forEach(id => { if (!validSet.has(id)) selectedIds.delete(id); });
+        updateBulkBar(list.length);
+        if (!list.length) {
+          mgrList.innerHTML = '<div style="text-align:center; color:var(--muted); font-size:12.5px; padding:24px 10px;">No custom modules installed.</div>';
+          return;
+        }
+        mgrList.innerHTML = list.map((m, i) => {
+          const isSel = selectedIds.has(m.id);
+          const metaInfo = [
+            (m.mediaType || 'any').toUpperCase(),
+            '.' + (m.outputExt || 'mp4'),
+            m.outputSubfolder ? ('Folder: ' + m.outputSubfolder) : null
+          ].filter(Boolean).join(' · ');
+          return '<div class="cm-mgr-row' + (isSel ? ' selected' : '') + '" data-mgr-id="' + escHtml(m.id) + '">' +
+            '<div class="cm-mgr-row-top">' +
+              '<input type="checkbox" class="cm-mgr-chk" data-mgr-chk="' + escHtml(m.id) + '"' + (isSel ? ' checked' : '') + ' aria-label="Select ' + escHtml(m.name) + '">' +
+              '<div class="cm-mgr-meta">' +
+                '<div class="cm-mgr-name-line">' +
+                  '<span class="cm-mgr-name">' + escHtml(m.name) + '</span>' +
+                  '<span class="cm-mgr-tag">' + escHtml(m.badge || 'Custom') + '</span>' +
+                '</div>' +
+                '<div class="cm-mgr-sub">' + escHtml(metaInfo) + '</div>' +
+                '<div class="cm-mgr-sub">' + escHtml(m.description) + '</div>' +
+              '</div>' +
+            '</div>' +
+            '<div class="cm-mgr-actions">' +
+              '<button type="button" class="cm-act-btn" data-mgr-act="up" data-id="' + escHtml(m.id) + '"' + (i === 0 ? ' disabled' : '') + ' aria-label="Move Up">↑</button>' +
+              '<button type="button" class="cm-act-btn" data-mgr-act="down" data-id="' + escHtml(m.id) + '"' + (i === list.length - 1 ? ' disabled' : '') + ' aria-label="Move Down">↓</button>' +
+              '<button type="button" class="cm-act-btn" data-mgr-act="edit" data-id="' + escHtml(m.id) + '">Edit</button>' +
+              '<button type="button" class="cm-act-btn" data-mgr-act="inspect" data-id="' + escHtml(m.id) + '">Inspect</button>' +
+              '<button type="button" class="cm-act-btn" data-mgr-act="duplicate" data-id="' + escHtml(m.id) + '">Copy</button>' +
+              '<button type="button" class="cm-act-btn" data-mgr-act="export" data-id="' + escHtml(m.id) + '">Export</button>' +
+              '<button type="button" class="cm-act-btn danger" data-mgr-act="delete" data-id="' + escHtml(m.id) + '">Delete</button>' +
+            '</div>' +
+          '</div>';
+        }).join('');
+      }
+
+      function openManageModal(preselectId) {
+        selectedIds.clear();
+        if (preselectId) selectedIds.add(String(preselectId));
+        renderManageList();
+        if (mgrModal) mgrModal.classList.remove('hidden');
+      }
+
+      function openEditModal(id) {
+        const mod = window.VaultCustomModules && window.VaultCustomModules.getById(id);
+        if (!mod || !editModal) return;
+        editingId = mod.id;
+        if (inpEditName) inpEditName.value = mod.name || '';
+        if (inpEditBadge) inpEditBadge.value = mod.badge || 'Custom';
+        if (inpEditDesc) inpEditDesc.value = mod.description || '';
+        if (inpEditSub) inpEditSub.value = mod.outputSubfolder || '';
+        editModal.classList.remove('hidden');
+      }
+
+      function openInspectModal(id) {
+        const mod = window.VaultCustomModules && window.VaultCustomModules.getById(id);
+        if (!mod || !inspModal) return;
+        if (inspTitle) inspTitle.textContent = mod.name || 'Module Specs';
+        if (inspGrid) {
+          inspGrid.innerHTML =
+            '<div class="cm-spec-cell"><div class="cm-spec-k">Media Type</div><div class="cm-spec-v">' + escHtml((mod.mediaType || 'any').toUpperCase()) + '</div></div>' +
+            '<div class="cm-spec-cell"><div class="cm-spec-k">Output Format</div><div class="cm-spec-v">.' + escHtml(mod.outputExt || 'mp4') + '</div></div>' +
+            '<div class="cm-spec-cell"><div class="cm-spec-k">Badge</div><div class="cm-spec-v">' + escHtml(mod.badge || 'Custom') + '</div></div>' +
+            '<div class="cm-spec-cell"><div class="cm-spec-k">Output Subfolder</div><div class="cm-spec-v">' + escHtml(mod.outputSubfolder || 'Default') + '</div></div>';
+        }
+        if (inspCmd) inspCmd.textContent = mod.commandTemplate || '';
+        const inps = Array.isArray(mod.inputs) ? mod.inputs : [];
+        if (inspInputsWrap && inspInputs) {
+          if (inps.length) {
+            inspInputsWrap.classList.remove('hidden');
+            inspInputs.textContent = inps.map(x => '{' + x.key + '} · ' + x.label + ' (' + x.type + (x.default ? ', default=' + x.default : '') + ')').join('\n');
+          } else {
+            inspInputsWrap.classList.add('hidden');
+          }
+        }
+        inspModal.classList.remove('hidden');
+      }
+
+      function requestDelete(ids) {
+        const arr = (Array.isArray(ids) ? ids : [ids]).filter(Boolean);
+        if (!arr.length || !delModal) return;
+        pendingDeleteIds = arr;
+        if (delMsg) {
+          if (arr.length === 1) {
+            const mod = window.VaultCustomModules && window.VaultCustomModules.getById(arr[0]);
+            delMsg.textContent = 'Remove "' + (mod ? mod.name : 'this custom module') + '"? You can always re-import its .json file later.';
+          } else {
+            delMsg.textContent = 'Remove ' + arr.length + ' selected custom modules? You can always re-import them from a backup later.';
+          }
+        }
+        delModal.classList.remove('hidden');
+      }
+
+      if (btnManage) btnManage.addEventListener('click', () => openManageModal(null));
+      if (btnMgrDone && mgrModal) btnMgrDone.addEventListener('click', () => mgrModal.classList.add('hidden'));
+      if (mgrModal) mgrModal.addEventListener('click', (e) => { if (e.target && e.target.id === 'cm-manage-modal') mgrModal.classList.add('hidden'); });
+
+      if (btnSelAll) {
+        btnSelAll.addEventListener('click', () => {
+          const list = (window.VaultCustomModules && window.VaultCustomModules.list()) || [];
+          if (list.length > 0 && selectedIds.size === list.length) {
+            selectedIds.clear();
+          } else {
+            list.forEach(m => selectedIds.add(m.id));
+          }
+          renderManageList();
+        });
+      }
+      if (btnBulkExp) {
+        btnBulkExp.addEventListener('click', () => {
+          if (!selectedIds.size) return;
+          exportModulesJson(Array.from(selectedIds), selectedIds.size === 1 ? 'single' : ('pack_' + selectedIds.size));
+        });
+      }
+      if (btnBulkDel) {
+        btnBulkDel.addEventListener('click', () => {
+          if (!selectedIds.size) return;
+          requestDelete(Array.from(selectedIds));
+        });
+      }
+
+      if (mgrList) {
+        mgrList.addEventListener('change', (e) => {
+          const chk = e.target.closest('[data-mgr-chk]');
+          if (!chk) return;
+          const id = chk.getAttribute('data-mgr-chk');
+          if (chk.checked) selectedIds.add(id); else selectedIds.delete(id);
+          const row = chk.closest('.cm-mgr-row');
+          if (row) row.classList.toggle('selected', chk.checked);
+          const list = (window.VaultCustomModules && window.VaultCustomModules.list()) || [];
+          updateBulkBar(list.length);
+        });
+        mgrList.addEventListener('click', (e) => {
+          const btn = e.target.closest('[data-mgr-act]');
+          if (!btn || !window.VaultCustomModules) return;
+          const act = btn.getAttribute('data-mgr-act');
+          const id = btn.getAttribute('data-id');
+          if (act === 'up') {
+            window.VaultCustomModules.move(id, -1);
+            renderCustomModules(); renderManageList();
+          } else if (act === 'down') {
+            window.VaultCustomModules.move(id, 1);
+            renderCustomModules(); renderManageList();
+          } else if (act === 'edit') {
+            openEditModal(id);
+          } else if (act === 'inspect') {
+            openInspectModal(id);
+          } else if (act === 'duplicate') {
+            const r = window.VaultCustomModules.duplicate(id);
+            if (r && r.ok) {
+              renderCustomModules(); renderManageList();
+              showHomeToast('Duplicated "' + r.module.name + '"');
+            }
+          } else if (act === 'export') {
+            const mod = window.VaultCustomModules.getById(id);
+            exportModulesJson(id, mod ? mod.name : 'module');
+          } else if (act === 'delete') {
+            requestDelete([id]);
+          }
+        });
+      }
+
+      if (btnEditCancel && editModal) btnEditCancel.addEventListener('click', () => editModal.classList.add('hidden'));
+      if (editModal) editModal.addEventListener('click', (e) => { if (e.target && e.target.id === 'cm-edit-modal') editModal.classList.add('hidden'); });
+      if (btnEditSave && editModal) {
+        btnEditSave.addEventListener('click', () => {
+          if (!editingId || !window.VaultCustomModules) return;
+          const r = window.VaultCustomModules.update(editingId, {
+            name: inpEditName ? inpEditName.value : '',
+            badge: inpEditBadge ? inpEditBadge.value : '',
+            description: inpEditDesc ? inpEditDesc.value : '',
+            outputSubfolder: inpEditSub ? inpEditSub.value : ''
+          });
+          if (r && r.ok) {
+            editModal.classList.add('hidden');
+            renderCustomModules(); renderManageList();
+            showHomeToast('Updated "' + r.module.name + '" ✓');
+          } else {
+            showHomeToast((r && r.error) || 'Could not update module');
+          }
+        });
+      }
+
+      if (btnInspClose && inspModal) btnInspClose.addEventListener('click', () => inspModal.classList.add('hidden'));
+      if (inspModal) inspModal.addEventListener('click', (e) => { if (e.target && e.target.id === 'cm-inspect-modal') inspModal.classList.add('hidden'); });
+
+      if (btnDelCancel && delModal) btnDelCancel.addEventListener('click', () => { pendingDeleteIds = []; delModal.classList.add('hidden'); });
+      if (delModal) delModal.addEventListener('click', (e) => { if (e.target && e.target.id === 'cm-confirm-del-modal') { pendingDeleteIds = []; delModal.classList.add('hidden'); } });
+      if (btnDelConfirm && delModal) {
+        btnDelConfirm.addEventListener('click', () => {
+          if (window.VaultCustomModules && pendingDeleteIds.length) {
+            const r = window.VaultCustomModules.removeMany(pendingDeleteIds);
+            pendingDeleteIds.forEach(id => selectedIds.delete(id));
+            pendingDeleteIds = [];
+            delModal.classList.add('hidden');
+            renderCustomModules();
+            renderManageList();
+            const remaining = window.VaultCustomModules.list().length;
+            if (remaining === 0 && mgrModal) mgrModal.classList.add('hidden');
+            showHomeToast('Removed ' + (r.removed || 1) + ' custom module' + ((r.removed || 1) === 1 ? '' : 's'));
+          } else {
+            delModal.classList.add('hidden');
+          }
+        });
       }
 
       const btnAdd = document.getElementById('btn-add-custom-module');
@@ -1077,16 +1547,37 @@
 
       const grid = document.getElementById('custom-modules-grid');
       if (grid) {
+        let lpTimer = null;
+        let lpFired = false;
+        let lpStartY = 0;
+        let lpStartX = 0;
+
+        grid.addEventListener('touchstart', (e) => {
+          const card = e.target.closest('[data-custom-mod-id]');
+          if (!card || !e.touches || e.touches.length !== 1) return;
+          lpFired = false;
+          lpStartX = e.touches[0].clientX;
+          lpStartY = e.touches[0].clientY;
+          const id = card.getAttribute('data-custom-mod-id');
+          clearTimeout(lpTimer);
+          lpTimer = setTimeout(() => {
+            lpFired = true;
+            openManageModal(id);
+          }, 480);
+        }, { passive: true });
+
+        grid.addEventListener('touchmove', (e) => {
+          if (!lpTimer || !e.touches || e.touches.length !== 1) return;
+          const dx = Math.abs(e.touches[0].clientX - lpStartX);
+          const dy = Math.abs(e.touches[0].clientY - lpStartY);
+          if (dx > 12 || dy > 12) { clearTimeout(lpTimer); lpTimer = null; }
+        }, { passive: true });
+
+        grid.addEventListener('touchend', () => { clearTimeout(lpTimer); lpTimer = null; }, { passive: true });
+        grid.addEventListener('touchcancel', () => { clearTimeout(lpTimer); lpTimer = null; }, { passive: true });
+
         grid.addEventListener('click', (e) => {
-          const rmBtn = e.target.closest('[data-cm-remove]');
-          if (rmBtn) {
-            e.preventDefault(); e.stopPropagation();
-            const id = rmBtn.getAttribute('data-cm-remove');
-            if (window.VaultCustomModules) window.VaultCustomModules.remove(id);
-            renderCustomModules();
-            showHomeToast('Removed custom module');
-            return;
-          }
+          if (lpFired) { lpFired = false; e.preventDefault(); e.stopPropagation(); return; }
           const card = e.target.closest('[data-custom-mod-id]');
           if (!card) return;
           const id = card.getAttribute('data-custom-mod-id');
@@ -1098,6 +1589,18 @@
           }
         });
       }
+
+      // System Back button closes topmost open Custom Modules modal cleanly
+      const prevBack = window.onVaultSystemBack;
+      window.onVaultSystemBack = function () {
+        if (delModal && !delModal.classList.contains('hidden')) { pendingDeleteIds = []; delModal.classList.add('hidden'); return true; }
+        if (editModal && !editModal.classList.contains('hidden')) { editModal.classList.add('hidden'); return true; }
+        if (inspModal && !inspModal.classList.contains('hidden')) { inspModal.classList.add('hidden'); return true; }
+        if (mgrModal && !mgrModal.classList.contains('hidden')) { mgrModal.classList.add('hidden'); return true; }
+        if (modal && !modal.classList.contains('hidden')) { modal.classList.add('hidden'); return true; }
+        if (typeof prevBack === 'function') return prevBack();
+        return false;
+      };
 
       window.renderHomeCustomModules = renderCustomModules;
       renderCustomModules();

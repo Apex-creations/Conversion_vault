@@ -318,6 +318,7 @@
   </script>
   <script src="vault-presets.js"></script>
   <script src="vault-workflows.js"></script>
+  <script src="vault-custom-modules.js"></script>
   <script src="vault-json-guard.js"></script>
 </head>
 <body>
@@ -720,7 +721,7 @@
             <span class="toggle-title">Selective Vault Backup</span>
             <span class="toggle-sub">Choose which items to include when exporting or importing a single .json backup</span>
           </div>
-          <span class="cap-badge cb-ok" id="badge-bak-sel">3/3 SELECTED</span>
+          <span class="cap-badge cb-ok" id="badge-bak-sel">4/4 SELECTED</span>
         </div>
 
         <div style="display:flex; flex-direction:column; gap:7px;">
@@ -745,6 +746,13 @@
               <span class="cap-sub">All saved Workflows with their preset routes, folders &amp; automation rules</span>
             </div>
           </label>
+          <label class="cap-row" style="cursor:pointer; align-items:center; gap:10px;">
+            <input type="checkbox" id="chk-bak-custom-modules" checked style="accent-color:var(--crimson); width:16px; height:16px; flex-shrink:0;">
+            <div class="cap-l" style="flex:1; min-width:0;">
+              <span class="cap-name">Custom Modules</span>
+              <span class="cap-sub" id="lbl-bak-cm-sub">All installed custom JSON modules &amp; command templates</span>
+            </div>
+          </label>
         </div>
 
         <div style="display:flex; flex-wrap:wrap; gap:8px; padding-top:8px; border-top:1px solid var(--border);">
@@ -755,7 +763,7 @@
       </section>
 
       <div class="about-foot">
-        Conversion Vault v2.0.62 · FFmpeg 8.1 Full-GPL · Native Photo Engine · 100% Offline
+        Conversion Vault v2.0.64 · FFmpeg 8.1 Full-GPL · Native Photo Engine · 100% Offline
       </div>
     </main>
 

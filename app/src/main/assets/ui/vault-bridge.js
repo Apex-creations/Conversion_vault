@@ -3469,23 +3469,35 @@
       const chkBakSettings = document.getElementById('chk-bak-settings');
       const chkBakPresets = document.getElementById('chk-bak-presets');
       const chkBakWorkflows = document.getElementById('chk-bak-workflows');
+      const chkBakCustomModules = document.getElementById('chk-bak-custom-modules');
+      const lblBakCmSub = document.getElementById('lbl-bak-cm-sub');
       const badgeBakSel = document.getElementById('badge-bak-sel');
       const bVaultExp = document.getElementById('btn-vault-export-bundle');
       const bVaultImp = document.getElementById('btn-vault-import-bundle');
       const inpVaultImp = document.getElementById('inp-vault-import-bundle');
 
+      function refreshBackupCmCount() {
+        if (!lblBakCmSub) return;
+        const n = (window.VaultCustomModules && typeof window.VaultCustomModules.list === 'function')
+          ? window.VaultCustomModules.list().length
+          : 0;
+        lblBakCmSub.textContent = 'All installed custom JSON modules & command templates (' + n + ' installed)';
+      }
+
       function updateBackupSelectionBadge() {
         const cnt = (chkBakSettings && chkBakSettings.checked ? 1 : 0)
           + (chkBakPresets && chkBakPresets.checked ? 1 : 0)
-          + (chkBakWorkflows && chkBakWorkflows.checked ? 1 : 0);
+          + (chkBakWorkflows && chkBakWorkflows.checked ? 1 : 0)
+          + (chkBakCustomModules && chkBakCustomModules.checked ? 1 : 0);
         if (badgeBakSel) {
-          badgeBakSel.textContent = cnt + '/3 SELECTED';
+          badgeBakSel.textContent = cnt + '/4 SELECTED';
           badgeBakSel.className = 'cap-badge ' + (cnt > 0 ? 'cb-ok' : 'cb-warn');
         }
       }
-      [chkBakSettings, chkBakPresets, chkBakWorkflows].forEach(chk => {
+      [chkBakSettings, chkBakPresets, chkBakWorkflows, chkBakCustomModules].forEach(chk => {
         if (chk) chk.addEventListener('change', updateBackupSelectionBadge);
       });
+      refreshBackupCmCount();
       updateBackupSelectionBadge();
 
       if (bVaultExp) {
@@ -3494,7 +3506,8 @@
           const incSettings = !!(chkBakSettings && chkBakSettings.checked);
           const incPresets = !!(chkBakPresets && chkBakPresets.checked);
           const incWorkflows = !!(chkBakWorkflows && chkBakWorkflows.checked);
-          if (!incSettings && !incPresets && !incWorkflows) {
+          const incCustomModules = !!(chkBakCustomModules && chkBakCustomModules.checked);
+          if (!incSettings && !incPresets && !incWorkflows && !incCustomModules) {
             toast('Select at least one category to export');
             return;
           }
@@ -3502,7 +3515,7 @@
           const bundle = {
             format: 'conversion_vault_backup_v1',
             exportedAt: new Date().toISOString(),
-            included: { settings: incSettings, presets: incPresets, workflows: incWorkflows }
+            included: { settings: incSettings, presets: incPresets, workflows: incWorkflows, customModules: incCustomModules }
           };
           if (incSettings) {
             let stObj = {};
@@ -3531,6 +3544,12 @@
           if (incWorkflows) {
             bundle.workflows = window.VaultWorkflows ? window.VaultWorkflows.listActive() : getSavedWorkflows();
             exportedLabels.push('Workflows');
+          }
+          if (incCustomModules) {
+            bundle.customModules = (window.VaultCustomModules && typeof window.VaultCustomModules.list === 'function')
+              ? window.VaultCustomModules.list()
+              : [];
+            exportedLabels.push('Custom Modules');
           }
           const nowD = new Date();
           const dTag = String(nowD.getFullYear()) + String(nowD.getMonth() + 1).padStart(2, '0') + String(nowD.getDate()).padStart(2, '0');
@@ -3564,7 +3583,8 @@
           const incSettings = !!(chkBakSettings && chkBakSettings.checked);
           const incPresets = !!(chkBakPresets && chkBakPresets.checked);
           const incWorkflows = !!(chkBakWorkflows && chkBakWorkflows.checked);
-          if (!incSettings && !incPresets && !incWorkflows) {
+          const incCustomModules = !!(chkBakCustomModules && chkBakCustomModules.checked);
+          if (!incSettings && !incPresets && !incWorkflows && !incCustomModules) {
             toast('Select at least one category to import');
             return;
           }
@@ -3591,6 +3611,7 @@
               const incSettings = !!(chkBakSettings && chkBakSettings.checked);
               const incPresets = !!(chkBakPresets && chkBakPresets.checked);
               const incWorkflows = !!(chkBakWorkflows && chkBakWorkflows.checked);
+              const incCustomModules = !!(chkBakCustomModules && chkBakCustomModules.checked);
               const restoredParts = [];
               const skippedMissing = [];
 
@@ -3654,6 +3675,26 @@
                   }
                 } else {
                   skippedMissing.push('Workflows');
+                }
+              }
+
+              if (incCustomModules) {
+                if (Array.isArray(parsed.customModules)) {
+                  if (parsed.customModules.length > 0) {
+                    if (window.VaultJsonGuard) {
+                      const cmChk = window.VaultJsonGuard.validateJson(JSON.stringify(parsed.customModules), 'custom_module');
+                      if (!cmChk.ok) { toast('Blocked unsafe custom modules in backup: ' + cmChk.reason); return; }
+                    }
+                    if (window.VaultCustomModules && typeof window.VaultCustomModules.importJson === 'function') {
+                      const cmr = window.VaultCustomModules.importJson(JSON.stringify(parsed.customModules));
+                      if (cmr && cmr.ok) restoredParts.push((cmr.added || 0) + ' Custom Modules');
+                    }
+                    refreshBackupCmCount();
+                  } else {
+                    restoredParts.push('0 Custom Modules');
+                  }
+                } else {
+                  skippedMissing.push('Custom Modules');
                 }
               }
 

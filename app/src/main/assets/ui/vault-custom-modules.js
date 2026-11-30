@@ -124,6 +124,84 @@
     return { ok: true };
   }
 
+  function removeMany(ids) {
+    const set = new Set((Array.isArray(ids) ? ids : []).map(x => String(x || '')));
+    if (!set.size) return { ok: false, removed: 0 };
+    const cur = list();
+    const next = cur.filter(m => !set.has(m.id));
+    writeAll(next);
+    return { ok: true, removed: cur.length - next.length };
+  }
+
+  function update(id, patch) {
+    const sid = String(id || '');
+    if (!sid || !patch || typeof patch !== 'object') return { ok: false, error: 'Invalid update' };
+    const cur = list();
+    const idx = cur.findIndex(m => m.id === sid);
+    if (idx < 0) return { ok: false, error: 'Module not found' };
+    const prev = cur[idx];
+    const nextName = patch.name !== undefined ? String(patch.name).trim() : prev.name;
+    if (!nextName) return { ok: false, error: 'Module name cannot be empty' };
+    const nextBadge = patch.badge !== undefined ? String(patch.badge).trim().slice(0, 18) : prev.badge;
+    const nextDesc = patch.description !== undefined ? String(patch.description).trim() : prev.description;
+    const nextSub = patch.outputSubfolder !== undefined
+      ? String(patch.outputSubfolder).trim().replace(/[\\/:*?"<>|]/g, '_')
+      : prev.outputSubfolder;
+    cur[idx] = Object.assign({}, prev, {
+      name: nextName,
+      badge: nextBadge || 'Custom',
+      description: nextDesc || 'Custom FFmpeg module.',
+      outputSubfolder: nextSub
+    });
+    writeAll(cur);
+    return { ok: true, module: cur[idx] };
+  }
+
+  function move(id, direction) {
+    const sid = String(id || '');
+    const delta = Number(direction) < 0 ? -1 : 1;
+    const cur = list();
+    const idx = cur.findIndex(m => m.id === sid);
+    if (idx < 0) return { ok: false };
+    const target = idx + delta;
+    if (target < 0 || target >= cur.length) return { ok: false };
+    const tmp = cur[idx];
+    cur[idx] = cur[target];
+    cur[target] = tmp;
+    writeAll(cur);
+    return { ok: true, index: target };
+  }
+
+  function duplicate(id) {
+    const sid = String(id || '');
+    const cur = list();
+    const idx = cur.findIndex(m => m.id === sid);
+    if (idx < 0) return { ok: false, error: 'Module not found' };
+    const src = cur[idx];
+    const now = Date.now();
+    const copy = Object.assign({}, src, {
+      id: 'cm_' + now + '_' + Math.random().toString(36).slice(2, 6),
+      name: src.name + ' (Copy)',
+      inputs: Array.isArray(src.inputs) ? src.inputs.map(i => Object.assign({}, i, { options: Array.isArray(i.options) ? i.options.slice() : [] })) : [],
+      createdAt: now
+    });
+    cur.splice(idx + 1, 0, copy);
+    writeAll(cur);
+    return { ok: true, module: copy };
+  }
+
+  function exportJson(ids) {
+    const all = list();
+    if (!ids) return JSON.stringify(all, null, 2);
+    const arr = Array.isArray(ids) ? ids.map(String) : [String(ids)];
+    const set = new Set(arr);
+    const picked = all.filter(m => set.has(m.id));
+    if (picked.length === 1 && !Array.isArray(ids)) {
+      return JSON.stringify(picked[0], null, 2);
+    }
+    return JSON.stringify(picked.length === 1 ? picked[0] : picked, null, 2);
+  }
+
   function buildCommand(mod, values) {
     if (!mod) return '';
     let cmd = String(mod.commandTemplate || '');
@@ -144,6 +222,11 @@
     getById,
     importJson,
     remove,
+    removeMany,
+    update,
+    move,
+    duplicate,
+    exportJson,
     buildCommand
   };
 })(window);
