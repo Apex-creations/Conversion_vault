@@ -52,6 +52,9 @@ class ConversionForegroundService : Service() {
 
         @Volatile var currentActiveSession: FFmpegSession? = null
         @Volatile var currentActiveJobId: String? = null
+        private val jobPipelineModes = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+        fun getJobPipelineMode(jobId: String): String = jobPipelineModes[jobId] ?: ""
         private val cancelledJobIds = java.util.Collections.synchronizedSet(mutableSetOf<String>())
 
         fun isJobCancelledDirect(jobId: String): Boolean = cancelledJobIds.contains(jobId)
@@ -80,6 +83,9 @@ class ConversionForegroundService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
     private var activeSession: FFmpegSession? = null
     private var activeJobId: String? = null
+    @Volatile private var activePipelineMode: String = ""
+    @Volatile private var activeLastFps: Float = 0f
+    @Volatile private var activeLastSpeed: String = ""
     private val isProcessing = AtomicBoolean(false)
     private val queuePaused = AtomicBoolean(false)
     private var lastDbTickMs = 0L
@@ -228,7 +234,11 @@ class ConversionForegroundService : Service() {
                             )
                         } catch (_: Throwable) {}
 
+                        activeLastFps = 0f
+                        activeLastSpeed = ""
+                        val jobStartWallMs = System.currentTimeMillis()
                         val result = executeJobBlocking(running)
+                        val jobElapsedWallMs = (System.currentTimeMillis() - jobStartWallMs).coerceAtLeast(1L)
                         val finished = dao.getJobById(job.id) ?: running
                         val outFile = File(job.outputPath)
 
@@ -263,9 +273,19 @@ class ConversionForegroundService : Service() {
                                 )
                             )
                             if (verifiedOk) {
-                                // Capture real Before vs After specs and save to ConversionVault/Logs/comparisons/ BEFORE any source deletion!
+                                // Capture real Before vs After specs + Conversion Info (Decode/Encode/Time/Speed) BEFORE any source deletion!
                                 try {
-                                    ConversionComparisonStore.captureAndSave(applicationContext, finished)
+                                    val usedPipe = jobPipelineModes[job.id] ?: activePipelineMode
+                                    val thStr = Regex("-threads\\s+(\\d+)").find(job.commandArgs)?.groupValues?.getOrNull(1) ?: ""
+                                    ConversionComparisonStore.captureAndSave(
+                                        applicationContext,
+                                        finished,
+                                        pipelineMode = usedPipe,
+                                        elapsedMs = jobElapsedWallMs,
+                                        avgFps = if (activeLastFps > 0f) activeLastFps else finished.fps,
+                                        avgSpeed = activeLastSpeed.ifBlank { finished.speed },
+                                        threadsUsed = thStr
+                                    )
                                 } catch (_: Throwable) {}
                                 try {
                                     MediaScannerConnection.scanFile(applicationContext, arrayOf(job.outputPath), null, null)
@@ -342,6 +362,8 @@ class ConversionForegroundService : Service() {
 
         var ffmpegArgs = job.commandArgs
         if (isNativePhoto) {
+            activePipelineMode = "Native Photo Engine (Skia)"
+            jobPipelineModes[job.id] = activePipelineMode
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val dao = VaultDatabase.getInstance(applicationContext).jobDao()
             val photoRes = NativePhotoEngine.convertImage(
@@ -588,6 +610,8 @@ class ConversionForegroundService : Service() {
             }
 
             if (canUseHwDecode) {
+                activePipelineMode = "Decode: HW · Encode: HW"
+                jobPipelineModes[job.id] = activePipelineMode
                 val hwFullArgs = Regex("(?<!\\S)-i\\s+").replaceFirst(hwArgs, "-hwaccel mediacodec -i ")
                 val hwFullRes = executeFfmpegBlocking(job, hwFullArgs)
                 if (isJobCancelledDirect(job.id)) {
@@ -602,6 +626,8 @@ class ConversionForegroundService : Service() {
                 try { File(job.outputPath).delete() } catch (_: Throwable) {}
             }
 
+            activePipelineMode = "Decode: SW · Encode: HW"
+            jobPipelineModes[job.id] = activePipelineMode
             val hwRes = executeFfmpegBlocking(job, hwArgs)
             if (isJobCancelledDirect(job.id)) {
                 try { File(job.outputPath).delete() } catch (_: Throwable) {}
@@ -624,6 +650,13 @@ class ConversionForegroundService : Service() {
                 normalizedArgs = normalizedArgs.replace(Regex("-preset\\s+medium\\b"), "-preset veryfast")
             }
         }
+
+        activePipelineMode = if (normalizedArgs.contains("-c copy") || normalizedArgs.contains("-c:v copy")) {
+            "Stream Copy (Direct)"
+        } else {
+            "Decode: SW · Encode: SW"
+        }
+        jobPipelineModes[job.id] = activePipelineMode
 
         // Universal FFmpeg command sanitizer for AV1, VP9, 24-bit Audio, and MP4/Opus muxing
         var safeArgs = normalizedArgs
@@ -755,6 +788,8 @@ class ConversionForegroundService : Service() {
                         } else 0
                         val fps = stats.videoFps
                         val speed = String.format(Locale.US, "%.2fx", stats.speed)
+                        if (fps > 0f) activeLastFps = fps
+                        if (stats.speed > 0.0) activeLastSpeed = speed
                         val outBytes = try { if (outFileRef.exists()) outFileRef.length() else stats.size } catch (_: Throwable) { stats.size }
                         nm.notify(JOB_NOTIFICATION_ID, buildJobNotification("Encoding ${outFileRef.name}", "$pct% · ${fps.toInt()} fps · $speed", pct, false))
                         emitEvent("job_progress", job.id, pct, fps, speed, outBytes, timeMs, realDurationMs)
@@ -803,6 +838,7 @@ class ConversionForegroundService : Service() {
                 put("speed", detail)
                 put("outBytes", outBytes)
                 put("timeMs", timeMs)
+                put("pipelineMode", jobPipelineModes[jobId] ?: activePipelineMode)
                 put("durationMs", durationMs)
             }.toString()
             sendBroadcast(Intent(BROADCAST_PROGRESS).apply {

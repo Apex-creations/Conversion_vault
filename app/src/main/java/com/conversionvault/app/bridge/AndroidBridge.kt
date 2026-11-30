@@ -740,7 +740,12 @@ class AndroidBridge(
             val isNtscStandard = (kotlin.math.abs(avgFpsVal - 23.976) < 0.03 && kotlin.math.abs(rFpsVal - 24.0) < 0.05) ||
                 (kotlin.math.abs(avgFpsVal - 29.97) < 0.03 && kotlin.math.abs(rFpsVal - 30.0) < 0.05) ||
                 (kotlin.math.abs(avgFpsVal - 59.94) < 0.05 && kotlin.math.abs(rFpsVal - 60.0) < 0.05)
-            val isVfrVal = avgFpsVal > 0.0 && rFpsVal > 0.0 && !isNtscStandard && kotlin.math.abs(avgFpsVal - rFpsVal) > 0.12
+            val nbFramesVal = vObj?.optString("nb_frames", "")?.toDoubleOrNull() ?: 0.0
+            val vDurProbe = vObj?.optString("duration", "")?.toDoubleOrNull() ?: (rawProps.optJSONObject("format")?.optString("duration", "")?.toDoubleOrNull() ?: 0.0)
+            val estFpsFromFrames = if (nbFramesVal > 10.0 && vDurProbe > 0.5) (nbFramesVal / vDurProbe) else 0.0
+            val refAvgFps = if (avgFpsVal > 0.0) avgFpsVal else estFpsFromFrames
+            val isVfrVal = (refAvgFps > 0.0 && rFpsVal > 0.0 && !isNtscStandard && kotlin.math.abs(refAvgFps - rFpsVal) > 0.12) ||
+                (avgFpsVal == 0.0 && rFpsVal >= 500.0)
 
             val fmtObj = rawProps.optJSONObject("format") ?: JSONObject()
             val allTags = JSONObject()
@@ -1512,6 +1517,7 @@ class AndroidBridge(
             put("inputSizeBytes", File(j.inputPath).takeIf { it.exists() }?.length() ?: 0L)
             put("outputSizeBytes", File(j.outputPath).takeIf { it.exists() }?.length() ?: 0L)
             put("errorLog", j.errorLog)
+            put("pipelineMode", ConversionForegroundService.getJobPipelineMode(j.id))
             put("createdAt", j.createdAt)
             put("updatedAt", j.updatedAt)
         }.toString()

@@ -750,6 +750,7 @@
               <div class="job-actions">
                 ${h.status === 'done' ? `<button type="button" class="btn-sm primary" data-hact="open" data-id="${esc(h.id)}">Open ▶</button>` : ''}
                 ${h.status === 'done' ? `<button type="button" class="btn-sm" style="border-color:rgba(252,209,22,0.45); color:var(--gold-text);" data-hact="compare" data-id="${esc(h.id)}">Compare ⇄</button>` : ''}
+                ${h.status === 'done' ? `<button type="button" class="btn-sm" style="border-color:rgba(56,189,248,0.45); color:#38bdf8;" data-hact="runinfo" data-id="${esc(h.id)}">Conversion Info ℹ</button>` : ''}
                 ${h.status === 'done' ? `<button type="button" class="btn-sm" data-hact="share" data-id="${esc(h.id)}">Share ↗</button>` : ''}
                 ${h.status === 'done' ? `<button type="button" class="btn-sm" data-hact="folder" data-id="${esc(h.id)}">File Manager ↗</button>` : ''}
                 ${h.status !== 'done' ? `<button type="button" class="btn-sm primary" data-qact="resume" data-id="${esc(h.id)}">▶ Resume</button>` : ''}
@@ -1079,6 +1080,82 @@
       modal.classList.remove('hidden');
     }
 
+    function fmtElapsedMs(ms) {
+      const n = Number(ms) || 0;
+      if (n <= 0) return '—';
+      if (n < 1000) return n + ' ms';
+      const sec = n / 1000;
+      if (sec < 60) return sec.toFixed(1) + 's';
+      const m = Math.floor(sec / 60);
+      const r = Math.round(sec % 60);
+      return m + 'm ' + String(r).padStart(2, '0') + 's';
+    }
+
+    function openConversionInfoModal(jobId) {
+      const modal = document.getElementById('compare-modal');
+      const body = document.getElementById('cmp-body');
+      const titleEl = document.getElementById('cmp-title');
+      if (!modal || !body) return;
+      if (!window.AndroidBridge || typeof window.AndroidBridge.getJobComparison !== 'function') {
+        showToast('Conversion Info requires Android engine');
+        return;
+      }
+      let data = {};
+      try { data = JSON.parse(window.AndroidBridge.getJobComparison(jobId) || '{}'); } catch (_) {}
+      if (!data || !data.ok) {
+        showToast((data && data.error) || 'Conversion info unavailable');
+        return;
+      }
+      const ri = data.runInfo || {};
+      const b = data.before || {};
+      const a = data.after || {};
+      const inB = Number(data.inSizeBytes) || Number(b.sizeBytes) || 0;
+      const outB = Number(data.outSizeBytes) || Number(a.sizeBytes) || 0;
+      const diff = inB - outB;
+      const pct = inB > 0 ? Math.abs((diff / inB) * 100).toFixed(1) : '0.0';
+      const pipeMode = ri.pipelineMode || 'Decode: SW · Encode: SW';
+      const isHw = pipeMode.includes('HW') || pipeMode.includes('Direct');
+
+      if (titleEl) titleEl.textContent = 'Conversion Info · ' + (a.filename || b.filename || 'File');
+
+      const rows = [];
+      function addInfoRow(label, val, accentCls) {
+        if (!val || val === '—') return;
+        rows.push('<tr><td class="cmp-k" style="width:42%;">' + esc(label) + '</td><td class="cmp-new ' + (accentCls || '') + '" style="width:58%;">' + esc(val) + '</td></tr>');
+      }
+
+      addInfoRow('Decode Engine', ri.decodeMode || 'Software (CPU)', (ri.decodeMode || '').includes('Hardware') ? 'changed' : '');
+      addInfoRow('Encode Engine', ri.encodeMode || 'Software (CPU)', (ri.encodeMode || '').includes('Hardware') ? 'changed' : '');
+      addInfoRow('Time Taken', fmtElapsedMs(ri.elapsedMs), 'changed');
+      if (Number(ri.avgFps) > 0 || ri.avgSpeed) {
+        const spTxt = [Number(ri.avgFps) > 0 ? (Number(ri.avgFps).toFixed(1) + ' fps') : '', ri.avgSpeed || ''].filter(Boolean).join(' · ');
+        addInfoRow('Encode Speed', spTxt, '');
+      }
+      if (ri.threadsUsed) addInfoRow('CPU Threads', ri.threadsUsed + ' threads', '');
+      if (inB > 0 && outB > 0) {
+        const dTxt = diff > 0
+          ? (fmtSize(inB) + ' → ' + fmtSize(outB) + ' (Saved ' + fmtSize(diff) + ' · -' + pct + '%)')
+          : (diff < 0 ? (fmtSize(inB) + ' → ' + fmtSize(outB) + ' (+' + fmtSize(-diff) + ' · +' + pct + '%)') : (fmtSize(inB) + ' → ' + fmtSize(outB)));
+        addInfoRow('File Size Change', dTxt, diff > 0 ? 'changed' : '');
+      }
+      if (a.format) addInfoRow('Output Format', (b.format ? (b.format + ' → ') : '') + a.format, '');
+      if (ri.completedAt) addInfoRow('Completed At', fmtWhen(ri.completedAt), '');
+      if (a.path) addInfoRow('Saved Path', a.path, '');
+
+      body.innerHTML =
+        '<div class="cmp-hero">' +
+          '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">' +
+            '<span style="font-family:var(--mono); font-size:12px; font-weight:800; color:' + (isHw ? 'var(--emerald)' : '#38bdf8') + ';">' + (isHw ? '⚡ ' : '') + esc(pipeMode) + '</span>' +
+            '<span style="font-family:var(--mono); font-size:12px; font-weight:800; color:var(--gold-text);">⏱ ' + esc(fmtElapsedMs(ri.elapsedMs)) + '</span>' +
+          '</div>' +
+        '</div>' +
+        '<div style="background:var(--card); border:1px solid var(--border); border-radius:10px; overflow:hidden;">' +
+          '<table class="cmp-table"><thead><tr><th>Metric</th><th>Recorded Value</th></tr></thead><tbody>' + rows.join('') + '</tbody></table>' +
+        '</div>' +
+        '<div style="font-size:10px; font-family:var(--mono); color:var(--muted);">Recorded permanently in ConversionVault/Logs/comparisons/ when conversion completed.</div>';
+      modal.classList.remove('hidden');
+    }
+
     document.getElementById('btn-cmp-close')?.addEventListener('click', () => {
       document.getElementById('compare-modal')?.classList.add('hidden');
     });
@@ -1390,6 +1467,8 @@
           render();
         } else if (act === 'compare') {
           openCompareModal(id);
+        } else if (act === 'runinfo') {
+          openConversionInfoModal(id);
         } else if (act === 'open' && window.AndroidBridge && window.AndroidBridge.openFile) {
           window.AndroidBridge.openFile(item.dest);
         } else if (act === 'share' && window.AndroidBridge && window.AndroidBridge.shareFile) {

@@ -638,6 +638,7 @@
         if (typeof info.isVfr === 'boolean') FILE.isVfr = info.isVfr;
         if (typeof info.isHdr === 'boolean') FILE.isHdr = info.isHdr;
         if (typeof info.isInterlaced === 'boolean') FILE.isInterlaced = info.isInterlaced;
+        FILE.probed = true;
       }
       if (typeof renderMain === 'function') renderMain();
     };
@@ -785,7 +786,21 @@
           window.AndroidBridge.saveSettings(JSON.stringify({ hwPreference: ENC_ENV.hwPref }));
         }
       } catch (_) {}
+      if (!FILE.probed && FILE.path && window.AndroidBridge && typeof window.AndroidBridge.probeFile === 'function') {
+        try {
+          const pInfo = JSON.parse(window.AndroidBridge.probeFile(FILE.path) || '{}');
+          if (pInfo && pInfo.ok) {
+            FILE.probed = true;
+            if (typeof pInfo.isVfr === 'boolean') FILE.isVfr = pInfo.isVfr;
+            if (typeof pInfo.isHdr === 'boolean') FILE.isHdr = pInfo.isHdr;
+            if (typeof pInfo.isInterlaced === 'boolean') FILE.isInterlaced = pInfo.isInterlaced;
+            if (pInfo.width > 0) FILE.width = pInfo.width;
+            if (pInfo.height > 0) FILE.height = pInfo.height;
+          }
+        } catch (_) {}
+      }
       renderMain();
+      updateSingleEncUI(state.cfg);
       if (typeof showToast === 'function') {
         showToast(ENC_ENV.hwPref === 'hw_fast' ? '⚡ Switched to Hardware (MediaCodec)' : 'Switched to Software CPU');
       }

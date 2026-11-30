@@ -33,7 +33,15 @@ object ConversionComparisonStore {
         }
     }
 
-    fun captureAndSave(context: Context, job: JobEntity): JSONObject? {
+    fun captureAndSave(
+        context: Context,
+        job: JobEntity,
+        pipelineMode: String = "",
+        elapsedMs: Long = 0L,
+        avgFps: Float = 0f,
+        avgSpeed: String = "",
+        threadsUsed: String = ""
+    ): JSONObject? {
         return try {
             val before = probeSnapshot(job.inputPath, job.mediaType)
             val after = probeSnapshot(job.outputPath, job.mediaType)
@@ -44,6 +52,41 @@ object ConversionComparisonStore {
                 (savedBytes.toDouble() / inSize.toDouble()) * 100.0
             } else 0.0
 
+            val effPipe = pipelineMode.ifBlank {
+                when {
+                    job.commandArgs.trim().startsWith("NATIVE_PHOTO:") -> "Native Photo Engine (Skia)"
+                    job.commandArgs.contains("-c copy") || job.commandArgs.contains("-c:v copy") -> "Stream Copy (Direct)"
+                    else -> "Decode: SW · Encode: SW"
+                }
+            }
+            val decodeMode = when {
+                effPipe.contains("Decode: HW") -> "Hardware (MediaCodec)"
+                effPipe.contains("Stream Copy") -> "Direct Stream Copy"
+                effPipe.contains("Native Photo") -> "Native Skia Decoder"
+                else -> "Software (CPU)"
+            }
+            val encodeMode = when {
+                effPipe.contains("Encode: HW") -> "Hardware (MediaCodec)"
+                effPipe.contains("Stream Copy") -> "Direct Stream Copy"
+                effPipe.contains("Native Photo") -> "Native Photo Engine"
+                else -> "Software (CPU)"
+            }
+            val effElapsedMs = if (elapsedMs > 0L) elapsedMs else (job.updatedAt - job.createdAt).coerceAtLeast(0L)
+            val effThreads = threadsUsed.ifBlank {
+                Regex("-threads\\s+(\\d+)").find(job.commandArgs)?.groupValues?.getOrNull(1) ?: ""
+            }
+            val runInfo = JSONObject().apply {
+                put("pipelineMode", effPipe)
+                put("decodeMode", decodeMode)
+                put("encodeMode", encodeMode)
+                put("elapsedMs", effElapsedMs)
+                put("avgFps", if (avgFps > 0f) String.format(Locale.US, "%.1f", avgFps).toDoubleOrNull() ?: 0.0 else job.fps.toDouble())
+                put("avgSpeed", avgSpeed.ifBlank { job.speed })
+                put("threadsUsed", effThreads)
+                put("module", job.module)
+                put("completedAt", System.currentTimeMillis())
+            }
+
             val obj = JSONObject().apply {
                 put("ok", true)
                 put("jobId", job.id)
@@ -53,6 +96,7 @@ object ConversionComparisonStore {
                 put("outSizeBytes", outSize)
                 put("savedBytes", savedBytes)
                 put("savedPct", String.format(Locale.US, "%.1f", savedPct).toDoubleOrNull() ?: 0.0)
+                put("runInfo", runInfo)
                 put("before", before)
                 put("after", after)
             }

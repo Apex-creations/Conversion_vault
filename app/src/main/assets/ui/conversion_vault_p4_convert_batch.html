@@ -424,8 +424,8 @@
           <div class="master-fill" id="master-fill"></div>
         </div>
 
-        <div id="cur-file-stop-row" style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-          <span style="font-size:10.5px; color:var(--muted); font-family:var(--mono);">Current file</span>
+        <div id="cur-file-stop-row" style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+          <span id="live-pipeline-badge" style="font-family:var(--mono); font-size:10.5px; font-weight:800; padding:3px 8px; border-radius:6px; background:rgba(56,189,248,0.12); border:1px solid rgba(56,189,248,0.35); color:#38bdf8;">Initializing...</span>
           <button type="button" id="btn-stop-current-file" class="btn-cmd-act" style="border-color:rgba(219,10,64,0.55); color:var(--crimson); padding:5px 11px;">■ Stop Current File</button>
         </div>
 
@@ -735,6 +735,15 @@
         }
       }
 
+      const pipeEl = document.getElementById('live-pipeline-badge');
+      if (pipeEl && j.pipelineMode) {
+        const pm = String(j.pipelineMode);
+        const isHw = pm.includes('HW');
+        pipeEl.textContent = (isHw ? '⚡ ' : '') + pm;
+        pipeEl.style.color = isHw ? 'var(--emerald)' : '#38bdf8';
+        pipeEl.style.borderColor = isHw ? 'rgba(16,185,129,0.45)' : 'rgba(56,189,248,0.35)';
+        pipeEl.style.background = isHw ? 'rgba(16,185,129,0.12)' : 'rgba(56,189,248,0.12)';
+      }
       const spdEl = document.getElementById('tele-speed');
       if (spdEl) spdEl.textContent = (j.fps ? Math.round(j.fps) + ' fps · ' : '') + (j.speed || (st === 'DONE' ? 'Complete' : st));
 
@@ -1087,6 +1096,15 @@
         const etaEl = document.getElementById('pit-eta');
         if (pctEl) pctEl.textContent = pct + '%';
         if (fillEl) fillEl.style.width = Math.max(3, pct) + '%';
+        const pipeEl = document.getElementById('live-pipeline-badge');
+        if (pipeEl && ev.pipelineMode) {
+          const pm = String(ev.pipelineMode);
+          const isHw = pm.includes('HW');
+          pipeEl.textContent = (isHw ? '⚡ ' : '') + pm;
+          pipeEl.style.color = isHw ? 'var(--emerald)' : '#38bdf8';
+          pipeEl.style.borderColor = isHw ? 'rgba(16,185,129,0.45)' : 'rgba(56,189,248,0.35)';
+          pipeEl.style.background = isHw ? 'rgba(16,185,129,0.12)' : 'rgba(56,189,248,0.12)';
+        }
         if (spdEl) spdEl.textContent = (ev.fps > 0 ? (Math.round(ev.fps) + ' fps · ') : '') + (ev.speed || 'Running');
         if (szEl && ev.outBytes > 0 && lastJob) szEl.textContent = fmtMB(lastJob.inputSizeBytes) + ' → ' + fmtMB(ev.outBytes);
         if (ev.durationMs > 0) {

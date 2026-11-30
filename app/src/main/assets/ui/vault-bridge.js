@@ -4071,9 +4071,7 @@
     (function initToolOledAndWakeLock() {
       const OLED_TOOL_PAGES = new Set([
         'conversion_vault_t8_integrity.html',
-        'conversion_vault_t4_inspector.html',
-        'conversion_vault_p8_playback_tester.html',
-        'conversion_vault_t1_metadata.html'
+        'conversion_vault_p8_playback_tester.html'
       ]);
       if (!OLED_TOOL_PAGES.has(page)) return;
 
@@ -4104,12 +4102,13 @@
         document.head.appendChild(st);
       }
 
+      // Inject ☾ OLED button at the top header — HIDDEN by default until progress is actively running!
       const appBar = document.querySelector('.app-bar');
       if (appBar && !document.getElementById('btn-oled-focus')) {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.id = 'btn-oled-focus';
-        btn.className = 'cv-oled-btn';
+        btn.className = 'cv-oled-btn hidden';
         btn.setAttribute('aria-label', 'OLED Focus Mode');
         btn.textContent = '☾ OLED';
         const rightBadge = appBar.querySelector('.badge, .pill, #hdr-badge');
@@ -4154,6 +4153,10 @@
 
       const setWake = (on) => {
         try { if (hasBridge && typeof window.AndroidBridge.setKeepScreenAwake === 'function') window.AndroidBridge.setKeepScreenAwake(!!on); } catch (_) {}
+      };
+      const setOledBtnVisible = (visible) => {
+        const b = document.getElementById('btn-oled-focus');
+        if (b) b.classList.toggle('hidden', !visible);
       };
 
       const VaultOled = {
@@ -4207,39 +4210,37 @@
         VaultOled.open();
       });
       document.getElementById('cv-tool-oled-overlay')?.addEventListener('click', () => VaultOled.close());
-      window.addEventListener('pagehide', () => { VaultOled.close(); setWake(false); });
+      window.addEventListener('pagehide', () => { VaultOled.close(); setWake(false); setOledBtnVisible(false); });
 
       if (page === 'conversion_vault_t8_integrity.html') {
-        VaultOled.update(0, 'INTEGRITY CHECKER', 'Ready to scan file', 'running');
         const origProg = window.onIntegrityProgress;
         window.onIntegrityProgress = function(p) {
           if (typeof origProg === 'function') origProg(p);
+          setOledBtnVisible(true);
           if (p) VaultOled.update(p.pct || 0, p.stage || 'SCANNING INTEGRITY', p.detail || '', 'running');
         };
         const origRes = window.onIntegrityResult;
         window.onIntegrityResult = function(res) {
           if (typeof origRes === 'function') origRes(res);
+          setOledBtnVisible(false);
           const v = (res && res.verdict) ? String(res.verdict).toUpperCase() : 'DONE';
           const sc = (res && typeof res.healthScore === 'number') ? (' · ' + res.healthScore + '/100') : '';
           VaultOled.update(100, v + sc, (res && res.summary) || '', v === 'HEALTHY' ? 'done' : 'failed');
         };
       } else if (page === 'conversion_vault_p8_playback_tester.html') {
-        VaultOled.update(0, 'SAMPLE GENERATOR', 'Ready to generate test sample', 'running');
         const origSProg = window.onSampleProgress;
         window.onSampleProgress = function(p) {
           if (typeof origSProg === 'function') origSProg(p);
+          setOledBtnVisible(true);
           if (p) VaultOled.update(p.pct || 0, p.stage || 'GENERATING SAMPLE', p.detail || '', 'running');
         };
         const origSRes = window.onSampleGenerated;
         window.onSampleGenerated = function(res) {
           if (typeof origSRes === 'function') origSRes(res);
+          setOledBtnVisible(false);
           const ok = !!(res && res.ok);
           VaultOled.update(100, ok ? 'SAMPLE READY' : 'GENERATION FAILED', (res && (res.name || res.error)) || '', ok ? 'done' : 'failed');
         };
-      } else if (page === 'conversion_vault_t4_inspector.html') {
-        VaultOled.update(0, 'STREAM INSPECTOR', 'Ready to inspect media streams', 'running');
-      } else if (page === 'conversion_vault_t1_metadata.html') {
-        VaultOled.update(0, 'SIGNATURE & METADATA', 'Screen awake while active', 'running');
       }
     })();
     window.onVaultHardwareUpdated = hydrateHardwareStrip;

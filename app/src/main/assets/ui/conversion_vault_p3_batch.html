@@ -2549,9 +2549,13 @@
       });
       renderAll();
 
-      const probeFn = (window.AndroidBridge && typeof window.AndroidBridge.quickProbeFile === 'function')
-        ? (p) => window.AndroidBridge.quickProbeFile(p)
-        : ((window.AndroidBridge && typeof window.AndroidBridge.probeFile === 'function') ? (p) => window.AndroidBridge.probeFile(p) : null);
+      const probeFn = (window.AndroidBridge && (typeof window.AndroidBridge.probeFile === 'function' || typeof window.AndroidBridge.quickProbeFile === 'function'))
+        ? (p, cat) => {
+            if (cat === 'video' && typeof window.AndroidBridge.probeFile === 'function') return window.AndroidBridge.probeFile(p);
+            if (typeof window.AndroidBridge.quickProbeFile === 'function') return window.AndroidBridge.quickProbeFile(p);
+            return window.AndroidBridge.probeFile(p);
+          }
+        : null;
       if (probeFn) {
         let idx = 0;
         const probeNext = () => {
@@ -2561,7 +2565,7 @@
             let ok = false;
             if (item.path) {
               try {
-                const info = JSON.parse(probeFn(item.path) || '{}');
+                const info = JSON.parse(probeFn(item.path, item.cat) || '{}');
                 if (info && info.ok) {
                   ok = true;
                 if (info.sizeBytes > 0) item.sizeMB = info.sizeBytes / (1024 * 1024);

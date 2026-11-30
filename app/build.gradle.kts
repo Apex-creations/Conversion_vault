@@ -12,8 +12,8 @@ android {
         applicationId = "com.conversionvault.app"
         minSdk = 29
         targetSdk = 35
-        versionCode = 158
-        versionName = "2.0.58"
+        versionCode = 161
+        versionName = "2.0.61"
 
         ndk {
             abiFilters += listOf("arm64-v8a")
