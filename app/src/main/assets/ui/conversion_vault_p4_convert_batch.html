@@ -424,6 +424,15 @@
           <div class="master-fill" id="master-fill"></div>
         </div>
 
+        <div id="cur-file-stop-row" style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+          <span style="font-size:10.5px; color:var(--muted); font-family:var(--mono);">Current file</span>
+          <button type="button" id="btn-stop-current-file" class="btn-cmd-act" style="border-color:rgba(219,10,64,0.55); color:var(--crimson); padding:5px 11px;">■ Stop Current File</button>
+        </div>
+
+        <div id="warmup-note" style="font-size:10.5px; line-height:1.4; color:var(--muted); background:rgba(56,189,248,0.07); border:1px solid rgba(56,189,248,0.22); border-radius:8px; padding:7px 10px;">
+          ℹ Encoding may start slowly (1–2 fps) while the engine analyzes initial frames, then catch speed and convert normally. Larger files can take longer at the start.
+        </div>
+
         <div class="telemetry-6">
           <div class="tele-cell">
             <span class="tele-k">Encode Speed</span>
@@ -560,6 +569,21 @@
     let liveFilePct = 0;
     const fileStartAtMap = {};
     let batchFinished = false;
+    const etaCache = {};
+
+    function computeStableEta(key, pct, elapsedSec) {
+      const k = String(key || 'cur');
+      if (!etaCache[k]) etaCache[k] = { emaSec: null, maxPct: 0, text: '' };
+      const c = etaCache[k];
+      const effPct = Math.max(c.maxPct, Number(pct) || 0);
+      c.maxPct = effPct;
+      if (effPct >= 1 && elapsedSec >= 1) {
+        const rawRem = Math.max(0, (elapsedSec / effPct) * (100 - effPct));
+        c.emaSec = (c.emaSec === null) ? rawRem : (c.emaSec * 0.72 + rawRem * 0.28);
+        c.text = 'ETA ' + fmtClock(Math.round(c.emaSec));
+      }
+      return c.text || 'Calculating ETA...';
+    }
 
     const OLED_CIRC = 578.05;
     let oledShiftTimer = null;
@@ -706,11 +730,8 @@
         if (st === 'DONE') etaEl.textContent = 'Completed';
         else if (st === 'FAILED') etaEl.textContent = 'Conversion Failed';
         else if (st === 'CANCELLED') etaEl.textContent = 'Stopped';
-        else if (pct > 2 && elapsedSec > 0) {
-          const rem = Math.round((elapsedSec / pct) * (100 - pct));
-          etaEl.textContent = 'ETA ' + fmtClock(rem);
-        } else {
-          etaEl.textContent = 'Calculating ETA...';
+        else {
+          etaEl.textContent = computeStableEta('file_' + (j.id || activeJobId), pct, elapsedSec);
         }
       }
 
@@ -877,15 +898,28 @@
         if (ovElap) ovElap.textContent = 'Elapsed ' + fmtClock(overallElapsedSec);
         if (ovEta) {
           if (allDone) ovEta.textContent = 'Completed ✓';
-          else if (overallPct > 2 && overallElapsedSec > 0) {
-            const rem = Math.round((overallElapsedSec / overallPct) * (100 - overallPct));
-            ovEta.textContent = 'ETA ' + fmtClock(rem);
-          } else {
-            ovEta.textContent = 'Calculating ETA...';
-          }
+          else ovEta.textContent = computeStableEta('overall_batch', overallPct, overallElapsedSec);
         }
         if (nowEye) nowEye.textContent = allDone ? '✓ LAST CONVERTED FILE' : ('▶ NOW CONVERTING (FILE ' + curPos + ' OF ' + total + ')');
         if (nowIdx) nowIdx.textContent = allDone ? (total + ' / ' + total) : ('#' + curPos + ' of ' + total);
+        if (allDone && doneCnt > 0) {
+          const lastDoneJob = batchJobs.find(x => String(x.id) === String(activeJobId) && x.status === 'DONE') ||
+            batchJobs.slice().reverse().find(x => x.status === 'DONE');
+          if (lastDoneJob) {
+            liveFilePct = 100;
+            const fpPct = document.getElementById('pit-pct');
+            const fpFill = document.getElementById('master-fill');
+            const fpEta = document.getElementById('pit-eta');
+            const fpHero = document.getElementById('pit-hero');
+            if (fpPct) fpPct.textContent = '100%';
+            if (fpFill) { fpFill.style.width = '100%'; fpFill.classList.add('is-done'); }
+            if (fpEta) fpEta.textContent = 'Completed';
+            if (fpHero) fpHero.classList.add('is-done');
+            if (!lastJob || String(lastJob.id) !== String(lastDoneJob.id) || lastJob.status !== 'DONE') {
+              renderJobTelemetry(lastDoneJob);
+            }
+          }
+        }
 
         const pill = document.getElementById('engine-pill');
         const pillTxt = document.getElementById('engine-pill-txt');
@@ -907,6 +941,10 @@
         const bRetryBatch = document.getElementById('btn-retry-batch');
         const bCopyErr = document.getElementById('btn-copy-err');
         if (fRun) fRun.classList.toggle('hidden', allDone);
+        const curStopRow = document.getElementById('cur-file-stop-row');
+        if (curStopRow) curStopRow.classList.toggle('hidden', allDone);
+        const wNote = document.getElementById('warmup-note');
+        if (wNote) wNote.classList.toggle('hidden', allDone);
         const showResumeFooter = allDone && (allFailedOrStopped || hasCancelled);
         if (fDone) fDone.classList.toggle('hidden', !(allDone && !showResumeFooter));
         if (fFail) fFail.classList.toggle('hidden', !showResumeFooter);
@@ -980,15 +1018,20 @@
 
         const activeAndUpcoming = batchJobs.filter(j => j.status === 'RUNNING' || j.status === 'QUEUED');
         const doneOnly = batchJobs.filter(j => j.status === 'DONE');
-        const ordered = activeAndUpcoming.concat(doneOnly);
+        const cancelledOnly = batchJobs.filter(j => j.status === 'CANCELLED');
+        const ordered = activeAndUpcoming.concat(doneOnly).concat(cancelledOnly);
 
         listEl.innerHTML = ordered.map((j, idx) => {
           const nm = (j.inputPath || 'File').split('/').pop();
           const outExt = ((j.outputPath || '').split('.').pop() || '').toUpperCase();
           const st = String(j.status || 'QUEUED').toUpperCase();
-          const badgeColor = st === 'DONE' ? 'var(--emerald)' : (st === 'RUNNING' ? '#38bdf8' : (st === 'FAILED' || st === 'CANCELLED' ? 'var(--crimson)' : 'var(--gold-text)'));
-          const orderNum = st === 'RUNNING' ? '▶' : (st === 'QUEUED' ? ('#' + (idx + 1)) : (st === 'DONE' ? '✓' : '✗'));
-          return '<div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 10px; border-radius:8px; border:1px solid var(--border); background:var(--surface);">' +
+          const isCancelled = (st === 'CANCELLED');
+          const badgeColor = st === 'DONE' ? 'var(--emerald)' : (st === 'RUNNING' ? '#38bdf8' : (st === 'FAILED' || isCancelled ? 'var(--crimson)' : 'var(--gold-text)'));
+          const orderNum = st === 'RUNNING' ? '▶' : (st === 'QUEUED' ? ('#' + (idx + 1)) : (st === 'DONE' ? '✓' : '■'));
+          const rightPart = isCancelled
+            ? '<div style="display:flex; align-items:center; gap:6px; flex-shrink:0;"><span style="font-family:var(--mono); font-size:10px; font-weight:800; color:var(--crimson);">CANCELLED</span><button type="button" class="btn-cmd-act" data-q-restart="' + esc(j.id) + '" style="border-color:var(--gold); color:var(--gold-text); padding:4px 8px;">▶ Restart</button></div>'
+            : '<span style="font-family:var(--mono); font-size:10px; font-weight:800; color:' + badgeColor + '; flex-shrink:0;">' + st + '</span>';
+          return '<div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 10px; border-radius:8px; border:1px solid ' + (isCancelled ? 'rgba(219,10,64,0.35)' : 'var(--border)') + '; background:var(--surface);">' +
             '<div style="min-width:0; display:flex; align-items:center; gap:8px;">' +
               '<span style="font-family:var(--mono); font-size:10.5px; font-weight:800; color:' + badgeColor + '; min-width:22px;">' + orderNum + '</span>' +
               '<div style="min-width:0;">' +
@@ -996,7 +1039,7 @@
                 '<div style="font-size:10.5px; font-family:var(--mono); color:var(--muted);">' + esc(j.mediaType || 'Media') + (outExt ? ' → .' + esc(outExt) : '') + '</div>' +
               '</div>' +
             '</div>' +
-            '<span style="font-family:var(--mono); font-size:10px; font-weight:800; color:' + badgeColor + '; flex-shrink:0;">' + st + '</span>' +
+            rightPart +
           '</div>';
         }).join('');
       } catch (_) {}
@@ -1058,10 +1101,22 @@
         const fElap = Math.max(1, Math.floor((Date.now() - fileStartAtMap[activeJobId]) / 1000));
         const elapEl = document.getElementById('pit-elapsed');
         if (elapEl) elapEl.textContent = 'Elapsed ' + fmtClock(fElap);
-        if (etaEl && pct > 0) {
-          etaEl.textContent = 'ETA ' + fmtClock(Math.round((fElap / pct) * (100 - pct)));
+        if (etaEl) {
+          etaEl.textContent = computeStableEta('file_' + activeJobId, pct, fElap);
         }
         renderBatchQueue();
+        return;
+      }
+      if (ev.type === 'job_done' && ev.jobId && (!activeJobId || String(ev.jobId) === String(activeJobId))) {
+        activeJobId = String(ev.jobId);
+        liveFilePct = 100;
+        const pctEl = document.getElementById('pit-pct');
+        const fillEl = document.getElementById('master-fill');
+        const etaEl = document.getElementById('pit-eta');
+        if (pctEl) pctEl.textContent = '100%';
+        if (fillEl) { fillEl.style.width = '100%'; fillEl.classList.add('is-done'); }
+        if (etaEl) etaEl.textContent = 'Completed';
+        pollJob();
         return;
       }
       if (ev.jobId && (!activeJobId || String(ev.jobId) === String(activeJobId))) {
@@ -1161,16 +1216,44 @@
       if (window.VaultBridge) window.VaultBridge.navigateTo('conversion_vault_p5_queue_history.html');
     });
 
+    document.getElementById('btn-stop-current-file')?.addEventListener('click', () => {
+      if (!window.AndroidBridge || typeof window.AndroidBridge.cancelJob !== 'function') return;
+      const curId = activeJobId || (lastJob && lastJob.id) || '';
+      if (!curId) { showToast('No active file to stop'); return; }
+      window.AndroidBridge.cancelJob(curId);
+      showToast('Stopped current file — moving to next in batch');
+      pollJob();
+      setTimeout(pollJob, 320);
+    });
+
+    document.getElementById('batch-queue-list')?.addEventListener('click', (e) => {
+      const btn = e.target && e.target.closest ? e.target.closest('[data-q-restart]') : null;
+      if (!btn || !window.AndroidBridge || typeof window.AndroidBridge.resumeJob !== 'function') return;
+      const jid = btn.getAttribute('data-q-restart');
+      if (!jid) return;
+      window.AndroidBridge.resumeJob(jid);
+      batchFinished = false;
+      if (!pollTimer) pollTimer = setInterval(pollJob, 900);
+      showToast('Restarted file in queue ▶');
+      pollJob();
+      setTimeout(pollJob, 320);
+    });
+
     document.getElementById('btn-abort')?.addEventListener('click', () => {
-      if (window.AndroidBridge && typeof window.AndroidBridge.cancelAllActiveJobs === 'function') {
+      if (!window.AndroidBridge) return;
+      const bIds = (typeof batchJobIds !== 'undefined' && Array.isArray(batchJobIds) && batchJobIds.length) ? batchJobIds : [];
+      if (bIds.length && typeof window.AndroidBridge.cancelBatchJobs === 'function') {
+        window.AndroidBridge.cancelBatchJobs(JSON.stringify(bIds));
+        showToast('Batch stopped — incomplete files cancelled');
+      } else if (typeof window.AndroidBridge.cancelAllActiveJobs === 'function') {
         window.AndroidBridge.cancelAllActiveJobs();
-        showToast('Batch cancelled — incomplete files stopped');
-        setTimeout(pollJob, 250);
-      } else if (activeJobId && window.AndroidBridge && window.AndroidBridge.cancelJob) {
+        showToast('Batch stopped — incomplete files cancelled');
+      } else if (activeJobId && typeof window.AndroidBridge.cancelJob === 'function') {
         window.AndroidBridge.cancelJob(activeJobId);
         showToast('Stopping conversion...');
-        setTimeout(pollJob, 250);
       }
+      pollJob();
+      setTimeout(pollJob, 300);
     });
 
     document.getElementById('btn-share')?.addEventListener('click', () => {

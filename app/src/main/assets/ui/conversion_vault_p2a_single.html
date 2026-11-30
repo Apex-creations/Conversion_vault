@@ -815,27 +815,37 @@
         if (FILE.width > 0 && FILE.height > 0 && (FILE.width % 2 !== 0 || FILE.height % 2 !== 0)) hwRiskReasons.push('Odd Resolution (' + FILE.width + '×' + FILE.height + ')');
         if (FILE.isInterlaced) hwRiskReasons.push('Interlaced Video');
         const hasHwRisk = hwRiskReasons.length > 0;
-        const showVfrWarn = state.hasPreset && hasHwRisk && ENC_ENV.hwPref === 'hw_fast' && cfg && cfg.codec !== 'copy';
+        const isStreamCopy = !!(cfg && cfg.codec === 'copy');
+        const showVfrWarn = hasHwRisk && !isStreamCopy && ENC_ENV.hwPref === 'hw_fast';
+        const showSwSafeNote = hasHwRisk && !isStreamCopy && ENC_ENV.hwPref === 'sw_quality';
         const showHwTip = state.hasPreset && !hasHwRisk && ENC_ENV.hwPref === 'sw_quality' && cfg && (cfg.codec === 'libx264' || cfg.codec === 'libx265') && codecHasDeviceHw(cfg.codec);
-        tipBox.classList.toggle('hidden', !(showVfrWarn || showHwTip));
+        tipBox.classList.toggle('hidden', !(showVfrWarn || showSwSafeNote || showHwTip));
         if (showVfrWarn) {
           tipBox.style.borderColor = 'rgba(219, 10, 64, 0.58)';
           tipBox.style.background = 'rgba(219, 10, 64, 0.12)';
           const reasonList = hwRiskReasons.join(' + ');
-          if (tipTxt) tipTxt.innerHTML = '<strong style="color:var(--crimson);">' + reasonList + ' detected:</strong> Hardware encoding may drop frames, shift colors, or glitch on this video. Switch to Software CPU for clean output.';
+          if (tipTxt) tipTxt.innerHTML = '<strong style="color:var(--crimson);">' + reasonList + ' detected — avoid Hardware:</strong> Hardware encoding may drop frames, drift audio, or glitch on this video. Switch to Software CPU for clean output.';
           if (tipBtn) {
+            tipBtn.classList.remove('hidden');
             tipBtn.textContent = 'Switch to Software';
             tipBtn.setAttribute('data-target-mode', 'sw_quality');
             tipBtn.style.borderColor = 'rgba(219, 10, 64, 0.6)';
             tipBtn.style.background = 'rgba(219, 10, 64, 0.16)';
             tipBtn.style.color = 'var(--crimson)';
           }
+        } else if (showSwSafeNote) {
+          tipBox.style.borderColor = 'rgba(16, 185, 129, 0.50)';
+          tipBox.style.background = 'rgba(16, 185, 129, 0.10)';
+          const reasonList = hwRiskReasons.join(' + ');
+          if (tipTxt) tipTxt.innerHTML = '<strong style="color:var(--emerald);">✓ Software CPU recommended (' + reasonList + '):</strong> Stay in Software mode — do not switch to Hardware for this video.';
+          if (tipBtn) tipBtn.classList.add('hidden');
         } else if (showHwTip) {
           tipBox.style.borderColor = '';
           tipBox.style.background = '';
           const fmtLbl = cfg.codec === 'libx265' ? 'HEVC (H.265)' : 'H.264';
           if (tipTxt) tipTxt.innerHTML = '<strong>Built-in ' + fmtLbl + ' hardware chip detected:</strong> Switch to Hardware for much faster conversion.';
           if (tipBtn) {
+            tipBtn.classList.remove('hidden');
             tipBtn.textContent = 'Switch ⚡';
             tipBtn.setAttribute('data-target-mode', 'hw_fast');
             tipBtn.style.borderColor = '';

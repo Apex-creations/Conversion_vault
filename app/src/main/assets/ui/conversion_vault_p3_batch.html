@@ -1198,8 +1198,9 @@
 
       if (tipBox) {
         const showVfrWarn = hasAnyRisk && BATCH_ENC_ENV.hwPref === 'hw_fast';
+        const showSwSafeNote = hasAnyRisk && BATCH_ENC_ENV.hwPref === 'sw_quality';
         const showHwTip = !hasAnyRisk && perClipSwItems.length === 0 && BATCH_ENC_ENV.hwPref === 'sw_quality' && hwCapableCodecs.size > 0;
-        tipBox.classList.toggle('hidden', !(showVfrWarn || showHwTip));
+        tipBox.classList.toggle('hidden', !(showVfrWarn || showSwSafeNote || showHwTip));
         if (showVfrWarn) {
           tipBox.style.borderColor = 'rgba(219, 10, 64, 0.58)';
           tipBox.style.background = 'rgba(219, 10, 64, 0.12)';
@@ -1227,7 +1228,16 @@
             tipBtn.style.background = 'rgba(219, 10, 64, 0.16)';
             tipBtn.style.color = 'var(--crimson)';
           }
+        } else if (showSwSafeNote) {
+          tipBox.style.borderColor = 'rgba(16, 185, 129, 0.50)';
+          tipBox.style.background = 'rgba(16, 185, 129, 0.10)';
+          const rList = Array.from(batchRiskSet).join(' + ');
+          if (tipTxt) tipTxt.innerHTML = '<strong style="color:var(--emerald);">✓ Software CPU recommended (' + rList + ' in ' + flaggedItems.length + ' clip' + (flaggedItems.length === 1 ? '' : 's') + '):</strong> Stay in Software mode to avoid Hardware frame drops or glitches.';
+          if (affListEl) affListEl.classList.add('hidden');
+          if (swAffBtn) swAffBtn.classList.add('hidden');
+          if (tipBtn) tipBtn.classList.add('hidden');
         } else if (showHwTip) {
+          if (tipBtn) tipBtn.classList.remove('hidden');
           tipBox.style.borderColor = '';
           tipBox.style.background = '';
           if (affListEl) affListEl.classList.add('hidden');

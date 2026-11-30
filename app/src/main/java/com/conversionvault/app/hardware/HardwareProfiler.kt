@@ -33,14 +33,19 @@ object HardwareProfiler {
         if (!forceRefresh) {
             val mem = cachedTelemetryJson
             if (!mem.isNullOrBlank()) {
-                try { return JSONObject(mem) } catch (_: Throwable) {}
+                try {
+                    val obj = JSONObject(mem)
+                    if (obj.has("isLowEndHw") && obj.optJSONObject("codecs")?.has("vp9HwDecode") == true) return obj
+                } catch (_: Throwable) {}
             }
             val saved = prefs.getString("cached_hw_telemetry_json", "") ?: ""
             if (saved.isNotBlank()) {
                 try {
                     val obj = JSONObject(saved)
-                    cachedTelemetryJson = saved
-                    return obj
+                    if (obj.has("isLowEndHw") && obj.optJSONObject("codecs")?.has("vp9HwDecode") == true) {
+                        cachedTelemetryJson = saved
+                        return obj
+                    }
                 } catch (_: Throwable) {}
             }
         }
@@ -85,8 +90,12 @@ object HardwareProfiler {
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val memInfo = ActivityManager.MemoryInfo()
         am.getMemoryInfo(memInfo)
-        val totalRamGb = String.format(Locale.US, "%.1f GB", memInfo.totalMem / (1024.0 * 1024.0 * 1024.0))
+        val totalRamGbNum = memInfo.totalMem / (1024.0 * 1024.0 * 1024.0)
+        val totalRamGb = String.format(Locale.US, "%.1f GB", totalRamGbNum)
         val availRamGb = String.format(Locale.US, "%.1f GB", memInfo.availMem / (1024.0 * 1024.0 * 1024.0))
+        val isLowRam = am.isLowRamDevice
+        val maxCpuGHz = (clusters.maxOfOrNull { it.maxFreqKHz } ?: 0L) / 1_000_000.0
+        val isLowEndHw = isLowRam || totalRamGbNum <= 4.2 || (maxCpuGHz in 0.1..2.25) || totalCores <= 6
 
         // Internal Storage
         val internalStat = StatFs(Environment.getExternalStorageDirectory().absolutePath)
@@ -124,8 +133,15 @@ object HardwareProfiler {
             put("tasksetPerfMask", tasksetHex)
             put("ramTotal", totalRamGb)
             put("ramAvailable", availRamGb)
+            put("ramSummary", "$totalRamGb ($availRamGb avail)")
+            put("totalRamGbNum", totalRamGbNum)
+            put("maxCpuGHz", maxCpuGHz)
+            put("isLowRamDevice", isLowRam)
+            put("isLowEndHw", isLowEndHw)
             put("internalFree", intFreeGb)
+            put("internalSummary", intFreeGb)
             put("externalSdOtg", extSummary)
+            put("externalSummary", extSummary)
             put("removableVolumes", removableVolumes)
             put("abi", Build.SUPPORTED_ABIS.firstOrNull() ?: "arm64-v8a")
             put("androidVersion", Build.VERSION.RELEASE ?: "")
@@ -158,8 +174,10 @@ object HardwareProfiler {
         var h264HwEnc = false
         var av1HwEnc = false
         var h264_10bitHwDec = false
+        var hevcHwDec = false
         var hevc10bitHwDec = false
         var hevcHwEnc = false
+        var vp9HwDec = false
         var av1HwDec = false
 
         for (info in list.codecInfos) {
@@ -178,13 +196,20 @@ object HardwareProfiler {
                     }
                 }
                 if (type.equals("video/hevc", true)) {
-                    if (info.isEncoder) hevcHwEnc = true
-                    if (!info.isEncoder && caps.profileLevels.any {
-                            it.profile == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10 ||
-                                it.profile == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10
-                        }) {
-                        hevc10bitHwDec = true
+                    if (info.isEncoder) {
+                        hevcHwEnc = true
+                    } else {
+                        hevcHwDec = true
+                        if (caps.profileLevels.any {
+                                it.profile == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10 ||
+                                    it.profile == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10
+                            }) {
+                            hevc10bitHwDec = true
+                        }
                     }
+                }
+                if (!info.isEncoder && type.equals("video/x-vnd.on2.vp9", true)) {
+                    vp9HwDec = true
                 }
                 if (type.equals("video/av01", true)) {
                     if (info.isEncoder) av1HwEnc = true else av1HwDec = true
@@ -195,11 +220,34 @@ object HardwareProfiler {
         return JSONObject().apply {
             put("h264HwDecode", h264HwDec)
             put("h264_10bitHwDecode", h264_10bitHwDec)
+            put("hevcHwDecode", hevcHwDec)
             put("hevc10bitHwDecode", hevc10bitHwDec)
             put("hevcHwEncode", hevcHwEnc)
             put("h264HwEncode", h264HwEnc)
+            put("vp9HwDecode", vp9HwDec)
             put("av1HwDecode", av1HwDec)
             put("av1HwEncode", av1HwEnc)
         }
+    }
+
+    fun applyFirstLaunchAutoTune(context: Context, benchFps: Double = 0.0): Boolean {
+        val appCtx = context.applicationContext
+        val prefs = appCtx.getSharedPreferences("vault_settings", Context.MODE_PRIVATE)
+        val tel = getTelemetry(appCtx, forceRefresh = false)
+        val codecs = tel.optJSONObject("codecs")
+        val hasHwEnc = (codecs?.optBoolean("h264HwEncode", false) == true) || (codecs?.optBoolean("hevcHwEncode", false) == true)
+        val isLowEnd = tel.optBoolean("isLowEndHw", false) || (benchFps > 0.0 && benchFps < 25.0)
+        prefs.edit().putBoolean("is_low_end_device", isLowEnd).apply()
+
+        if (prefs.getBoolean("user_customized_settings", false)) return false
+        if (isLowEnd && !prefs.getBoolean("low_end_autotuned_v1", false)) {
+            prefs.edit().apply {
+                if (hasHwEnc) putString("hw_preference", "hw_fast")
+                putString("default_threads", "4")
+                putBoolean("low_end_autotuned_v1", true)
+            }.apply()
+            return true
+        }
+        return false
     }
 }

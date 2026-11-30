@@ -21,6 +21,7 @@ import com.conversionvault.app.MainActivity
 import com.conversionvault.app.data.JobEntity
 import com.conversionvault.app.data.PresetEntity
 import com.conversionvault.app.data.VaultDatabase
+import com.conversionvault.app.engine.ConversionComparisonStore
 import com.conversionvault.app.engine.ConversionForegroundService
 import com.conversionvault.app.engine.NativePhotoEngine
 import com.conversionvault.app.hardware.HardwareProfiler
@@ -204,6 +205,12 @@ class AndroidBridge(
     @JavascriptInterface
     fun setOledImmersive(enabled: Boolean) {
         activity.setOledImmersive(enabled)
+    }
+
+    @JavascriptInterface
+    fun setKeepScreenAwake(enabled: Boolean) {
+        val allow = !enabled || prefs.getBoolean("keep_screen_awake", true)
+        activity.setKeepScreenAwake(enabled && allow)
     }
 
     @JavascriptInterface
@@ -441,6 +448,7 @@ class AndroidBridge(
 
     @JavascriptInterface
     fun deepInspectFile(uriOrPath: String): String {
+        if (prefs.getBoolean("keep_screen_awake", true)) activity.setKeepScreenAwake(true)
         return try {
             val path = VaultStorageManager.resolveInputPath(context, uriOrPath)
             val file = File(path)
@@ -678,6 +686,8 @@ class AndroidBridge(
             }.toString()
         } catch (t: Throwable) {
             JSONObject().put("ok", false).put("error", "${t.javaClass.simpleName}: ${t.message}").toString()
+        } finally {
+            activity.setKeepScreenAwake(false)
         }
     }
 
@@ -727,7 +737,10 @@ class AndroidBridge(
             val avgFpsVal = parseFracFps(vObj?.optString("avg_frame_rate", "") ?: "")
             val rFpsVal = parseFracFps(vObj?.optString("r_frame_rate", "") ?: "")
             val fpsVal = if (avgFpsVal > 0.0) avgFpsVal else rFpsVal
-            val isVfrVal = avgFpsVal > 0.0 && rFpsVal > 0.0 && kotlin.math.abs(avgFpsVal - rFpsVal) > 0.35
+            val isNtscStandard = (kotlin.math.abs(avgFpsVal - 23.976) < 0.03 && kotlin.math.abs(rFpsVal - 24.0) < 0.05) ||
+                (kotlin.math.abs(avgFpsVal - 29.97) < 0.03 && kotlin.math.abs(rFpsVal - 30.0) < 0.05) ||
+                (kotlin.math.abs(avgFpsVal - 59.94) < 0.05 && kotlin.math.abs(rFpsVal - 60.0) < 0.05)
+            val isVfrVal = avgFpsVal > 0.0 && rFpsVal > 0.0 && !isNtscStandard && kotlin.math.abs(avgFpsVal - rFpsVal) > 0.12
 
             val fmtObj = rawProps.optJSONObject("format") ?: JSONObject()
             val allTags = JSONObject()
@@ -1262,6 +1275,7 @@ class AndroidBridge(
     @JavascriptInterface
     fun resumeJob(jobId: String): String {
         return try {
+            ConversionForegroundService.clearCancelledMark(jobId)
             runBlocking {
                 db.jobDao().getJobById(jobId)?.let { j ->
                     db.jobDao().upsertJob(j.copy(status = "QUEUED", progressPct = 0, errorLog = "", updatedAt = System.currentTimeMillis()))
@@ -1351,16 +1365,51 @@ class AndroidBridge(
     @JavascriptInterface
     fun cancelAllActiveJobs(): String {
         return try {
+            val targetIds = mutableListOf<String>()
+            runBlocking {
+                db.jobDao().getAllJobs().filter { it.status in listOf("RUNNING", "QUEUED", "PAUSED") }.forEach { j ->
+                    targetIds.add(j.id)
+                    db.jobDao().upsertJob(j.copy(status = "CANCELLED", updatedAt = System.currentTimeMillis()))
+                }
+            }
+            ConversionForegroundService.cancelJobsDirect(targetIds)
+            ConversionForegroundService.cancelAllDirect()
             val i = Intent(context, ConversionForegroundService::class.java).apply {
                 action = ConversionForegroundService.ACTION_CANCEL_ACTIVE
             }
             try { context.startService(i) } catch (_: Throwable) {}
+            JSONObject().put("ok", true).put("count", targetIds.size).toString()
+        } catch (t: Throwable) {
+            JSONObject().put("ok", false).put("error", t.message ?: "Cancel batch failed").toString()
+        }
+    }
+
+    @JavascriptInterface
+    fun cancelBatchJobs(jobIdsJson: String): String {
+        return try {
+            val arr = JSONArray(jobIdsJson)
+            val idSet = mutableSetOf<String>()
+            for (k in 0 until arr.length()) {
+                val v = arr.optString(k, "").trim()
+                if (v.isNotEmpty()) idSet.add(v)
+            }
+            if (idSet.isEmpty()) return cancelAllActiveJobs()
+            val cancelled = mutableListOf<String>()
             runBlocking {
-                db.jobDao().getAllJobs().filter { it.status in listOf("RUNNING", "QUEUED", "PAUSED") }.forEach { j ->
-                    db.jobDao().upsertJob(j.copy(status = "CANCELLED", updatedAt = System.currentTimeMillis()))
+                idSet.forEach { jid ->
+                    val job = db.jobDao().getJobById(jid)
+                    if (job != null && job.status in listOf("RUNNING", "QUEUED", "PAUSED")) {
+                        cancelled.add(job.id)
+                        db.jobDao().upsertJob(job.copy(status = "CANCELLED", updatedAt = System.currentTimeMillis()))
+                    }
                 }
             }
-            JSONObject().put("ok", true).toString()
+            ConversionForegroundService.cancelJobsDirect(cancelled)
+            val i = Intent(context, ConversionForegroundService::class.java).apply {
+                action = ConversionForegroundService.ACTION_CANCEL_ACTIVE
+            }
+            try { context.startService(i) } catch (_: Throwable) {}
+            JSONObject().put("ok", true).put("count", cancelled.size).toString()
         } catch (t: Throwable) {
             JSONObject().put("ok", false).put("error", t.message ?: "Cancel batch failed").toString()
         }
@@ -1368,20 +1417,22 @@ class AndroidBridge(
 
     @JavascriptInterface
     fun cancelJob(jobId: String): String {
-        runBlocking {
-            val job = db.jobDao().getJobById(jobId)
-            if (job != null) {
-                if (job.status == "RUNNING") {
-                    val intent = Intent(context, ConversionForegroundService::class.java).apply {
-                        action = ConversionForegroundService.ACTION_CANCEL_ACTIVE
-                    }
-                    context.startService(intent)
-                } else if (job.status == "QUEUED") {
+        return try {
+            runBlocking {
+                val job = db.jobDao().getJobById(jobId)
+                if (job != null && job.status in listOf("RUNNING", "QUEUED", "PAUSED")) {
                     db.jobDao().upsertJob(job.copy(status = "CANCELLED", updatedAt = System.currentTimeMillis()))
                 }
             }
+            ConversionForegroundService.cancelJobsDirect(listOf(jobId))
+            val intent = Intent(context, ConversionForegroundService::class.java).apply {
+                action = ConversionForegroundService.ACTION_CANCEL_ACTIVE
+            }
+            try { context.startService(intent) } catch (_: Throwable) {}
+            JSONObject().put("ok", true).toString()
+        } catch (t: Throwable) {
+            JSONObject().put("ok", false).put("error", t.message ?: "Cancel job failed").toString()
         }
-        return JSONObject().put("ok", true).toString()
     }
 
     @JavascriptInterface
@@ -1417,9 +1468,30 @@ class AndroidBridge(
                 put("errorLog", j.errorLog)
                 put("createdAt", j.createdAt)
                 put("updatedAt", j.updatedAt)
+                if (j.status == "DONE") {
+                    val cmp = ConversionComparisonStore.readSavedSummary(context, j.id)
+                    if (cmp != null) {
+                        put("hasComparison", true)
+                        put("inSizeBytes", cmp.optLong("inSizeBytes", 0L))
+                        put("outSizeBytes", cmp.optLong("outSizeBytes", 0L))
+                        put("savedBytes", cmp.optLong("savedBytes", 0L))
+                        put("savedPct", cmp.optDouble("savedPct", 0.0))
+                    }
+                }
             })
         }
         return arr.toString()
+    }
+
+    @JavascriptInterface
+    fun getJobComparison(jobId: String): String {
+        return try {
+            val job = runBlocking { db.jobDao().getJobById(jobId) }
+                ?: return JSONObject().put("ok", false).put("error", "Job not found").toString()
+            ConversionComparisonStore.loadOrBuild(context, job).toString()
+        } catch (t: Throwable) {
+            JSONObject().put("ok", false).put("error", t.message ?: "Comparison failed").toString()
+        }
     }
 
     @JavascriptInterface
@@ -1736,6 +1808,8 @@ class AndroidBridge(
             put("thermalGuard", prefs.getBoolean("thermal_guard", true))
             put("keepScreenAwake", prefs.getBoolean("keep_screen_awake", true))
             put("benchFps", prefs.getFloat("bench_fps", 0f).toDouble())
+            put("isLowEndDevice", prefs.getBoolean("is_low_end_device", false))
+            put("lowEndAutoTuned", prefs.getBoolean("low_end_autotuned_v1", false))
             put("hwTestJson", prefs.getString("hw_test_json", "") ?: "")
             put("cacheSizeBytes", if (cachedCacheBytes >= 0L) cachedCacheBytes else 0L)
             put("defaultMetadataPolicy", prefs.getString("default_metadata_policy", "forensic"))
@@ -1760,8 +1834,14 @@ class AndroidBridge(
             if (o.has("defaultSubfolderStyle")) putString("default_subfolder_style", o.getString("defaultSubfolderStyle"))
             if (o.has("defaultSuffixRule")) putString("default_suffix_rule", o.getString("defaultSuffixRule"))
             if (o.has("separateByType")) putBoolean("separate_by_type", o.optBoolean("separateByType", true))
-            if (o.has("defaultThreads")) putString("default_threads", o.getString("defaultThreads"))
-            if (o.has("hwPreference")) putString("hw_preference", o.getString("hwPreference"))
+            if (o.has("defaultThreads")) {
+                putString("default_threads", o.getString("defaultThreads"))
+                putBoolean("user_customized_settings", true)
+            }
+            if (o.has("hwPreference")) {
+                putString("hw_preference", o.getString("hwPreference"))
+                putBoolean("user_customized_settings", true)
+            }
             if (o.has("logLevel")) putString("log_level", o.getString("logLevel"))
             if (o.has("thermalGuard")) putBoolean("thermal_guard", o.optBoolean("thermalGuard", true))
             if (o.has("keepScreenAwake")) {
@@ -1933,6 +2013,7 @@ class AndroidBridge(
         }
 
         Thread {
+            if (prefs.getBoolean("keep_screen_awake", true)) activity.setKeepScreenAwake(true)
             val res = try {
                 outFile.parentFile?.mkdirs()
                 val durMatch = Regex("-t\\s+(\\d+(?:\\.\\d+)?)").find(finalCmd)
@@ -2033,6 +2114,8 @@ class AndroidBridge(
                     put("sizeBytes", 0L)
                     put("error", "${t.javaClass.simpleName}: ${t.message}")
                 }.toString()
+            } finally {
+                activity.setKeepScreenAwake(false)
             }
             activity.runOnUiThread {
                 val safeRes = res.replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
@@ -2077,9 +2160,14 @@ class AndroidBridge(
         val deep = mode == "deep" || mode == "forensic"
         val forensic = mode == "forensic"
         Thread {
-            val res = runIntegrityCheckInternal(uriOrPath, deep, forensic)
-                .replace("\u2028", "\\u2028")
-                .replace("\u2029", "\\u2029")
+            if (prefs.getBoolean("keep_screen_awake", true)) activity.setKeepScreenAwake(true)
+            val res = try {
+                runIntegrityCheckInternal(uriOrPath, deep, forensic)
+                    .replace("\u2028", "\\u2028")
+                    .replace("\u2029", "\\u2029")
+            } finally {
+                activity.setKeepScreenAwake(false)
+            }
             activity.runOnUiThread {
                 activity.evalJsFromBridge("window.onIntegrityResult && window.onIntegrityResult($res);")
             }
@@ -3037,6 +3125,7 @@ class AndroidBridge(
         }
     }
 
+    // (deepInspectFile keeps screen awake during active probe)
     @JavascriptInterface
     fun exportReportJson(filename: String, content: String): String {
         val dir = VaultStorageManager.getModuleDir(context, "Reports")

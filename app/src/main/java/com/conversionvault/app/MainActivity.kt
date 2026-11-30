@@ -248,13 +248,16 @@ class MainActivity : AppCompatActivity() {
         loadUiPage("conversion_vault_p1_home.html")
 
         val needsInitialHwScan = !com.conversionvault.app.hardware.HardwareProfiler.hasSavedTelemetry(applicationContext) ||
-            vPrefs.getString("hw_test_json", "").isNullOrBlank()
+            vPrefs.getString("hw_test_json", "").isNullOrBlank() ||
+            !vPrefs.contains("is_low_end_device")
         if (needsInitialHwScan) {
             Thread {
                 try {
                     Thread.sleep(900L)
                     com.conversionvault.app.hardware.HardwareProfiler.getTelemetry(applicationContext, forceRefresh = true)
                     AndroidBridge.runBenchmarkInternal(applicationContext)
+                    val bFps = getSharedPreferences("vault_settings", MODE_PRIVATE).getFloat("bench_fps", 0f).toDouble()
+                    com.conversionvault.app.hardware.HardwareProfiler.applyFirstLaunchAutoTune(applicationContext, bFps)
                     evalJs("window.onVaultHardwareUpdated && window.onVaultHardwareUpdated(); window.onVaultBenchmarkUpdated && window.onVaultBenchmarkUpdated();")
                 } catch (_: Throwable) {}
             }.apply {
@@ -270,7 +273,9 @@ class MainActivity : AppCompatActivity() {
                 ) { raw ->
                     if (raw == "\"1\"" || raw == "1") return@evaluateJavascript
                     val curUrl = webView.url ?: ""
-                    if (curUrl.contains("p4a_convert_single.html") || curUrl.contains("p4_convert_batch.html")) {
+                    if (curUrl.contains("from=history")) {
+                        loadUiPage("conversion_vault_p5_queue_history.html")
+                    } else if (curUrl.contains("p4a_convert_single.html") || curUrl.contains("p4_convert_batch.html")) {
                         loadUiPage("conversion_vault_p1_home.html")
                     } else if (curUrl.contains("p1_home.html")) {
                         finish()

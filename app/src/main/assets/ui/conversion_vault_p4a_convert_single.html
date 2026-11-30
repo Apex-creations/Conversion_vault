@@ -345,6 +345,10 @@
           <div class="master-fill" id="master-fill"></div>
         </div>
 
+        <div id="warmup-note" style="font-size:10.5px; line-height:1.4; color:var(--muted); background:rgba(56,189,248,0.07); border:1px solid rgba(56,189,248,0.22); border-radius:8px; padding:7px 10px;">
+          ℹ Encoding may start slowly (1–2 fps) while the engine analyzes initial frames, then catch speed and convert normally. Larger files can take longer at the start.
+        </div>
+
         <div class="telemetry-6">
           <div class="tele-cell">
             <span class="tele-k">Encode Speed</span>
@@ -456,6 +460,21 @@
     let activeJobId = '';
     let lastJob = null;
     let pollTimer = null;
+    const etaCache = {};
+
+    function computeStableEta(jobKey, pct, elapsedSec) {
+      const k = String(jobKey || 'single');
+      if (!etaCache[k]) etaCache[k] = { emaSec: null, maxPct: 0, text: '' };
+      const c = etaCache[k];
+      const effPct = Math.max(c.maxPct, Number(pct) || 0);
+      c.maxPct = effPct;
+      if (effPct >= 1 && elapsedSec >= 1) {
+        const rawRem = Math.max(0, (elapsedSec / effPct) * (100 - effPct));
+        c.emaSec = (c.emaSec === null) ? rawRem : (c.emaSec * 0.72 + rawRem * 0.28);
+        c.text = 'ETA ' + fmtClock(Math.round(c.emaSec));
+      }
+      return c.text || 'Calculating ETA...';
+    }
 
     const OLED_CIRC = 578.05;
     let oledShiftTimer = null;
@@ -613,11 +632,8 @@
         if (st === 'DONE') etaEl.textContent = 'Completed';
         else if (st === 'FAILED') etaEl.textContent = 'Conversion Failed';
         else if (st === 'CANCELLED') etaEl.textContent = 'Stopped';
-        else if (pct > 2 && elapsedSec > 0) {
-          const rem = Math.round((elapsedSec / pct) * (100 - pct));
-          etaEl.textContent = 'ETA ' + fmtClock(rem);
-        } else {
-          etaEl.textContent = 'Calculating ETA...';
+        else {
+          etaEl.textContent = computeStableEta(j.id || activeJobId, pct, elapsedSec);
         }
       }
 
@@ -695,6 +711,8 @@
         ).join('');
       }
 
+      const wNote = document.getElementById('warmup-note');
+      if (wNote) wNote.classList.toggle('hidden', st !== 'RUNNING' && st !== 'QUEUED');
       const fRun = document.getElementById('footer-running');
       const fDone = document.getElementById('footer-done');
       const fFail = document.getElementById('footer-failed');
@@ -768,9 +786,9 @@
           window.__cvLiveDurMs[activeJobId] = ev.durationMs;
           if (frEl) frEl.textContent = ((ev.timeMs || 0) / 1000).toFixed(1) + 's / ' + (ev.durationMs / 1000).toFixed(1) + 's';
         }
-        if (etaEl && pct > 0 && lastJob && lastJob.createdAt) {
+        if (etaEl && lastJob && lastJob.createdAt) {
           const elap = Math.max(1, Math.floor((Date.now() - lastJob.createdAt) / 1000));
-          etaEl.textContent = 'ETA ' + fmtClock(Math.round((elap / pct) * (100 - pct)));
+          etaEl.textContent = computeStableEta(activeJobId || lastJob.id, pct, elap);
         }
         return;
       }
@@ -830,11 +848,17 @@
     });
 
     document.getElementById('btn-abort')?.addEventListener('click', () => {
-      if (activeJobId && window.AndroidBridge && window.AndroidBridge.cancelJob) {
-        window.AndroidBridge.cancelJob(activeJobId);
-        showToast('Stopping conversion...');
-        setTimeout(pollJob, 250);
+      if (!window.AndroidBridge) return;
+      const targetId = activeJobId || (lastJob && lastJob.id) || '';
+      if (targetId && typeof window.AndroidBridge.cancelJob === 'function') {
+        window.AndroidBridge.cancelJob(targetId);
+        showToast('Conversion stopped');
+      } else if (typeof window.AndroidBridge.cancelAllActiveJobs === 'function') {
+        window.AndroidBridge.cancelAllActiveJobs();
+        showToast('Conversion stopped');
       }
+      pollJob();
+      setTimeout(pollJob, 300);
     });
 
     document.getElementById('btn-share')?.addEventListener('click', () => {

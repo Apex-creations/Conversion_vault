@@ -18,6 +18,8 @@ import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import com.arthenica.ffmpegkit.FFmpegKit
+import com.arthenica.ffmpegkit.FFprobeKit
+import com.conversionvault.app.hardware.HardwareProfiler
 import com.arthenica.ffmpegkit.FFmpegSession
 import com.arthenica.ffmpegkit.ReturnCode
 import com.conversionvault.app.MainActivity
@@ -47,6 +49,31 @@ class ConversionForegroundService : Service() {
 
         const val BROADCAST_PROGRESS = "com.conversionvault.app.BROADCAST_PROGRESS"
         const val EXTRA_EVENT_JSON = "event_json"
+
+        @Volatile var currentActiveSession: FFmpegSession? = null
+        @Volatile var currentActiveJobId: String? = null
+        private val cancelledJobIds = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+
+        fun isJobCancelledDirect(jobId: String): Boolean = cancelledJobIds.contains(jobId)
+
+        fun clearCancelledMark(jobId: String) {
+            cancelledJobIds.remove(jobId)
+        }
+
+        fun cancelJobsDirect(jobIds: Collection<String>) {
+            cancelledJobIds.addAll(jobIds)
+            val curId = currentActiveJobId
+            if (curId != null && jobIds.contains(curId)) {
+                try { currentActiveSession?.let { FFmpegKit.cancel(it.sessionId) } } catch (_: Throwable) {}
+                try { FFmpegKit.cancel() } catch (_: Throwable) {}
+            }
+        }
+
+        fun cancelAllDirect() {
+            currentActiveJobId?.let { cancelledJobIds.add(it) }
+            try { currentActiveSession?.let { FFmpegKit.cancel(it.sessionId) } } catch (_: Throwable) {}
+            try { FFmpegKit.cancel() } catch (_: Throwable) {}
+        }
     }
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -181,7 +208,12 @@ class ConversionForegroundService : Service() {
                 var completedInRun = 0
                 while (!queuePaused.get()) {
                     val job = dao.getNextQueuedJob() ?: break
+                    if (isJobCancelledDirect(job.id)) {
+                        clearCancelledMark(job.id)
+                        continue
+                    }
                     activeJobId = job.id
+                    currentActiveJobId = job.id
                     try {
                         try { if (wakeLock?.isHeld == false) wakeLock?.acquire(60 * 60 * 1000L) } catch (_: Throwable) {}
                         val remaining = try { dao.getAllJobs().count { it.status == "QUEUED" || it.status == "RUNNING" } } catch (_: Throwable) { 1 }
@@ -200,7 +232,12 @@ class ConversionForegroundService : Service() {
                         val finished = dao.getJobById(job.id) ?: running
                         val outFile = File(job.outputPath)
 
-                        if (finished.status == "CANCELLED" || finished.status == "PAUSED" || queuePaused.get()) {
+                        if (finished.status == "CANCELLED" || isJobCancelledDirect(job.id) || finished.status == "PAUSED" || queuePaused.get()) {
+                            if (isJobCancelledDirect(job.id) && finished.status != "CANCELLED") {
+                                dao.upsertJob(finished.copy(status = "CANCELLED", updatedAt = System.currentTimeMillis()))
+                                emitEvent("job_cancelled", job.id, 0, 0f, "")
+                            }
+                            clearCancelledMark(job.id)
                             // Remove incomplete partial output on cancel or pause
                             try { if (outFile.exists() && outFile.absolutePath != File(job.inputPath).absolutePath) outFile.delete() } catch (_: Throwable) {}
                             if (queuePaused.get() && finished.status != "CANCELLED") {
@@ -226,6 +263,10 @@ class ConversionForegroundService : Service() {
                                 )
                             )
                             if (verifiedOk) {
+                                // Capture real Before vs After specs and save to ConversionVault/Logs/comparisons/ BEFORE any source deletion!
+                                try {
+                                    ConversionComparisonStore.captureAndSave(applicationContext, finished)
+                                } catch (_: Throwable) {}
                                 try {
                                     MediaScannerConnection.scanFile(applicationContext, arrayOf(job.outputPath), null, null)
                                 } catch (_: Throwable) {}
@@ -262,6 +303,8 @@ class ConversionForegroundService : Service() {
                     } finally {
                         activeJobId = null
                         activeSession = null
+                        currentActiveJobId = null
+                        currentActiveSession = null
                     }
                 }
             } finally {
@@ -423,8 +466,18 @@ class ConversionForegroundService : Service() {
             normalizedArgs.contains("yuv422p") ||
             (normalizedArgs.contains("-c:v libx264") && normalizedArgs.contains("yuv420p10le"))
 
-        if (hwPref == "hw_fast" && !wantsSwOnlyFeature && (normalizedArgs.contains("-c:v libx264") || normalizedArgs.contains("-c:v libx265"))) {
-            val isHevc = normalizedArgs.contains("-c:v libx265")
+        val deviceCaps = try {
+            HardwareProfiler.getTelemetry(applicationContext, forceRefresh = false).optJSONObject("codecs")
+        } catch (_: Throwable) { null }
+        val wantsHevcEnc = normalizedArgs.contains("-c:v libx265")
+        val hasTargetHwEnc = if (wantsHevcEnc) {
+            deviceCaps?.optBoolean("hevcHwEncode", false) ?: true
+        } else {
+            deviceCaps?.optBoolean("h264HwEncode", false) ?: true
+        }
+
+        if (hwPref == "hw_fast" && !wantsSwOnlyFeature && hasTargetHwEnc && (normalizedArgs.contains("-c:v libx264") || normalizedArgs.contains("-c:v libx265"))) {
+            val isHevc = wantsHevcEnc
             val hwCodec = if (isHevc) "hevc_mediacodec" else "h264_mediacodec"
 
             // Compute quality- and resolution-appropriate hardware bitrate instead of flat 10M
@@ -460,36 +513,115 @@ class ConversionForegroundService : Service() {
                 hwArgs = hwArgs.replaceFirst("-c:v $hwCodec", "-fps_mode cfr -c:v $hwCodec")
             }
 
-            val hwRes = executeFfmpegBlocking(job, hwArgs)
-            if (hwRes.first) {
-                // Post-encode output verification: catch silent MediaCodec frame drops / truncated output
-                var hwOutputHealthy = true
-                val outFile = File(job.outputPath)
-                if (!outFile.exists() || outFile.length() < 4096L) {
-                    hwOutputHealthy = false
-                } else if (!hasTrimOrSpeed && srcDurationMs >= 5000L) {
+            // Helper to verify MediaCodec output health (catches silent drops/truncation)
+            fun isHwOutputHealthy(outPath: String): Boolean {
+                val outFile = File(outPath)
+                if (!outFile.exists() || outFile.length() < 4096L) return false
+                if (!hasTrimOrSpeed && srcDurationMs >= 5000L) {
                     val mmrOut = MediaMetadataRetriever()
                     try {
-                        mmrOut.setDataSource(job.outputPath)
+                        mmrOut.setDataSource(outPath)
                         val outDur = mmrOut.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
                         val outW = mmrOut.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
                         val outH = mmrOut.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
                         if (outW <= 0 || outH <= 0 || outDur < (srcDurationMs * 0.85).toLong() || outDur > (srcDurationMs * 1.15).toLong()) {
-                            hwOutputHealthy = false
+                            return false
                         }
                     } catch (_: Throwable) {
-                        hwOutputHealthy = false
+                        return false
                     } finally {
                         try { mmrOut.release() } catch (_: Throwable) {}
                     }
                 }
-                if (hwOutputHealthy) return hwRes
+                return true
+            }
+
+            // Per-file safe Hardware Decoding (-hwaccel mediacodec):
+            // Only enabled for THIS specific file when container & stream are clean and device has HW decode for its codec.
+            var canUseHwDecode = false
+            if (!hwArgs.contains("-hwaccel") && job.inputPath.isNotBlank() && File(job.inputPath).exists()) {
+                try {
+                    val probe = FFprobeKit.getMediaInformation(job.inputPath)
+                    val props = probe.mediaInformation?.allProperties
+                    val fmtObj = props?.optJSONObject("format")
+                    val probeScore = fmtObj?.optInt("probe_score", 0) ?: 0
+                    val durSec = fmtObj?.optString("duration", "0")?.toDoubleOrNull() ?: 0.0
+                    val streams = props?.optJSONArray("streams")
+                    var vStream: org.json.JSONObject? = null
+                    if (streams != null) {
+                        for (si in 0 until streams.length()) {
+                            val s = streams.optJSONObject(si) ?: continue
+                            val att = s.optJSONObject("disposition")?.optInt("attached_pic", 0) ?: 0
+                            if (s.optString("codec_type", "").equals("video", true) && att != 1) {
+                                vStream = s
+                                break
+                            }
+                        }
+                    }
+                    val probeLogsLow = (probe.allLogsAsString ?: "").lowercase()
+                    val probeLooksCorrupt = probeLogsLow.contains("corrupt") || probeLogsLow.contains("invalid data") ||
+                        probeLogsLow.contains("moov atom not found") || probeLogsLow.contains("truncated") ||
+                        probeLogsLow.contains("error while decoding") || File(job.inputPath).length() < 1024L
+                    if (vStream != null && !probeLooksCorrupt && probeScore >= 50 && durSec > 0.1) {
+                        val inCodec = vStream.optString("codec_name", "").lowercase()
+                        val inW = vStream.optInt("width", 0)
+                        val inH = vStream.optInt("height", 0)
+                        val pixFmt = vStream.optString("pix_fmt", "").lowercase()
+                        val fieldOrd = vStream.optString("field_order", "").lowercase()
+                        val isOdd = inW <= 0 || inH <= 0 || (inW % 2 != 0) || (inH % 2 != 0)
+                        val isInterlaced = fieldOrd in setOf("tt", "bb", "tb", "bt")
+                        val isUnusualPix = pixFmt.contains("422") || pixFmt.contains("444") || pixFmt.contains("gbr") || pixFmt.contains("rgb") || pixFmt.contains("12")
+                        val is10Bit = pixFmt.contains("10")
+                        if (!isOdd && !isInterlaced && !isUnusualPix && inCodec.isNotBlank()) {
+                            canUseHwDecode = when (inCodec) {
+                                "h264" -> (deviceCaps?.optBoolean("h264HwDecode", false) == true) && (!is10Bit || (deviceCaps.optBoolean("h264_10bitHwDecode", false)))
+                                "hevc" -> if (is10Bit) (deviceCaps?.optBoolean("hevc10bitHwDecode", false) == true) else ((deviceCaps?.optBoolean("hevcHwDecode", false) == true) || (deviceCaps?.optBoolean("hevc10bitHwDecode", false) == true))
+                                "vp9" -> !is10Bit && (deviceCaps?.optBoolean("vp9HwDecode", false) == true)
+                                "av1" -> !is10Bit && (deviceCaps?.optBoolean("av1HwDecode", false) == true)
+                                else -> false
+                            }
+                        }
+                    }
+                } catch (_: Throwable) {
+                    canUseHwDecode = false
+                }
+            }
+
+            if (canUseHwDecode) {
+                val hwFullArgs = Regex("(?<!\\S)-i\\s+").replaceFirst(hwArgs, "-hwaccel mediacodec -i ")
+                val hwFullRes = executeFfmpegBlocking(job, hwFullArgs)
+                if (isJobCancelledDirect(job.id)) {
+                    try { File(job.outputPath).delete() } catch (_: Throwable) {}
+                    return Pair(false, "Cancelled by user")
+                }
+                if (hwFullRes.first && isHwOutputHealthy(job.outputPath)) {
+                    return hwFullRes
+                }
+                // Cleanly fall back to Software CPU decode + HW encode for this file
+                emitEvent("job_progress", job.id, 1, 0f, "HW decode fallback · Retrying with Software decode...")
+                try { File(job.outputPath).delete() } catch (_: Throwable) {}
+            }
+
+            val hwRes = executeFfmpegBlocking(job, hwArgs)
+            if (isJobCancelledDirect(job.id)) {
+                try { File(job.outputPath).delete() } catch (_: Throwable) {}
+                return Pair(false, "Cancelled by user")
+            }
+            if (hwRes.first) {
+                if (isHwOutputHealthy(job.outputPath)) return hwRes
                 // MediaCodec silently dropped frames or corrupted output -> discard & auto-fallback to Software CPU
                 emitEvent("job_progress", job.id, 1, 0f, "Hardware output glitch detected · Switching to Software CPU...")
-                try { outFile.delete() } catch (_: Throwable) {}
+                try { File(job.outputPath).delete() } catch (_: Throwable) {}
             } else {
                 // Automatic fallback to software encoder if MediaCodec rejects pixel format/profile
                 try { File(job.outputPath).delete() } catch (_: Throwable) {}
+            }
+        }
+
+        // Low-end device auto-tuning: use veryfast preset on software fallback when user hasn't customized settings
+        if (settingsPrefs.getBoolean("is_low_end_device", false) && !settingsPrefs.getBoolean("user_customized_settings", false)) {
+            if (normalizedArgs.contains("-c:v libx264") || normalizedArgs.contains("-c:v libx265")) {
+                normalizedArgs = normalizedArgs.replace(Regex("-preset\s+medium\b"), "-preset veryfast")
             }
         }
 
@@ -604,7 +736,7 @@ class ConversionForegroundService : Service() {
 
         try {
             outFileRef.parentFile?.mkdirs()
-            activeSession = FFmpegKit.executeAsync(
+            val sess = FFmpegKit.executeAsync(
                 resolvedCmdArgs,
                 { session ->
                     val rc = session.returnCode
@@ -643,6 +775,8 @@ class ConversionForegroundService : Service() {
                     } catch (_: Throwable) {}
                 }
             )
+            activeSession = sess
+            currentActiveSession = sess
         } catch (t: Throwable) {
             if (cont.isActive) {
                 cont.resumeWith(Result.success(Pair(false, "${t.javaClass.simpleName}: ${t.message}")))

@@ -221,6 +221,20 @@
       font-size: 12px; font-weight: 700; opacity: 0; pointer-events: none; transition: opacity 0.2s ease; z-index: 120;
     }
     .toast.show { opacity: 1; }
+    .cmp-hero{background:var(--card);border:1px solid var(--border-strong);border-radius:10px;padding:11px 12px;display:flex;flex-direction:column;gap:6px;}
+    .cmp-sizes{display:flex;align-items:center;justify-content:space-between;gap:8px;font-family:var(--mono);font-size:13px;font-weight:800;}
+    .cmp-delta-pill{display:inline-flex;align-items:center;gap:6px;font-family:var(--mono);font-size:11px;font-weight:800;padding:4px 9px;border-radius:6px;align-self:flex-start;}
+    .cmp-delta-pill.saved{background:var(--emerald-soft);color:var(--emerald);border:1px solid rgba(16,185,129,0.4);}
+    .cmp-delta-pill.grown{background:var(--gold-soft);color:var(--gold-text);border:1px solid rgba(252,209,22,0.4);}
+    .cmp-delta-pill.same{background:var(--card-elev);color:var(--muted);border:1px solid var(--border);}
+    .cmp-table{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:10.5px;}
+    .cmp-table th{text-align:left;padding:6px 7px;border-bottom:1px solid var(--border-strong);color:var(--gold-text);font-size:9.5px;text-transform:uppercase;letter-spacing:0.05em;}
+    .cmp-table td{padding:6px 7px;border-bottom:1px solid var(--border);vertical-align:top;word-break:break-word;}
+    .cmp-table tr:last-child td{border-bottom:none;}
+    .cmp-k{color:var(--muted);font-weight:700;width:30%;}
+    .cmp-old{color:var(--text);opacity:0.82;width:35%;}
+    .cmp-new{color:var(--text);font-weight:700;width:35%;}
+    .cmp-new.changed{color:var(--emerald);}
   </style>
   <script>
     (function(){
@@ -366,6 +380,17 @@
     </div>
   </div>
 
+  <!-- Before vs After Comparison Modal -->
+  <div class="modal-backdrop hidden" id="compare-modal" role="dialog" aria-modal="true" aria-label="Before vs After Comparison">
+    <div class="confirm-sheet" style="max-width:460px; max-height:85vh; overflow-y:auto;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+        <div class="confirm-title" id="cmp-title" style="font-size:14.5px;">Before vs After Comparison</div>
+        <button type="button" id="btn-cmp-close" class="btn-sm">✕ Close</button>
+      </div>
+      <div id="cmp-body" style="display:flex; flex-direction:column; gap:10px;"></div>
+    </div>
+  </div>
+
   <div class="toast" id="toast">Ready</div>
 
   <script>
@@ -379,6 +404,7 @@
       selectMode: false,
       selectedIds: new Set(),
       openBatchIds: new Set(),
+      activeHistoryBatchId: null,
       pendingConfirm: null,
       openIds: new Set(),
       userPickedTab: false,
@@ -466,6 +492,8 @@
               status: st === 'RUNNING' ? 'running' : (st === 'PAUSED' ? 'paused' : 'queued'),
               pct: j.progressPct || 0,
               sizeBytes: sizeBytes,
+              inSizeBytes: Number(j.inSizeBytes) || 0,
+              outSizeBytes: Number(j.outSizeBytes) || sizeBytes || 0,
               createdAt: createdAt,
               speed: st === 'RUNNING' ? ((j.fps ? Math.round(j.fps) + ' fps · ' : '') + (j.speed || 'Encoding...'))
                    : (st === 'PAUSED' ? 'Paused — tap Resume' : 'Waiting in queue')
@@ -483,7 +511,19 @@
               sizeBytes: sizeBytes,
               createdAt: createdAt,
               preset: modLabel + ' · ' + (j.mediaType || 'Media') + (sizeBytes > 0 ? (' · ' + fmtSize(sizeBytes)) : ''),
-              delta: st === 'DONE' ? ('Saved cleanly · ' + fmtSize(sizeBytes)) : (st === 'CANCELLED' ? 'Cancelled by user' : 'Failed — tap Details ▾'),
+              delta: (function() {
+                if (st !== 'DONE') return st === 'CANCELLED' ? 'Cancelled by user' : 'Failed — tap Details ▾';
+                const inB = Number(j.inSizeBytes) || 0;
+                const outB = Number(j.outSizeBytes) || sizeBytes || 0;
+                if (inB > 0 && outB > 0) {
+                  const diff = inB - outB;
+                  const pct = Math.abs((diff / inB) * 100).toFixed(1);
+                  if (diff > 0) return fmtSize(inB) + ' → ' + fmtSize(outB) + ' · Saved ' + fmtSize(diff) + ' (-' + pct + '%)';
+                  if (diff < 0) return fmtSize(inB) + ' → ' + fmtSize(outB) + ' · +' + fmtSize(-diff) + ' (+' + pct + '%)';
+                  return fmtSize(inB) + ' → ' + fmtSize(outB) + ' · Same size';
+                }
+                return 'Saved cleanly · ' + fmtSize(sizeBytes);
+              })(),
               dest: outPath,
               inputPath: j.inputPath || '',
               cmd: j.errorLog ? ('ERROR: ' + j.errorLog) : ('Output: ' + outPath)
@@ -561,7 +601,7 @@
       document.getElementById('btn-clear-hist').classList.toggle('hidden', state.history.length === 0);
       updateMultiSelectBar();
 
-      // Render Active Queue (Bundled Batch Queue when >1 files; Cancel ONLY, no Remove!)
+      // Render Active Queue (ONLY real batches from batchesMeta are bundled; single conversions ALWAYS stay individual!)
       const qWrap = document.getElementById('view-queue');
       const visibleQueue = getVisibleQueueItems();
       const hasSearch = !!String(state.query || '').trim();
@@ -569,66 +609,78 @@
         qWrap.innerHTML = '<div class="empty-box">No active conversions running right now.' + (state.history.length ? ' Tap <strong>History</strong> above to see your finished or cancelled files.' : '') + '</div>';
       } else if (visibleQueue.length === 0) {
         qWrap.innerHTML = '<div class="empty-box">No queued files match <strong>&ldquo;' + esc(state.query.trim()) + '&rdquo;</strong>.</div>';
-      } else if (state.queue.length > 1) {
-        const runningItem = state.queue.find(x => x.status === 'running') || null;
-        const pausedCnt = state.queue.filter(x => x.status === 'paused').length;
-        const queuedCnt = state.queue.filter(x => x.status === 'queued').length;
-        const isBatchPaused = !runningItem && pausedCnt > 0;
-        const sortedQueue = visibleQueue;
-        const targetOpenId = (runningItem && runningItem.id) || sortedQueue[0].id;
-        const activePct = runningItem ? Math.max(4, runningItem.pct || 0) : 0;
-        const showFiles = state.bundleOpen || state.selectMode || hasSearch;
+      } else {
+        const qById = {};
+        visibleQueue.forEach(q => { qById[q.id] = q; });
+        const batchedQueueIds = new Set();
+        const activeBatches = [];
+        (state.batchesMeta || []).forEach(b => {
+          if (!b || !Array.isArray(b.jobIds) || b.jobIds.length < 2) return;
+          const members = b.jobIds.map(id => qById[String(id)]).filter(Boolean);
+          if (members.length >= 2) {
+            members.forEach(m => batchedQueueIds.add(m.id));
+            activeBatches.push({ batchId: b.batchId, members: sortItems(members) });
+          }
+        });
 
-        qWrap.innerHTML = `
-          <div class="job-card ${isBatchPaused ? '' : 'is-run'}">
-            <div class="job-main">
-              <div class="job-top">
-                <div style="min-width:0;">
-                  <span class="mod-tag">BUNDLED BATCH QUEUE</span>
-                  <div class="job-title">Batch Conversion · ${state.queue.length} Files</div>
-                  <div class="job-sub">${runningItem ? ('Now converting: ' + esc(runningItem.title)) : (isBatchPaused ? 'Batch paused — tap Resume Batch to continue' : (queuedCnt + ' files queued in order'))}</div>
+        const batchCardsHtml = activeBatches.map(b => {
+          const runningItem = b.members.find(x => x.status === 'running') || null;
+          const pausedCnt = b.members.filter(x => x.status === 'paused').length;
+          const queuedCnt = b.members.filter(x => x.status === 'queued').length;
+          const isBatchPaused = !runningItem && pausedCnt > 0;
+          const targetOpenId = (runningItem && runningItem.id) || b.members[0].id;
+          const activePct = runningItem ? Math.max(4, runningItem.pct || 0) : 0;
+          const bKey = 'q_' + b.batchId;
+          const showFiles = state.openBatchIds.has(bKey) || state.bundleOpen || state.selectMode || hasSearch;
+          const idsAttr = esc(JSON.stringify(b.members.map(m => m.id)));
+          return `
+            <div class="job-card ${isBatchPaused ? '' : 'is-run'}" data-batch-ids="${idsAttr}">
+              <div class="job-main">
+                <div class="job-top">
+                  <div style="min-width:0;">
+                    <span class="mod-tag">BUNDLED BATCH QUEUE</span>
+                    <div class="job-title">Batch Conversion · ${b.members.length} Files</div>
+                    <div class="job-sub">${runningItem ? ('Now converting: ' + esc(runningItem.title)) : (isBatchPaused ? 'Batch paused — tap Restart Batch to continue' : (queuedCnt + ' files queued in order'))}</div>
+                  </div>
+                  <span class="status-pill ${isBatchPaused ? 'sp-wait' : 'sp-run'}">${isBatchPaused ? 'PAUSED' : (runningItem ? (runningItem.pct + '%') : 'QUEUED')}</span>
                 </div>
-                <span class="status-pill ${isBatchPaused ? 'sp-wait' : 'sp-run'}">${isBatchPaused ? 'PAUSED' : (runningItem ? (runningItem.pct + '%') : 'QUEUED')}</span>
+                ${runningItem ? `<div class="prog-track"><div class="prog-fill" style="width:${activePct}%;"></div></div>` : ''}
+                <div class="job-metrics">
+                  <span>${runningItem ? esc(runningItem.speed) : (pausedCnt + ' paused · ' + queuedCnt + ' queued')}</span>
+                  <span>${b.members.length} remaining</span>
+                </div>
+                <div class="job-actions">
+                  <button type="button" class="btn-sm primary" data-qact="open-batch" data-id="${esc(targetOpenId)}" data-ids="${idsAttr}">Open Engine ↗</button>
+                  <button type="button" class="btn-sm" data-qact="folder" data-id="${esc(targetOpenId)}">File Manager ↗</button>
+                  ${isBatchPaused ? `<button type="button" class="btn-sm primary" data-qact="resume-batch">▶ Restart Batch</button>` : ''}
+                  <button type="button" class="btn-sm" style="border-color:rgba(219,10,64,0.45); color:var(--crimson);" data-qact="cancel-batch" data-ids="${idsAttr}">■ Stop Batch</button>
+                  <button type="button" class="btn-sm" data-qact="toggle-bundle" data-bid="${esc(bKey)}">${showFiles ? 'Hide Files ▴' : ('Files (' + b.members.length + ') ▾')}</button>
+                </div>
               </div>
-              ${runningItem ? `<div class="prog-track"><div class="prog-fill" style="width:${activePct}%;"></div></div>` : ''}
-              <div class="job-metrics">
-                <span>${runningItem ? esc(runningItem.speed) : (pausedCnt + ' paused · ' + queuedCnt + ' queued')}</span>
-                <span>${state.queue.length} remaining</span>
-              </div>
-              <div class="job-actions">
-                <button type="button" class="btn-sm primary" data-qact="open-batch" data-id="${esc(targetOpenId)}">Open Engine ↗</button>
-                <button type="button" class="btn-sm" data-qact="folder" data-id="${esc(targetOpenId)}">File Manager ↗</button>
-                ${isBatchPaused
-                  ? `<button type="button" class="btn-sm primary" data-qact="resume-batch">▶ Restart Batch</button>`
-                  : ''}
-                <button type="button" class="btn-sm" style="border-color:rgba(219,10,64,0.45); color:var(--crimson);" data-qact="cancel-batch">■ Stop Batch</button>
-                <button type="button" class="btn-sm" data-qact="toggle-bundle">${showFiles ? 'Hide Files ▴' : ('Files (' + state.queue.length + ') ▾')}</button>
-              </div>
-            </div>
-            ${showFiles ? `
-              <div class="hist-drawer" style="display:flex; flex-direction:column; gap:6px;">
-                ${sortedQueue.map((q, idx) => `
-                  <div data-job-id="${esc(q.id)}" style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 9px; border-radius:8px; border:1px solid var(--border); background:var(--card);">
-                    <div style="display:flex; align-items:center; gap:8px; min-width:0;">
-                      ${state.selectMode ? `<input type="checkbox" data-sel-id="${esc(q.id)}" ${state.selectedIds.has(q.id) ? 'checked' : ''} style="width:16px; height:16px; accent-color:var(--crimson);">` : ''}
-                      <div style="min-width:0;">
-                        <div style="font-size:12px; font-weight:700; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">#${idx + 1} · ${esc(q.title)}</div>
-                        <div style="font-size:10.5px; color:var(--muted);">${esc(q.sub)} · ${q.status.toUpperCase()}</div>
+              ${showFiles ? `
+                <div class="hist-drawer" style="display:flex; flex-direction:column; gap:6px;">
+                  ${b.members.map((q, idx) => `
+                    <div data-job-id="${esc(q.id)}" style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 9px; border-radius:8px; border:1px solid var(--border); background:var(--card);">
+                      <div style="display:flex; align-items:center; gap:8px; min-width:0;">
+                        ${state.selectMode ? `<input type="checkbox" data-sel-id="${esc(q.id)}" ${state.selectedIds.has(q.id) ? 'checked' : ''} style="width:16px; height:16px; accent-color:var(--crimson);">` : ''}
+                        <div style="min-width:0;">
+                          <div style="font-size:12px; font-weight:700; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">#${idx + 1} · ${esc(q.title)}</div>
+                          <div style="font-size:10.5px; color:var(--muted);">${esc(q.sub)} · ${q.status.toUpperCase()}</div>
+                        </div>
+                      </div>
+                      <div style="display:flex; gap:6px; flex-shrink:0;">
+                        ${q.status === 'paused' ? `<button type="button" class="btn-sm primary" data-qact="resume" data-id="${esc(q.id)}">▶ Resume</button>` : ''}
+                        <button type="button" class="btn-sm" data-qact="cancel" data-id="${esc(q.id)}">■ Stop</button>
                       </div>
                     </div>
-                    <div style="display:flex; gap:6px; flex-shrink:0;">
-                      ${q.status === 'paused' ? `<button type="button" class="btn-sm primary" data-qact="resume" data-id="${esc(q.id)}">▶ Resume</button>` : ''}
-                      <button type="button" class="btn-sm" data-qact="cancel" data-id="${esc(q.id)}">■ Stop</button>
-                    </div>
-                  </div>
-                `).join('')}
-              </div>
-            ` : ''}
-          </div>
-        `;
-      } else {
-        const sortedQueue = visibleQueue;
-        qWrap.innerHTML = sortedQueue.map(q => {
+                  `).join('')}
+                </div>
+              ` : ''}
+            </div>
+          `;
+        }).join('');
+
+        const singleCardsHtml = visibleQueue.filter(q => !batchedQueueIds.has(q.id)).map(q => {
           const isRun = q.status === 'running';
           const isPaused = q.status === 'paused';
           return `
@@ -652,15 +704,15 @@
                 <div class="job-actions">
                   <button type="button" class="btn-sm primary" data-qact="open" data-id="${esc(q.id)}">Open Engine ↗</button>
                   <button type="button" class="btn-sm" data-qact="folder" data-id="${esc(q.id)}">File Manager ↗</button>
-                  ${isPaused
-                    ? `<button type="button" class="btn-sm primary" data-qact="resume" data-id="${esc(q.id)}">▶ Restart</button>`
-                    : ''}
+                  ${isPaused ? `<button type="button" class="btn-sm primary" data-qact="resume" data-id="${esc(q.id)}">▶ Restart</button>` : ''}
                   <button type="button" class="btn-sm" style="border-color:rgba(219,10,64,0.45); color:var(--crimson);" data-qact="cancel" data-id="${esc(q.id)}">■ Stop</button>
                 </div>
               </div>
             </div>
           `;
         }).join('');
+
+        qWrap.innerHTML = batchCardsHtml + singleCardsHtml;
       }
 
       // Render History (with Bundled Cancelled Batches + File-Manager Multi-Select!)
@@ -676,129 +728,155 @@
         return;
       }
 
-      // Group cancelled jobs belonging to a batch into Bundled Cancelled Batch cards
-      const cancelledById = {};
-      items.filter(h => h.status === 'cancelled').forEach(h => { cancelledById[h.id] = h; });
-      const groupedIds = new Set();
-      const cancelledBatches = [];
+      // Helper to render one History file card (identical theme outside & inside a batch!)
+      function renderHistoryFileCard(h) {
+        return `
+          <div class="job-card ${h.status === 'done' ? 'is-done' : 'is-fail'}" data-job-id="${esc(h.id)}">
+            <div class="job-main">
+              <div class="job-top">
+                <div style="display:flex; align-items:center; gap:8px; min-width:0;">
+                  ${state.selectMode ? `<input type="checkbox" data-sel-id="${esc(h.id)}" ${state.selectedIds.has(h.id) ? 'checked' : ''} style="width:16px; height:16px; accent-color:var(--crimson);">` : ''}
+                  <div style="min-width:0;">
+                    <span class="mod-tag">${esc(h.modLabel)}</span>
+                    <div class="job-title">${esc(h.title)}</div>
+                    <div class="job-sub">${esc(h.preset)} · ${esc(h.when)}</div>
+                  </div>
+                </div>
+                <span class="status-pill ${h.status === 'done' ? 'sp-done' : 'sp-fail'}">${h.status.toUpperCase()}</span>
+              </div>
+              <div class="job-metrics">
+                <span class="${h.status === 'done' ? 'c-emerald' : 'c-gold'}">${esc(h.delta)}</span>
+              </div>
+              <div class="job-actions">
+                ${h.status === 'done' ? `<button type="button" class="btn-sm primary" data-hact="open" data-id="${esc(h.id)}">Open ▶</button>` : ''}
+                ${h.status === 'done' ? `<button type="button" class="btn-sm" style="border-color:rgba(252,209,22,0.45); color:var(--gold-text);" data-hact="compare" data-id="${esc(h.id)}">Compare ⇄</button>` : ''}
+                ${h.status === 'done' ? `<button type="button" class="btn-sm" data-hact="share" data-id="${esc(h.id)}">Share ↗</button>` : ''}
+                ${h.status === 'done' ? `<button type="button" class="btn-sm" data-hact="folder" data-id="${esc(h.id)}">File Manager ↗</button>` : ''}
+                ${h.status !== 'done' ? `<button type="button" class="btn-sm primary" data-qact="resume" data-id="${esc(h.id)}">▶ Resume</button>` : ''}
+                <button type="button" class="btn-sm" data-hact="toggle" data-id="${esc(h.id)}">${h.open ? 'Hide ▴' : 'Details ▾'}</button>
+              </div>
+            </div>
+            ${h.open ? `
+              <div class="hist-drawer">
+                <div style="word-break:break-all;"><strong>Saved To:</strong> ${esc(h.dest)}</div>
+                <div class="cmd-box" style="word-break:break-word;">${esc(h.cmd)}</div>
+                <div style="display:flex; justify-content:flex-end; gap:8px;">
+                  <button type="button" class="btn-sm" data-hact="delete" data-id="${esc(h.id)}">Remove Log</button>
+                  ${h.status === 'done' ? `<button type="button" class="btn-sm" style="border-color:rgba(219,10,64,0.5); color:var(--crimson);" data-hact="delfile" data-id="${esc(h.id)}">Delete File</button>` : ''}
+                </div>
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }
 
-      (state.batchesMeta || []).forEach(b => {
-        const members = (b.jobIds || []).map(id => cancelledById[String(id)]).filter(Boolean);
+      // Group ALL real batches (completed, partial, or cancelled) from state.batchesMeta; single files stay single!
+      const histById = {};
+      items.forEach(h => { histById[h.id] = h; });
+      const groupedIds = new Set();
+      const historyBatches = [];
+      const totalMetaBatches = (state.batchesMeta || []).length;
+
+      (state.batchesMeta || []).forEach((b, bIdx) => {
+        if (!b || !Array.isArray(b.jobIds) || b.jobIds.length < 2) return;
+        const members = b.jobIds.map(id => histById[String(id)]).filter(Boolean);
         if (members.length >= 2) {
           members.forEach(m => groupedIds.add(m.id));
-          cancelledBatches.push({
+          const batchNum = Math.max(1, totalMetaBatches - bIdx);
+          const doneCnt = members.filter(m => m.status === 'done').length;
+          const failCnt = members.filter(m => m.status === 'failed').length;
+          const cancelCnt = members.filter(m => m.status === 'cancelled').length;
+          const modName = (members[0] && members[0].modLabel) || 'Conversion Engine';
+          const totIn = members.reduce((acc, m) => acc + (m.inSizeBytes || 0), 0);
+          const totOut = members.reduce((acc, m) => acc + (m.outSizeBytes || m.sizeBytes || 0), 0);
+          historyBatches.push({
             batchId: b.batchId,
+            batchNum: batchNum,
+            modName: modName,
             createdAt: b.createdAt || (members[0] && members[0].createdAt) || 0,
+            doneCnt: doneCnt,
+            failCnt: failCnt,
+            cancelCnt: cancelCnt,
+            totIn: totIn,
+            totOut: totOut,
             members: sortItems(members)
           });
         }
       });
 
-      // Fallback grouping: if >=2 ungrouped cancelled items were created within 3 seconds of each other, bundle them too!
-      const ungroupedCancelled = items.filter(h => h.status === 'cancelled' && !groupedIds.has(h.id));
-      if (ungroupedCancelled.length >= 2) {
-        const byTime = ungroupedCancelled.slice().sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
-        let curGrp = [byTime[0]];
-        for (let i = 1; i < byTime.length; i++) {
-          if (Math.abs((byTime[i].createdAt || 0) - (byTime[i - 1].createdAt || 0)) <= 4000) {
-            curGrp.push(byTime[i]);
-          } else {
-            if (curGrp.length >= 2) {
-              curGrp.forEach(m => groupedIds.add(m.id));
-              cancelledBatches.push({ batchId: 'auto_' + curGrp[0].id, createdAt: curGrp[0].createdAt || 0, members: sortItems(curGrp) });
-            }
-            curGrp = [byTime[i]];
+      // If user opened a specific History Batch, render its full same-theme Batch Detail view!
+      if (state.activeHistoryBatchId) {
+        const openedBatch = historyBatches.find(b => b.batchId === state.activeHistoryBatchId);
+        if (openedBatch) {
+          let savingsLine = fmtSize(openedBatch.totOut);
+          if (openedBatch.totIn > 0 && openedBatch.totOut > 0) {
+            const diff = openedBatch.totIn - openedBatch.totOut;
+            const pct = Math.abs((diff / openedBatch.totIn) * 100).toFixed(1);
+            if (diff > 0) savingsLine = fmtSize(openedBatch.totIn) + ' → ' + fmtSize(openedBatch.totOut) + ' · Saved ' + fmtSize(diff) + ' (-' + pct + '%)';
+            else if (diff < 0) savingsLine = fmtSize(openedBatch.totIn) + ' → ' + fmtSize(openedBatch.totOut) + ' · +' + fmtSize(-diff) + ' (+' + pct + '%)';
           }
-        }
-        if (curGrp.length >= 2) {
-          curGrp.forEach(m => groupedIds.add(m.id));
-          cancelledBatches.push({ batchId: 'auto_' + curGrp[0].id, createdAt: curGrp[0].createdAt || 0, members: sortItems(curGrp) });
+          const hdrHtml = `
+            <div class="job-card ${openedBatch.doneCnt > 0 ? 'is-done' : 'is-fail'}" style="margin-bottom:4px;">
+              <div class="job-main">
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                  <button type="button" class="btn-sm" data-hact="close-hist-batch">← Back to History</button>
+                  <span class="status-pill ${openedBatch.doneCnt === openedBatch.members.length ? 'sp-done' : (openedBatch.doneCnt > 0 ? 'sp-wait' : 'sp-fail')}">${openedBatch.doneCnt}/${openedBatch.members.length} DONE</span>
+                </div>
+                <div style="margin-top:4px;">
+                  <span class="mod-tag">${esc(openedBatch.modName)} · BATCH #${openedBatch.batchNum}</span>
+                  <div class="job-title">Batch Conversion #${openedBatch.batchNum} · ${openedBatch.members.length} Files</div>
+                  <div class="job-sub">${fmtWhen(openedBatch.createdAt)}${openedBatch.failCnt ? (' · ' + openedBatch.failCnt + ' failed') : ''}${openedBatch.cancelCnt ? (' · ' + openedBatch.cancelCnt + ' cancelled') : ''}</div>
+                </div>
+                <div class="job-metrics"><span class="c-emerald">${esc(savingsLine)}</span></div>
+              </div>
+            </div>
+          `;
+          hWrap.innerHTML = hdrHtml + openedBatch.members.map(renderHistoryFileCard).join('');
+          return;
+        } else {
+          state.activeHistoryBatchId = null;
         }
       }
 
-      const batchHtml = cancelledBatches.map(b => {
-        const isOpen = state.openBatchIds.has(b.batchId);
-        const totalBytes = b.members.reduce((acc, m) => acc + (m.sizeBytes || 0), 0);
+      const batchHtml = historyBatches.map(b => {
+        const allCancelled = (b.doneCnt === 0 && b.failCnt === 0 && b.cancelCnt > 0);
+        const allDone = (b.doneCnt === b.members.length);
         const allChecked = b.members.every(m => state.selectedIds.has(m.id));
         const idsAttr = esc(JSON.stringify(b.members.map(m => m.id)));
+        let metricLine = b.doneCnt + ' converted' + (b.failCnt ? (' · ' + b.failCnt + ' failed') : '') + (b.cancelCnt ? (' · ' + b.cancelCnt + ' cancelled') : '');
+        if (b.totIn > 0 && b.totOut > 0 && b.doneCnt > 0) {
+          const diff = b.totIn - b.totOut;
+          const pct = Math.abs((diff / b.totIn) * 100).toFixed(1);
+          if (diff > 0) metricLine = fmtSize(b.totIn) + ' → ' + fmtSize(b.totOut) + ' · Saved ' + fmtSize(diff) + ' (-' + pct + '%)';
+          else if (diff < 0) metricLine = fmtSize(b.totIn) + ' → ' + fmtSize(b.totOut) + ' · +' + fmtSize(-diff) + ' (+' + pct + '%)';
+        }
         return `
-          <div class="job-card is-fail" data-batch-ids="${idsAttr}">
+          <div class="job-card ${allDone ? 'is-done' : (b.doneCnt > 0 ? '' : 'is-fail')}" data-batch-ids="${idsAttr}" data-open-hist-batch="${esc(b.batchId)}">
             <div class="job-main">
               <div class="job-top">
                 <div style="display:flex; align-items:center; gap:8px; min-width:0;">
                   ${state.selectMode ? `<input type="checkbox" data-sel-batch="${idsAttr}" ${allChecked ? 'checked' : ''} style="width:16px; height:16px; accent-color:var(--crimson);">` : ''}
                   <div style="min-width:0;">
-                    <span class="mod-tag">CANCELLED BATCH</span>
-                    <div class="job-title">Cancelled Batch · ${b.members.length} Files</div>
-                    <div class="job-sub">${fmtWhen(b.createdAt)}${totalBytes > 0 ? (' · ' + fmtSize(totalBytes)) : ''}</div>
+                    <span class="mod-tag">${esc(b.modName)} · BATCH #${b.batchNum}</span>
+                    <div class="job-title">${allCancelled ? ('Cancelled Batch #' + b.batchNum) : ('Batch Conversion #' + b.batchNum)} · ${b.members.length} Files</div>
+                    <div class="job-sub">${fmtWhen(b.createdAt)}${b.totOut > 0 ? (' · ' + fmtSize(b.totOut)) : ''}</div>
                   </div>
                 </div>
-                <span class="status-pill sp-fail">CANCELLED</span>
+                <span class="status-pill ${allDone ? 'sp-done' : (b.doneCnt > 0 ? 'sp-wait' : 'sp-fail')}">${allDone ? 'DONE' : (allCancelled ? 'CANCELLED' : (b.doneCnt + '/' + b.members.length))}</span>
+              </div>
+              <div class="job-metrics">
+                <span class="${b.doneCnt > 0 ? 'c-emerald' : 'c-gold'}">${esc(metricLine)}</span>
               </div>
               <div class="job-actions">
-                <button type="button" class="btn-sm primary" data-qact="resume-cancelled-batch" data-ids="${idsAttr}">▶ Resume Batch</button>
-                <button type="button" class="btn-sm" data-qact="toggle-cancel-batch" data-bid="${esc(b.batchId)}">${isOpen ? 'Hide Files ▴' : ('Files (' + b.members.length + ') ▾')}</button>
+                <button type="button" class="btn-sm primary" data-hact="open-hist-batch" data-bid="${esc(b.batchId)}">Open Batch (${b.members.length}) ↗</button>
+                ${(allCancelled || b.cancelCnt > 0 || b.failCnt > 0) ? `<button type="button" class="btn-sm" data-qact="resume-cancelled-batch" data-ids="${idsAttr}">▶ Resume Unfinished</button>` : ''}
               </div>
             </div>
-            ${isOpen ? `
-              <div class="hist-drawer" style="display:flex; flex-direction:column; gap:6px;">
-                ${b.members.map((m, idx) => `
-                  <div data-job-id="${esc(m.id)}" style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 9px; border-radius:8px; border:1px solid var(--border); background:var(--card);">
-                    <div style="display:flex; align-items:center; gap:8px; min-width:0;">
-                      ${state.selectMode ? `<input type="checkbox" data-sel-id="${esc(m.id)}" ${state.selectedIds.has(m.id) ? 'checked' : ''} style="width:16px; height:16px; accent-color:var(--crimson);">` : ''}
-                      <div style="min-width:0;">
-                        <div style="font-size:12px; font-weight:700; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">#${idx + 1} · ${esc(m.title)}</div>
-                        <div style="font-size:10.5px; color:var(--muted);">${esc(m.preset)}</div>
-                      </div>
-                    </div>
-                    <button type="button" class="btn-sm primary" data-qact="resume" data-id="${esc(m.id)}">▶ Resume</button>
-                  </div>
-                `).join('')}
-              </div>
-            ` : ''}
           </div>
         `;
       }).join('');
 
-      const singleItems = items.filter(h => !groupedIds.has(h.id));
-      const singlesHtml = singleItems.map(h => `
-        <div class="job-card ${h.status === 'done' ? 'is-done' : 'is-fail'}" data-job-id="${esc(h.id)}">
-          <div class="job-main">
-            <div class="job-top">
-              <div style="display:flex; align-items:center; gap:8px; min-width:0;">
-                ${state.selectMode ? `<input type="checkbox" data-sel-id="${esc(h.id)}" ${state.selectedIds.has(h.id) ? 'checked' : ''} style="width:16px; height:16px; accent-color:var(--crimson);">` : ''}
-                <div style="min-width:0;">
-                  <span class="mod-tag">${esc(h.modLabel)}</span>
-                  <div class="job-title">${esc(h.title)}</div>
-                  <div class="job-sub">${esc(h.preset)} · ${esc(h.when)}</div>
-                </div>
-              </div>
-              <span class="status-pill ${h.status === 'done' ? 'sp-done' : 'sp-fail'}">${h.status.toUpperCase()}</span>
-            </div>
-            <div class="job-metrics">
-              <span class="${h.status === 'done' ? 'c-emerald' : 'c-gold'}">${esc(h.delta)}</span>
-            </div>
-            <div class="job-actions">
-              ${h.status === 'done' ? `<button type="button" class="btn-sm primary" data-hact="open" data-id="${esc(h.id)}">Open ▶</button>` : ''}
-              ${h.status === 'done' ? `<button type="button" class="btn-sm" data-hact="share" data-id="${esc(h.id)}">Share ↗</button>` : ''}
-              ${h.status === 'done' ? `<button type="button" class="btn-sm" data-hact="folder" data-id="${esc(h.id)}">File Manager ↗</button>` : ''}
-              ${h.status !== 'done' ? `<button type="button" class="btn-sm primary" data-qact="resume" data-id="${esc(h.id)}">▶ Resume</button>` : ''}
-              <button type="button" class="btn-sm" data-hact="toggle" data-id="${esc(h.id)}">${h.open ? 'Hide ▴' : 'Details ▾'}</button>
-            </div>
-          </div>
-          ${h.open ? `
-            <div class="hist-drawer">
-              <div style="word-break:break-all;"><strong>Saved To:</strong> ${esc(h.dest)}</div>
-              <div class="cmd-box" style="word-break:break-word;">${esc(h.cmd)}</div>
-              <div style="display:flex; justify-content:flex-end; gap:8px;">
-                <button type="button" class="btn-sm" data-hact="delete" data-id="${esc(h.id)}">Remove Log</button>
-                ${h.status === 'done' ? `<button type="button" class="btn-sm" style="border-color:rgba(219,10,64,0.5); color:var(--crimson);" data-hact="delfile" data-id="${esc(h.id)}">Delete File</button>` : ''}
-              </div>
-            </div>
-          ` : ''}
-        </div>
-      `).join('');
-
+      const singlesHtml = items.filter(h => !groupedIds.has(h.id)).map(renderHistoryFileCard).join('');
       hWrap.innerHTML = batchHtml + singlesHtml;
     }
 
@@ -859,12 +937,17 @@
       if (!bk || state.selectedIds.size === 0) return;
       const act = bk.getAttribute('data-bulk');
       const ids = Array.from(state.selectedIds);
-      if (act === 'cancel-sel' && window.AndroidBridge && window.AndroidBridge.cancelJob) {
-        ids.forEach(id => { try { window.AndroidBridge.cancelJob(id); } catch (_) {} });
+      if (act === 'cancel-sel' && window.AndroidBridge) {
+        if (typeof window.AndroidBridge.cancelBatchJobs === 'function') {
+          window.AndroidBridge.cancelBatchJobs(JSON.stringify(ids));
+        } else if (typeof window.AndroidBridge.cancelJob === 'function') {
+          ids.forEach(id => { try { window.AndroidBridge.cancelJob(id); } catch (_) {} });
+        }
         state.selectedIds.clear();
         state.selectMode = false;
-        showToast('Cancelled ' + ids.length + ' selected job(s)');
-        setTimeout(loadJobsFromNative, 250);
+        showToast('Stopped ' + ids.length + ' selected job(s)');
+        loadJobsFromNative();
+        setTimeout(loadJobsFromNative, 300);
       } else if (act === 'del-logs' || act === 'del-files') {
         state.pendingConfirm = { type: act, ids: ids };
         document.getElementById('confirm-title').textContent = act === 'del-files' ? ('Delete ' + ids.length + ' File(s)?') : ('Delete ' + ids.length + ' Log(s)?');
@@ -901,7 +984,119 @@
       try { localStorage.setItem(key, val); } catch (_) {}
     }
 
+    function fmtBitrate(bps) {
+      const n = Number(bps) || 0;
+      if (n <= 0) return '—';
+      if (n >= 1000000) return (n / 1000000).toFixed(2) + ' Mbps';
+      return Math.round(n / 1000) + ' kbps';
+    }
+    function fmtDurSec(sec) {
+      const s = Number(sec) || 0;
+      if (s <= 0) return '—';
+      const m = Math.floor(s / 60);
+      const r = (s % 60).toFixed(1).padStart(4, '0');
+      return m + ':' + r;
+    }
+    function openCompareModal(jobId) {
+      const modal = document.getElementById('compare-modal');
+      const body = document.getElementById('cmp-body');
+      const titleEl = document.getElementById('cmp-title');
+      if (!modal || !body) return;
+      if (!window.AndroidBridge || typeof window.AndroidBridge.getJobComparison !== 'function') {
+        showToast('Comparison requires Android engine');
+        return;
+      }
+      let data = {};
+      try { data = JSON.parse(window.AndroidBridge.getJobComparison(jobId) || '{}'); } catch (_) {}
+      if (!data || !data.ok) {
+        showToast((data && data.error) || 'Comparison data unavailable');
+        return;
+      }
+      const b = data.before || {};
+      const a = data.after || {};
+      const kind = data.mediaKind || a.mediaKind || 'video';
+      const inB = Number(data.inSizeBytes) || Number(b.sizeBytes) || 0;
+      const outB = Number(data.outSizeBytes) || Number(a.sizeBytes) || 0;
+      const diff = inB - outB;
+      const pct = inB > 0 ? Math.abs((diff / inB) * 100).toFixed(1) : '0.0';
+      const ratio = (inB > 0 && outB > 0) ? (diff >= 0 ? (inB / outB).toFixed(2) + '× smaller' : (outB / inB).toFixed(2) + '× larger') : '';
+
+      if (titleEl) titleEl.textContent = 'Compare · ' + (a.filename || b.filename || 'Converted File');
+
+      let pillCls = 'same', pillTxt = 'Same file size (0%)';
+      if (inB > 0 && outB > 0) {
+        if (diff > 0) { pillCls = 'saved'; pillTxt = '✓ Saved ' + fmtSize(diff) + ' (-' + pct + '% · ' + ratio + ')'; }
+        else if (diff < 0) { pillCls = 'grown'; pillTxt = '▲ Increased ' + fmtSize(-diff) + ' (+' + pct + '% · ' + ratio + ')'; }
+      } else if (!b.exists) {
+        pillCls = 'same'; pillTxt = 'Original file was deleted before comparison snapshot existed';
+      }
+
+      const rows = [];
+      function addRow(label, vOld, vNew) {
+        const o = (vOld === undefined || vOld === null || vOld === '') ? '—' : String(vOld);
+        const n = (vNew === undefined || vNew === null || vNew === '') ? '—' : String(vNew);
+        if (o === '—' && n === '—') return;
+        const chg = (o !== '—' && n !== '—' && o !== n);
+        rows.push('<tr><td class="cmp-k">' + esc(label) + '</td><td class="cmp-old">' + esc(o) + '</td><td class="cmp-new ' + (chg ? 'changed' : '') + '">' + esc(n) + '</td></tr>');
+      }
+
+      addRow('File Size', inB > 0 ? fmtSize(inB) : '—', outB > 0 ? fmtSize(outB) : '—');
+      addRow('Format', b.format, a.format);
+      if (kind === 'photo') {
+        addRow('Dimensions', b.resolution, a.resolution);
+        addRow('Megapixels', b.megapixels, a.megapixels);
+        addRow('Color Space', b.colorSpace, a.colorSpace);
+        addRow('EXIF Tags', b.exifSummary, a.exifSummary);
+        addRow('GPS Location', b.gpsStatus, a.gpsStatus);
+      } else if (kind === 'audio') {
+        addRow('Audio Codec', b.audioCodec, a.audioCodec);
+        addRow('Bitrate', fmtBitrate(b.overallBitrate || b.audioBitrate), fmtBitrate(a.overallBitrate || a.audioBitrate));
+        addRow('Sample Rate', b.sampleRate, a.sampleRate);
+        addRow('Channels', b.channels, a.channels);
+        addRow('Sample Format', b.sampleFmt, a.sampleFmt);
+        addRow('Duration', fmtDurSec(b.durationSec), fmtDurSec(a.durationSec));
+      } else {
+        addRow('Resolution', b.resolution, a.resolution);
+        addRow('Video Codec', b.videoCodec, a.videoCodec);
+        addRow('Overall Bitrate', fmtBitrate(b.overallBitrate), fmtBitrate(a.overallBitrate));
+        addRow('Frame Rate', b.fps, a.fps);
+        addRow('Bit Depth / Pixel', b.pixFmt, a.pixFmt);
+        addRow('Duration', fmtDurSec(b.durationSec), fmtDurSec(a.durationSec));
+        addRow('Audio Codec', b.audioCodec, a.audioCodec);
+        addRow('Audio Channels', b.channels, a.channels);
+        addRow('Sample Rate', b.sampleRate, a.sampleRate);
+      }
+
+      body.innerHTML =
+        '<div class="cmp-hero">' +
+          '<div class="cmp-sizes"><span>' + esc(inB > 0 ? fmtSize(inB) : '—') + '</span><span style="color:var(--muted);">→</span><span style="color:var(--emerald);">' + esc(outB > 0 ? fmtSize(outB) : '—') + '</span></div>' +
+          '<div class="cmp-delta-pill ' + pillCls + '">' + esc(pillTxt) + '</div>' +
+        '</div>' +
+        '<div style="background:var(--card); border:1px solid var(--border); border-radius:10px; overflow:hidden;">' +
+          '<table class="cmp-table"><thead><tr><th>Property</th><th>Original</th><th>Converted</th></tr></thead><tbody>' + rows.join('') + '</tbody></table>' +
+        '</div>' +
+        '<div style="font-size:10px; font-family:var(--mono); color:var(--muted);">Snapshot saved in ConversionVault/Logs/comparisons/ · Persists even if original file is deleted.</div>';
+      modal.classList.remove('hidden');
+    }
+
+    document.getElementById('btn-cmp-close')?.addEventListener('click', () => {
+      document.getElementById('compare-modal')?.classList.add('hidden');
+    });
+    document.getElementById('compare-modal')?.addEventListener('click', (e) => {
+      if (e.target && e.target.id === 'compare-modal') e.target.classList.add('hidden');
+    });
+
     window.onVaultSystemBack = function() {
+      const cmpModal = document.getElementById('compare-modal');
+      if (cmpModal && !cmpModal.classList.contains('hidden')) {
+        cmpModal.classList.add('hidden');
+        return true;
+      }
+      if (state.activeHistoryBatchId) {
+        state.activeHistoryBatchId = null;
+        render();
+        return true;
+      }
       if (state.selectMode) {
         state.selectMode = false;
         state.selectedIds.clear();
@@ -1066,8 +1261,7 @@
         }
         if (act === 'open') {
           const matchedMeta = (state.batchesMeta || []).find(b => Array.isArray(b.jobIds) && b.jobIds.length > 1 && b.jobIds.includes(id));
-          const isInActiveMultiQueue = (state.queue || []).length > 1 && (state.queue || []).some(q => q.id === id);
-          const batchIds = matchedMeta ? matchedMeta.jobIds : (isInActiveMultiQueue ? (state.queue || []).map(q => q.id).filter(Boolean) : []);
+          const batchIds = matchedMeta ? matchedMeta.jobIds : [];
           if (window.AndroidBridge && window.AndroidBridge.setAppState) {
             window.AndroidBridge.setAppState('cv_active_job_id', id);
             window.AndroidBridge.setAppState('cv_batch_job_ids', JSON.stringify(batchIds));
@@ -1076,7 +1270,7 @@
             localStorage.setItem('cv_active_job_id', id);
             localStorage.setItem('cv_batch_job_ids', JSON.stringify(batchIds));
           } catch (_) {}
-          const destPage = batchIds.length > 1 ? 'conversion_vault_p4_convert_batch.html' : 'conversion_vault_p4a_convert_single.html';
+          const destPage = (batchIds.length > 1 ? 'conversion_vault_p4_convert_batch.html' : 'conversion_vault_p4a_convert_single.html') + '?from=history';
           if (window.VaultBridge) window.VaultBridge.navigateTo(destPage);
           else window.location.href = destPage;
           return;
@@ -1093,7 +1287,13 @@
           return;
         }
         if (act === 'toggle-bundle') {
-          state.bundleOpen = !state.bundleOpen;
+          const bid = qa.getAttribute('data-bid');
+          if (bid) {
+            if (state.openBatchIds.has(bid)) state.openBatchIds.delete(bid);
+            else state.openBatchIds.add(bid);
+          } else {
+            state.bundleOpen = !state.bundleOpen;
+          }
           render();
           return;
         }
@@ -1109,10 +1309,16 @@
           setTimeout(loadJobsFromNative, 250);
           return;
         }
-        if (act === 'cancel-batch' && window.AndroidBridge && window.AndroidBridge.cancelAllActiveJobs) {
-          window.AndroidBridge.cancelAllActiveJobs();
-          showToast('Cancelled batch queue');
-          setTimeout(loadJobsFromNative, 250);
+        if (act === 'cancel-batch' && window.AndroidBridge) {
+          const idsStr = qa.getAttribute('data-ids') || '';
+          if (idsStr && typeof window.AndroidBridge.cancelBatchJobs === 'function') {
+            window.AndroidBridge.cancelBatchJobs(idsStr);
+          } else if (typeof window.AndroidBridge.cancelAllActiveJobs === 'function') {
+            window.AndroidBridge.cancelAllActiveJobs();
+          }
+          showToast('Stopped batch queue');
+          loadJobsFromNative();
+          setTimeout(loadJobsFromNative, 300);
           return;
         }
         if (act === 'resume' && window.AndroidBridge && window.AndroidBridge.resumeJob) {
@@ -1154,8 +1360,9 @@
         }
         if (act === 'cancel' && window.AndroidBridge && window.AndroidBridge.cancelJob) {
           window.AndroidBridge.cancelJob(id);
-          showToast('Cancelled job');
-          setTimeout(loadJobsFromNative, 250);
+          showToast('Stopped job');
+          loadJobsFromNative();
+          setTimeout(loadJobsFromNative, 300);
         }
         return;
       }
@@ -1163,6 +1370,17 @@
       const ha = e.target.closest('[data-hact]');
       if (ha) {
         const act = ha.getAttribute('data-hact');
+        if (act === 'open-hist-batch') {
+          state.activeHistoryBatchId = ha.getAttribute('data-bid') || null;
+          render();
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          return;
+        }
+        if (act === 'close-hist-batch') {
+          state.activeHistoryBatchId = null;
+          render();
+          return;
+        }
         const id = ha.getAttribute('data-id');
         const item = state.history.find(h => h.id === id);
         if (!item) return;
@@ -1170,6 +1388,8 @@
           if (state.openIds.has(id)) state.openIds.delete(id); else state.openIds.add(id);
           item.open = state.openIds.has(id);
           render();
+        } else if (act === 'compare') {
+          openCompareModal(id);
         } else if (act === 'open' && window.AndroidBridge && window.AndroidBridge.openFile) {
           window.AndroidBridge.openFile(item.dest);
         } else if (act === 'share' && window.AndroidBridge && window.AndroidBridge.shareFile) {

@@ -1253,6 +1253,7 @@
       if (el) {
         el.addEventListener('click', (e) => {
           e.preventDefault(); e.stopImmediatePropagation();
+          if (typeof window.onVaultSystemBack === 'function' && window.onVaultSystemBack() === true) return;
           if (defaultBack === 'conversion_vault_p1_home.html') { clearActiveSelection(); if (window.VaultPresets) window.VaultPresets.clearPendingPreset(); }
           navigateTo(defaultBack);
         }, true);
@@ -2915,9 +2916,10 @@
               ['Total CPU Cores', String(tel.totalCores || '—')],
               ['ABI Architecture', tel.abi || 'arm64-v8a'],
               ['Android OS', tel.androidVersion || 'Android'],
-              ['RAM', tel.ramSummary || (tel.ramTotalGB ? (tel.ramTotalGB + ' GB') : '—')],
-              ['Internal Storage', tel.internalSummary || '—'],
-              ['SD / OTG Storage', tel.externalSummary || 'None']
+              ['RAM', tel.ramSummary || (tel.ramTotal ? (tel.ramTotal + (tel.ramAvailable ? (' (' + tel.ramAvailable + ' avail)') : '')) : '—')],
+              ['Internal Storage', tel.internalSummary || tel.internalFree || '—'],
+              ['SD / OTG Storage', tel.externalSummary || tel.externalSdOtg || 'None'],
+              ['Device Performance Tier', tel.isLowEndHw ? 'Low-End / Mid-Range (Auto-Tuned)' : 'Standard / High Performance']
             ]
           },
           {
@@ -4066,6 +4068,180 @@
     const page = currentPage();
     injectGlobalAnimations();
     applySavedTheme();
+    (function initToolOledAndWakeLock() {
+      const OLED_TOOL_PAGES = new Set([
+        'conversion_vault_t8_integrity.html',
+        'conversion_vault_t4_inspector.html',
+        'conversion_vault_p8_playback_tester.html',
+        'conversion_vault_t1_metadata.html'
+      ]);
+      if (!OLED_TOOL_PAGES.has(page)) return;
+
+      if (!document.getElementById('cv-tool-oled-css')) {
+        const st = document.createElement('style');
+        st.id = 'cv-tool-oled-css';
+        st.textContent =
+          '.cv-oled-btn{display:inline-flex;align-items:center;gap:4px;font-family:var(--mono);font-size:10px;font-weight:800;letter-spacing:0.04em;padding:5px 9px;border-radius:999px;background:var(--card);color:var(--text);border:1px solid var(--border-strong);cursor:pointer;white-space:nowrap;}' +
+          '.cv-oled-btn:hover{border-color:var(--gold);color:var(--gold-text);}' +
+          '.cv-oled-overlay{position:fixed;inset:0;z-index:9999;background:#000000;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;user-select:none;cursor:pointer;animation:cvOledFade 0.25s ease;}' +
+          '@keyframes cvOledFade{from{opacity:0;}to{opacity:1;}}' +
+          '@keyframes cvOledBreathe{0%,100%{opacity:0.78;}50%{opacity:1;}}' +
+          '.cv-oled-stage{display:flex;flex-direction:column;align-items:center;gap:16px;transition:transform 3.6s cubic-bezier(0.22,1,0.36,1);will-change:transform;animation:cvOledBreathe 6.5s ease-in-out infinite;max-width:86vw;}' +
+          '.cv-oled-ring-wrap{position:relative;width:204px;height:204px;display:flex;align-items:center;justify-content:center;}' +
+          '.cv-oled-svg{width:204px;height:204px;transform:rotate(-90deg);}' +
+          '.cv-oled-track{fill:none;stroke:#0c0f15;stroke-width:7;}' +
+          '.cv-oled-arc{fill:none;stroke:url(#cvToolOledGrad);stroke-width:7;stroke-linecap:round;stroke-dasharray:578.05;stroke-dashoffset:578.05;transition:stroke-dashoffset 0.45s cubic-bezier(0.22,1,0.36,1),stroke 0.35s ease;}' +
+          '.cv-oled-overlay.is-done .cv-oled-arc{stroke:#0d9468;}' +
+          '.cv-oled-overlay.is-failed .cv-oled-arc{stroke:#b91c3c;}' +
+          '.cv-oled-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;}' +
+          '.cv-oled-pct{font-family:var(--mono);font-size:42px;font-weight:700;line-height:1;letter-spacing:-0.04em;color:#cbd5e1;}' +
+          '.cv-oled-overlay.is-done .cv-oled-pct{color:#10b981;}' +
+          '.cv-oled-label{font-family:var(--mono);font-size:12px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:#d4a017;text-align:center;max-width:82vw;}' +
+          '.cv-oled-overlay.is-done .cv-oled-label{color:#10b981;}' +
+          '.cv-oled-overlay.is-failed .cv-oled-label{color:#db0a40;}' +
+          '.cv-oled-detail{font-family:var(--mono);font-size:11px;color:#94a3b8;text-align:center;max-width:82vw;line-height:1.45;word-break:break-word;}' +
+          '.cv-oled-wake{position:fixed;bottom:32px;left:50%;transform:translateX(-50%);font-family:var(--mono);font-size:10.5px;letter-spacing:0.08em;color:rgba(148,163,184,0.38);text-transform:uppercase;white-space:nowrap;}';
+        document.head.appendChild(st);
+      }
+
+      const appBar = document.querySelector('.app-bar');
+      if (appBar && !document.getElementById('btn-oled-focus')) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.id = 'btn-oled-focus';
+        btn.className = 'cv-oled-btn';
+        btn.setAttribute('aria-label', 'OLED Focus Mode');
+        btn.textContent = '☾ OLED';
+        const rightBadge = appBar.querySelector('.badge, .pill, #hdr-badge');
+        if (rightBadge && rightBadge.parentNode === appBar) {
+          const wrap = document.createElement('div');
+          wrap.style.cssText = 'display:flex;align-items:center;gap:6px;flex-shrink:0;';
+          appBar.insertBefore(wrap, rightBadge);
+          wrap.appendChild(btn);
+          wrap.appendChild(rightBadge);
+        } else {
+          appBar.appendChild(btn);
+        }
+      }
+
+      if (!document.getElementById('cv-tool-oled-overlay')) {
+        const ov = document.createElement('div');
+        ov.id = 'cv-tool-oled-overlay';
+        ov.className = 'cv-oled-overlay hidden';
+        ov.setAttribute('role', 'dialog');
+        ov.setAttribute('aria-modal', 'true');
+        ov.innerHTML =
+          '<div class="cv-oled-stage" id="cv-oled-stage">' +
+            '<div class="cv-oled-ring-wrap">' +
+              '<svg class="cv-oled-svg" viewBox="0 0 220 220" aria-hidden="true">' +
+                '<defs><linearGradient id="cvToolOledGrad" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#b91c3c"/><stop offset="100%" stop-color="#d4a017"/></linearGradient></defs>' +
+                '<circle class="cv-oled-track" cx="110" cy="110" r="92"/>' +
+                '<circle class="cv-oled-arc" id="cv-oled-arc" cx="110" cy="110" r="92"/>' +
+              '</svg>' +
+              '<div class="cv-oled-center"><div class="cv-oled-pct" id="cv-oled-pct">0%</div></div>' +
+            '</div>' +
+            '<div class="cv-oled-label" id="cv-oled-label">READY</div>' +
+            '<div class="cv-oled-detail" id="cv-oled-detail">Screen stays awake while active</div>' +
+          '</div>' +
+          '<div class="cv-oled-wake">Tap anywhere to wake</div>';
+        document.body.appendChild(ov);
+      }
+
+      const OLED_CIRC = 578.05;
+      const OLED_ORBIT = [[0,-42],[24,-22],[26,20],[0,46],[-24,22],[-26,-20]];
+      let oledShiftTimer = null;
+      let oledOrbitIdx = 0;
+
+      const setWake = (on) => {
+        try { if (hasBridge && typeof window.AndroidBridge.setKeepScreenAwake === 'function') window.AndroidBridge.setKeepScreenAwake(!!on); } catch (_) {}
+      };
+
+      const VaultOled = {
+        update(pct, label, detail, stateKind) {
+          const ov = document.getElementById('cv-tool-oled-overlay');
+          const arc = document.getElementById('cv-oled-arc');
+          const pctEl = document.getElementById('cv-oled-pct');
+          const lblEl = document.getElementById('cv-oled-label');
+          const detEl = document.getElementById('cv-oled-detail');
+          if (!ov || !arc || !pctEl || !lblEl) return;
+          const p = Math.max(0, Math.min(100, Math.round(Number(pct) || 0)));
+          pctEl.textContent = p + '%';
+          arc.style.strokeDashoffset = String(OLED_CIRC * (1 - p / 100));
+          if (label) lblEl.textContent = String(label);
+          if (detEl && detail !== undefined) detEl.textContent = String(detail || '');
+          ov.classList.toggle('is-done', stateKind === 'done');
+          ov.classList.toggle('is-failed', stateKind === 'failed');
+        },
+        open() {
+          const ov = document.getElementById('cv-tool-oled-overlay');
+          const stg = document.getElementById('cv-oled-stage');
+          if (!ov) return;
+          ov.classList.remove('hidden');
+          setWake(true);
+          try { if (hasBridge && window.AndroidBridge.setOledImmersive) window.AndroidBridge.setOledImmersive(true); } catch (_) {}
+          if (oledShiftTimer) clearInterval(oledShiftTimer);
+          const stepDrift = () => {
+            if (!stg || ov.classList.contains('hidden')) return;
+            const pt = OLED_ORBIT[oledOrbitIdx % OLED_ORBIT.length];
+            oledOrbitIdx++;
+            stg.style.transform = 'translate3d(' + pt[0] + 'px,' + pt[1] + 'px,0)';
+          };
+          setTimeout(stepDrift, 2500);
+          oledShiftTimer = setInterval(stepDrift, 18000);
+        },
+        close() {
+          const ov = document.getElementById('cv-tool-oled-overlay');
+          const stg = document.getElementById('cv-oled-stage');
+          if (ov && !ov.classList.contains('hidden')) {
+            ov.classList.add('hidden');
+            try { if (hasBridge && window.AndroidBridge.setOledImmersive) window.AndroidBridge.setOledImmersive(false); } catch (_) {}
+          }
+          if (stg) stg.style.transform = 'none';
+          if (oledShiftTimer) { clearInterval(oledShiftTimer); oledShiftTimer = null; }
+        }
+      };
+      window.VaultOled = VaultOled;
+
+      document.getElementById('btn-oled-focus')?.addEventListener('click', (e) => {
+        e.preventDefault(); e.stopPropagation();
+        VaultOled.open();
+      });
+      document.getElementById('cv-tool-oled-overlay')?.addEventListener('click', () => VaultOled.close());
+      window.addEventListener('pagehide', () => { VaultOled.close(); setWake(false); });
+
+      if (page === 'conversion_vault_t8_integrity.html') {
+        VaultOled.update(0, 'INTEGRITY CHECKER', 'Ready to scan file', 'running');
+        const origProg = window.onIntegrityProgress;
+        window.onIntegrityProgress = function(p) {
+          if (typeof origProg === 'function') origProg(p);
+          if (p) VaultOled.update(p.pct || 0, p.stage || 'SCANNING INTEGRITY', p.detail || '', 'running');
+        };
+        const origRes = window.onIntegrityResult;
+        window.onIntegrityResult = function(res) {
+          if (typeof origRes === 'function') origRes(res);
+          const v = (res && res.verdict) ? String(res.verdict).toUpperCase() : 'DONE';
+          const sc = (res && typeof res.healthScore === 'number') ? (' · ' + res.healthScore + '/100') : '';
+          VaultOled.update(100, v + sc, (res && res.summary) || '', v === 'HEALTHY' ? 'done' : 'failed');
+        };
+      } else if (page === 'conversion_vault_p8_playback_tester.html') {
+        VaultOled.update(0, 'SAMPLE GENERATOR', 'Ready to generate test sample', 'running');
+        const origSProg = window.onSampleProgress;
+        window.onSampleProgress = function(p) {
+          if (typeof origSProg === 'function') origSProg(p);
+          if (p) VaultOled.update(p.pct || 0, p.stage || 'GENERATING SAMPLE', p.detail || '', 'running');
+        };
+        const origSRes = window.onSampleGenerated;
+        window.onSampleGenerated = function(res) {
+          if (typeof origSRes === 'function') origSRes(res);
+          const ok = !!(res && res.ok);
+          VaultOled.update(100, ok ? 'SAMPLE READY' : 'GENERATION FAILED', (res && (res.name || res.error)) || '', ok ? 'done' : 'failed');
+        };
+      } else if (page === 'conversion_vault_t4_inspector.html') {
+        VaultOled.update(0, 'STREAM INSPECTOR', 'Ready to inspect media streams', 'running');
+      } else if (page === 'conversion_vault_t1_metadata.html') {
+        VaultOled.update(0, 'SIGNATURE & METADATA', 'Screen awake while active', 'running');
+      }
+    })();
     window.onVaultHardwareUpdated = hydrateHardwareStrip;
     hydrateHardwareStrip();
     if (page === 'conversion_vault_p1_home.html' && hasBridge && typeof window.AndroidBridge.checkEngineHealth === 'function') {
