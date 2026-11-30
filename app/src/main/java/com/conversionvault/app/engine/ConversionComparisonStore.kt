@@ -4,7 +4,7 @@ import android.content.Context
 import android.graphics.BitmapFactory
 import androidx.exifinterface.media.ExifInterface
 import com.arthenica.ffmpegkit.FFprobeKit
-import com.conversionvault.app.db.JobEntity
+import com.conversionvault.app.data.JobEntity
 import com.conversionvault.app.storage.VaultStorageManager
 import org.json.JSONObject
 import java.io.File

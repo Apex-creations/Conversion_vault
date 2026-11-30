@@ -429,6 +429,10 @@ class MainActivity : AppCompatActivity() {
         }.start()
     }
 
+    fun setKeepScreenAwake(enabled: Boolean) {
+        runOnUiThread { applyKeepScreenAwake(enabled) }
+    }
+
     fun applyKeepScreenAwake(enabled: Boolean) {
         if (enabled) {
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
