@@ -167,6 +167,12 @@ class MainActivity : AppCompatActivity() {
             settings.allowFileAccess = false
             settings.allowContentAccess = false
             settings.cacheMode = WebSettings.LOAD_DEFAULT
+            settings.setSupportZoom(false)
+            settings.builtInZoomControls = false
+            settings.displayZoomControls = false
+            overScrollMode = android.view.View.OVER_SCROLL_NEVER
+            isVerticalScrollBarEnabled = false
+            isHorizontalScrollBarEnabled = false
             val initTheme = getSharedPreferences("vault_settings", Context.MODE_PRIVATE).getString("theme", "dark") ?: "dark"
             setBackgroundColor(if (initTheme == "light") Color.WHITE else Color.parseColor("#090d16"))
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

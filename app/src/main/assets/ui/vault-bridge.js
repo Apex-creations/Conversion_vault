@@ -4068,6 +4068,54 @@
     const page = currentPage();
     injectGlobalAnimations();
     applySavedTheme();
+    (function disableGlobalTextSelection() {
+      if (!document.getElementById('cv-no-select-css')) {
+        const s = document.createElement('style');
+        s.id = 'cv-no-select-css';
+        s.textContent =
+          'html, body { overscroll-behavior: none !important; touch-action: manipulation; }' +
+          '*, *::before, *::after { -webkit-user-select: none !important; user-select: none !important; -webkit-touch-callout: none !important; -webkit-tap-highlight-color: transparent !important; scrollbar-width: none; -ms-overflow-style: none; }' +
+          '*::-webkit-scrollbar { display: none; width: 0; height: 0; }' +
+          'img, svg, a, button { -webkit-user-drag: none; }' +
+          'input, textarea { -webkit-user-select: text !important; user-select: text !important; -webkit-touch-callout: default !important; }';
+        try {
+          const vp = document.querySelector('meta[name="viewport"]');
+          if (vp) vp.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no');
+        } catch (_) {}
+        const disableSpell = (rootEl) => {
+          try {
+            (rootEl || document).querySelectorAll('input, textarea').forEach(el => {
+              el.setAttribute('spellcheck', 'false');
+              el.setAttribute('autocomplete', 'off');
+              el.setAttribute('autocorrect', 'off');
+            });
+          } catch (_) {}
+        };
+        disableSpell(document);
+        document.addEventListener('focusin', (e) => {
+          const el = e.target;
+          if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA')) {
+            el.setAttribute('spellcheck', 'false');
+            el.setAttribute('autocomplete', 'off');
+            el.setAttribute('autocorrect', 'off');
+          }
+        });
+        document.addEventListener('dragstart', (e) => e.preventDefault());
+        document.head.appendChild(s);
+      }
+      document.addEventListener('contextmenu', (e) => {
+        const tag = e.target && e.target.tagName ? e.target.tagName.toUpperCase() : '';
+        if (tag !== 'INPUT' && tag !== 'TEXTAREA') {
+          e.preventDefault();
+        }
+      });
+      document.addEventListener('selectstart', (e) => {
+        const tag = e.target && e.target.tagName ? e.target.tagName.toUpperCase() : '';
+        if (tag !== 'INPUT' && tag !== 'TEXTAREA') {
+          e.preventDefault();
+        }
+      });
+    })();
     (function initToolOledAndWakeLock() {
       const OLED_TOOL_PAGES = new Set([
         'conversion_vault_t8_integrity.html',
