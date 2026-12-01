@@ -494,11 +494,19 @@
           </select>
         </div>
         <div class="field border-top">
-          <label for="sel-hw-pref">Encoder Engine Preference</label>
-          <select id="sel-hw-pref">
-            <option value="hw_fast" selected>MediaCodec Hardware (Fastest / Coolest · Default)</option>
-            <option value="sw_hq">Software x264/x265 (Max Quality)</option>
+          <label for="sel-dec-pref">Video Decoder Engine (Hybrid)</label>
+          <select id="sel-dec-pref">
+            <option value="hw" selected>MediaCodec Hardware Decode (Fastest · Auto SW Fallback)</option>
+            <option value="sw">Software CPU Decode (Max Compatibility)</option>
           </select>
+        </div>
+        <div class="field border-top">
+          <label for="sel-enc-pref">Video Encoder Engine (Hybrid)</label>
+          <select id="sel-enc-pref">
+            <option value="hw" selected>MediaCodec Hardware Encode (Fastest · Auto SW Fallback)</option>
+            <option value="sw">Software CPU Encode — x264/x265 (Max Quality)</option>
+          </select>
+          <span class="field-help" style="color:var(--muted); font-size:11px; margin-top:3px;">Each file is checked before conversion and falls back to Software automatically if hardware support is missing or the file is VFR, 10-bit HDR, odd-sized, interlaced, or damaged.</span>
         </div>
         <div class="field border-top">
           <label for="sel-loglevel">FFmpeg Console Log Level (-loglevel)</label>
@@ -763,7 +771,7 @@
       </section>
 
       <div class="about-foot">
-        Conversion Vault v2.0.64 · FFmpeg 8.1 Full-GPL · Native Photo Engine · 100% Offline
+        Conversion Vault v2.0.74 · FFmpeg 8.1 Full-GPL · Native Photo Engine · 100% Offline
       </div>
     </main>
 

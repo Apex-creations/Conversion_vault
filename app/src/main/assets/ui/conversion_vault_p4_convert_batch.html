@@ -343,6 +343,24 @@
       font-size: 12px; font-weight: 700; opacity: 0; pointer-events: none; transition: opacity 0.2s ease; z-index: 120;
     }
     .toast.show { opacity: 1; }
+
+    /* Shadowed / Inactive Progress State when Waiting in Background Queue */
+    .is-queued-shadow {
+      opacity: 0.30 !important;
+      filter: grayscale(1) !important;
+      pointer-events: none;
+      transition: opacity 0.2s ease, filter 0.2s ease;
+    }
+    .master-track.is-queued-shadow, .batch-track.is-queued-shadow {
+      background: rgba(15, 23, 42, 0.72) !important;
+      border: 1px dashed rgba(148, 163, 184, 0.35) !important;
+      box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.65) !important;
+    }
+    .master-track.is-queued-shadow .master-fill,
+    .batch-track.is-queued-shadow .batch-fill {
+      opacity: 0 !important;
+      width: 0% !important;
+    }
   </style>
   <script>
     (function(){
@@ -428,6 +446,14 @@
           <span id="live-pipeline-badge" style="font-family:var(--mono); font-size:10.5px; font-weight:800; padding:3px 8px; border-radius:6px; background:rgba(56,189,248,0.12); border:1px solid rgba(56,189,248,0.35); color:#38bdf8;">Initializing...</span>
           <button type="button" id="btn-stop-current-file" class="btn-cmd-act" style="border-color:rgba(219,10,64,0.55); color:var(--crimson); padding:5px 11px;">■ Stop Current File</button>
         </div>
+                <div id="queue-wait-banner" class="hidden" style="display:flex; flex-direction:column; gap:6px; font-size:11px; line-height:1.42; color:var(--gold-text); background:rgba(252,209,22,0.11); border:1px solid rgba(252,209,22,0.45); border-radius:10px; padding:9px 11px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <strong style="font-size:11.5px; color:var(--gold-text);">⏳ Queued — Waiting for Background Conversion</strong>
+            <button type="button" id="btn-view-bg-queue" style="background:rgba(252,209,22,0.18); border:1px solid rgba(252,209,22,0.5); color:var(--gold-text); border-radius:6px; padding:3px 8px; font-size:10px; font-weight:800; cursor:pointer; white-space:nowrap;">View Queue ↗</button>
+          </div>
+          <div id="queue-wait-desc" style="color:var(--text); font-size:10.5px;">Another conversion is currently running in the background. Your file has not failed — it will start automatically as soon as the earlier job finishes.</div>
+        </div>
+        <div id="live-fallback-note" class="hidden" style="font-size:10.5px; line-height:1.4; color:var(--gold-text); background:rgba(252,209,22,0.10); border:1px solid rgba(252,209,22,0.38); border-radius:8px; padding:7px 10px;"></div>
 
         <div id="warmup-note" style="font-size:10.5px; line-height:1.4; color:var(--muted); background:rgba(56,189,248,0.07); border:1px solid rgba(56,189,248,0.22); border-radius:8px; padding:7px 10px;">
           ℹ Encoding may start slowly (1–2 fps) while the engine analyzes initial frames, then catch speed and convert normally. Larger files can take longer at the start.
@@ -681,6 +707,64 @@
       return '';
     }
 
+
+    function updateQueueWaitBanner(jobObj, statusUp, batchIdSet) {
+      const box = document.getElementById('queue-wait-banner');
+      const desc = document.getElementById('queue-wait-desc');
+      const btn = document.getElementById('btn-view-bg-queue');
+      if (btn && !btn.__cvWired) {
+        btn.__cvWired = true;
+        btn.addEventListener('click', () => {
+          if (window.AndroidBridge && typeof window.AndroidBridge.navigate === 'function') {
+            window.AndroidBridge.navigate('conversion_vault_p5_queue_history.html');
+          } else {
+            window.location.href = 'conversion_vault_p5_queue_history.html';
+          }
+        });
+      }
+      if (!box) return;
+      const isQueuedState = (statusUp === 'QUEUED' && !!jobObj);
+      document.querySelectorAll('.pit-top, .master-track, .batch-track').forEach(el => {
+        el.classList.toggle('is-queued-shadow', isQueuedState);
+      });
+      if (!isQueuedState) {
+        box.classList.add('hidden');
+        return;
+      }
+      let runningOther = null;
+      let aheadCount = 0;
+      try {
+        if (window.AndroidBridge && typeof window.AndroidBridge.getAllJobs === 'function') {
+          const all = JSON.parse(window.AndroidBridge.getAllJobs() || '[]');
+          const curCreated = Number(jobObj.createdAt || 0);
+          all.forEach(o => {
+            if (!o || o.id === jobObj.id) return;
+            if (batchIdSet && batchIdSet.has(o.id)) return;
+            const ost = String(o.status || '').toUpperCase();
+            if (ost === 'RUNNING') {
+              runningOther = o;
+              aheadCount++;
+            } else if (ost === 'QUEUED' && Number(o.createdAt || 0) <= curCreated) {
+              aheadCount++;
+            }
+          });
+        }
+      } catch (_) {}
+      box.classList.remove('hidden');
+      if (desc) {
+        if (runningOther) {
+          const rName = String(runningOther.inputPath || 'another file').split('/').pop();
+          const rPct = Number(runningOther.progressPct || 0);
+          const aheadTxt = aheadCount > 1 ? (' (' + aheadCount + ' jobs ahead in queue)') : '';
+          desc.textContent = 'Currently converting "' + rName + '" (' + rPct + '%) in the background' + aheadTxt + '. Your conversion has not failed — it will start automatically right after.';
+        } else if (aheadCount > 0) {
+          desc.textContent = aheadCount + ' earlier job' + (aheadCount === 1 ? '' : 's') + ' are ahead in the background queue. Your conversion has not failed — it will start automatically once they finish.';
+        } else {
+          desc.textContent = 'Queued in the background engine and waiting to start. Your conversion has not failed — it will begin automatically in a moment.';
+        }
+      }
+    }
+
     function renderJobTelemetry(j) {
       if (!j || !j.id) return;
       lastJob = j;
@@ -730,19 +814,35 @@
         if (st === 'DONE') etaEl.textContent = 'Completed';
         else if (st === 'FAILED') etaEl.textContent = 'Conversion Failed';
         else if (st === 'CANCELLED') etaEl.textContent = 'Stopped';
+        else if (st === 'QUEUED') etaEl.textContent = 'Queued · Waiting in background';
         else {
           etaEl.textContent = computeStableEta('file_' + (j.id || activeJobId), pct, elapsedSec);
         }
       }
 
+      updateQueueWaitBanner(j, st, new Set(batchJobIds || []));
+
       const pipeEl = document.getElementById('live-pipeline-badge');
-      if (pipeEl && j.pipelineMode) {
-        const pm = String(j.pipelineMode);
-        const isHw = pm.includes('HW');
-        pipeEl.textContent = (isHw ? '⚡ ' : '') + pm;
-        pipeEl.style.color = isHw ? 'var(--emerald)' : '#38bdf8';
-        pipeEl.style.borderColor = isHw ? 'rgba(16,185,129,0.45)' : 'rgba(56,189,248,0.35)';
-        pipeEl.style.background = isHw ? 'rgba(16,185,129,0.12)' : 'rgba(56,189,248,0.12)';
+      if (pipeEl) {
+        if (st === 'QUEUED') {
+          pipeEl.textContent = '⏳ Waiting in Queue';
+          pipeEl.style.color = 'var(--gold-text)';
+          pipeEl.style.borderColor = 'rgba(252,209,22,0.45)';
+          pipeEl.style.background = 'rgba(252,209,22,0.12)';
+        } else if (j.pipelineMode) {
+          const pm = String(j.pipelineMode);
+          const isHw = pm.includes('HW');
+          pipeEl.textContent = (isHw ? '⚡ ' : '') + pm;
+          pipeEl.style.color = isHw ? 'var(--emerald)' : '#38bdf8';
+          pipeEl.style.borderColor = isHw ? 'rgba(16,185,129,0.45)' : 'rgba(56,189,248,0.35)';
+          pipeEl.style.background = isHw ? 'rgba(16,185,129,0.12)' : 'rgba(56,189,248,0.12)';
+        }
+      }
+      const fbEl = document.getElementById('live-fallback-note');
+      if (fbEl) {
+        const fb = String(j.fallbackReason || '').trim();
+        fbEl.classList.toggle('hidden', !fb);
+        if (fb) fbEl.textContent = '⚠ Auto-adjusted for this file: ' + fb;
       }
       const spdEl = document.getElementById('tele-speed');
       if (spdEl) spdEl.textContent = (j.fps ? Math.round(j.fps) + ' fps · ' : '') + (j.speed || (st === 'DONE' ? 'Complete' : st));
@@ -1096,6 +1196,9 @@
         const etaEl = document.getElementById('pit-eta');
         if (pctEl) pctEl.textContent = pct + '%';
         if (fillEl) fillEl.style.width = Math.max(3, pct) + '%';
+        const qBox = document.getElementById('queue-wait-banner');
+        if (qBox) qBox.classList.add('hidden');
+        document.querySelectorAll('.pit-top, .master-track, .batch-track').forEach(el => el.classList.remove('is-queued-shadow'));
         const pipeEl = document.getElementById('live-pipeline-badge');
         if (pipeEl && ev.pipelineMode) {
           const pm = String(ev.pipelineMode);
@@ -1104,6 +1207,12 @@
           pipeEl.style.color = isHw ? 'var(--emerald)' : '#38bdf8';
           pipeEl.style.borderColor = isHw ? 'rgba(16,185,129,0.45)' : 'rgba(56,189,248,0.35)';
           pipeEl.style.background = isHw ? 'rgba(16,185,129,0.12)' : 'rgba(56,189,248,0.12)';
+        }
+        const fbEl = document.getElementById('live-fallback-note');
+        if (fbEl && typeof ev.fallbackReason === 'string') {
+          const fb = ev.fallbackReason.trim();
+          fbEl.classList.toggle('hidden', !fb);
+          if (fb) fbEl.textContent = '⚠ Auto-adjusted for this file: ' + fb;
         }
         if (spdEl) spdEl.textContent = (ev.fps > 0 ? (Math.round(ev.fps) + ' fps · ') : '') + (ev.speed || 'Running');
         if (szEl && ev.outBytes > 0 && lastJob) szEl.textContent = fmtMB(lastJob.inputSizeBytes) + ' → ' + fmtMB(ev.outBytes);
@@ -1262,9 +1371,6 @@
       const bIds = (typeof batchJobIds !== 'undefined' && Array.isArray(batchJobIds) && batchJobIds.length) ? batchJobIds : [];
       if (bIds.length && typeof window.AndroidBridge.cancelBatchJobs === 'function') {
         window.AndroidBridge.cancelBatchJobs(JSON.stringify(bIds));
-        showToast('Batch stopped — incomplete files cancelled');
-      } else if (typeof window.AndroidBridge.cancelAllActiveJobs === 'function') {
-        window.AndroidBridge.cancelAllActiveJobs();
         showToast('Batch stopped — incomplete files cancelled');
       } else if (activeJobId && typeof window.AndroidBridge.cancelJob === 'function') {
         window.AndroidBridge.cancelJob(activeJobId);

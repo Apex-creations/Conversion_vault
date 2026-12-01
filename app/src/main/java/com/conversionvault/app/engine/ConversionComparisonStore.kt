@@ -40,7 +40,8 @@ object ConversionComparisonStore {
         elapsedMs: Long = 0L,
         avgFps: Float = 0f,
         avgSpeed: String = "",
-        threadsUsed: String = ""
+        threadsUsed: String = "",
+        fallbackReason: String = ""
     ): JSONObject? {
         return try {
             val before = probeSnapshot(job.inputPath, job.mediaType)
@@ -55,19 +56,25 @@ object ConversionComparisonStore {
             val effPipe = pipelineMode.ifBlank {
                 when {
                     job.commandArgs.trim().startsWith("NATIVE_PHOTO:") -> "Native Photo Engine (Skia)"
-                    job.commandArgs.contains("-c copy") || job.commandArgs.contains("-c:v copy") -> "Stream Copy (Direct)"
+                    job.commandArgs.contains("-c copy") || (job.commandArgs.contains("-c:v copy") && job.commandArgs.contains("-c:a copy")) -> "Stream Copy (Direct)"
+                    job.commandArgs.contains("-c:v copy") && job.commandArgs.contains("-an") -> "Video: Copy · Audio: Muted"
+                    job.commandArgs.contains("-c:v copy") -> "Video: Copy · Audio: SW"
                     else -> "Decode: SW · Encode: SW"
                 }
             }
             val decodeMode = when {
                 effPipe.contains("Decode: HW") -> "Hardware (MediaCodec)"
                 effPipe.contains("Stream Copy") -> "Direct Stream Copy"
+                effPipe.contains("Video: Copy · Audio: SW") -> "Video: Copy · Audio: CPU"
+                effPipe.contains("Video: Copy") -> "Video: Direct Copy"
                 effPipe.contains("Native Photo") -> "Native Skia Decoder"
                 else -> "Software (CPU)"
             }
             val encodeMode = when {
                 effPipe.contains("Encode: HW") -> "Hardware (MediaCodec)"
                 effPipe.contains("Stream Copy") -> "Direct Stream Copy"
+                effPipe.contains("Video: Copy · Audio: SW") -> "Video: Copy · Audio: CPU"
+                effPipe.contains("Video: Copy · Audio: Muted") -> "Video: Copy · Audio Muted"
                 effPipe.contains("Native Photo") -> "Native Photo Engine"
                 else -> "Software (CPU)"
             }
@@ -83,6 +90,7 @@ object ConversionComparisonStore {
                 put("avgFps", if (avgFps > 0f) String.format(Locale.US, "%.1f", avgFps).toDoubleOrNull() ?: 0.0 else job.fps.toDouble())
                 put("avgSpeed", avgSpeed.ifBlank { job.speed })
                 put("threadsUsed", effThreads)
+                put("fallbackReason", fallbackReason)
                 put("module", job.module)
                 put("completedAt", System.currentTimeMillis())
             }

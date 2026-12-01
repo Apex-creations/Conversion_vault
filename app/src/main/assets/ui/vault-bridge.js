@@ -2424,6 +2424,11 @@
               const tuneFlag = (vCfg.tune && vCfg.tune !== 'none') ? (' -tune ' + vCfg.tune) : '';
               const maxrateFlag = (vCfg.rcMode === 'crf_cap' && Number(vCfg.maxrate) > 0) ? (' -maxrate ' + Number(vCfg.maxrate) + 'M -bufsize ' + (Number(vCfg.maxrate) * 2) + 'M') : '';
               const pixFmtEff = (vCfg.pixfmt === 'tonemap' || !vCfg.pixfmt) ? 'yuv420p' : vCfg.pixfmt;
+              const afList = [];
+              if (vCfg.audioNorm === 'loudnorm') afList.push('loudnorm=I=-14:TP=-1.5:LRA=11');
+              if (vCfg.audioGain && vCfg.audioGain !== '0dB') afList.push('volume=' + vCfg.audioGain);
+              if (vCodec !== 'copy' && vCfg.speed && vCfg.speed !== '1.0') afList.push('atempo=' + vCfg.speed);
+              const afFlag = (aCodec !== 'none' && aCodec !== 'copy' && afList.length) ? (' -af "' + afList.join(',') + '"') : '';
               const arFlag = (aCodec !== 'none' && aCodec !== 'copy' && vCfg.audioAr && vCfg.audioAr !== 'keep') ? (' -ar ' + vCfg.audioAr) : '';
               const chMap = { mono: '1', stereo: '2', '5.1': '6' };
               const acFlag = (aCodec !== 'none' && aCodec !== 'copy' && vCfg.audioCh && chMap[vCfg.audioCh]) ? (' -ac ' + chMap[vCfg.audioCh]) : '';
@@ -2436,8 +2441,8 @@
               const fastPart = (ext === 'mp4' && vCfg.faststart !== 'standard') ? ' -movflags +faststart' : '';
               const swOnlyMarker = vCfg.forceSoftware ? '-cv_sw_only ' : '';
               args = vCodec === 'copy'
-                ? ('-y -i {INPUT} -c copy' + subFlag + metaFlag + fastPart + ' {OUTPUT}')
-                : (swOnlyMarker + '-y -i {INPUT} -c:v ' + vCodec + ' -pix_fmt ' + pixFmtEff + ' -crf ' + crf + maxrateFlag + ' -preset ' + preset + tuneFlag + gopFlag + bfFlag + vfFlag + fpsFlag + ' ' + aPart + subFlag + metaFlag + fastPart + ' {OUTPUT}');
+                ? ('-y -i {INPUT} -c:v copy ' + aPart + afFlag + subFlag + metaFlag + fastPart + ' {OUTPUT}')
+                : (swOnlyMarker + '-y -i {INPUT} -c:v ' + vCodec + ' -pix_fmt ' + pixFmtEff + ' -crf ' + crf + maxrateFlag + ' -preset ' + preset + tuneFlag + gopFlag + bfFlag + vfFlag + fpsFlag + ' ' + aPart + afFlag + subFlag + metaFlag + fastPart + ' {OUTPUT}');
               outDir = (activeWf.video && activeWf.video.outputDir) || '';
             }
 
@@ -2660,7 +2665,7 @@
             const afList = [];
             if (vCfg.audioNorm === 'loudnorm') afList.push('loudnorm=I=-14:TP=-1.5:LRA=11');
             if (vCfg.audioGain && vCfg.audioGain !== '0dB') afList.push('volume=' + vCfg.audioGain);
-            if (vCfg.speed && vCfg.speed !== '1.0') afList.push('atempo=' + vCfg.speed);
+            if (vCodec !== 'copy' && vCfg.speed && vCfg.speed !== '1.0') afList.push('atempo=' + vCfg.speed);
             const afFlag = (aCodec !== 'none' && aCodec !== 'copy' && afList.length) ? (' -af "' + afList.join(',') + '"') : '';
             const arFlag = (aCodec !== 'none' && aCodec !== 'copy' && vCfg.audioAr && vCfg.audioAr !== 'keep') ? (' -ar ' + vCfg.audioAr) : '';
             const chMap = { mono: '1', stereo: '2', '5.1': '6' };
@@ -2676,7 +2681,7 @@
             const thFlag = (thNum >= 1 && thNum <= 16) ? (' -threads ' + thNum) : '';
             const swOnlyMarker = vCfg.forceSoftware ? '-cv_sw_only ' : '';
             args = vCodec === 'copy'
-              ? ('-y' + thFlag + ssFlag + toFlag + ' -i {INPUT} -c copy' + subFlag + metaFlag + fastPart + ' {OUTPUT}')
+              ? ('-y' + thFlag + ssFlag + toFlag + ' -i {INPUT} -c:v copy ' + aPart + afFlag + subFlag + metaFlag + fastPart + ' {OUTPUT}')
               : (swOnlyMarker + '-y' + thFlag + ssFlag + toFlag + ' -i {INPUT} -c:v ' + vCodec + ' -pix_fmt ' + pixFmtEff + ' -crf ' + crf + maxrateFlag + ' -preset ' + preset + tuneFlag + gopFlag + bfFlag + vfFlag + fpsFlag + ' ' + aPart + afFlag + subFlag + metaFlag + fastPart + ' {OUTPUT}');
           }
 
@@ -2937,7 +2942,7 @@
             title: 'Active Engine & Thread Settings',
             rows: [
               ['Default CPU Threads (-threads)', String(st.defaultThreads || '8') + ' Threads'],
-              ['Encoder Engine Preference', st.hwPreference === 'hw_fast' ? 'Hardware MediaCodec Fast (Auto SW Fallback)' : 'Software Quality First (x264 / x265)'],
+              ['Hybrid Decoder / Encoder', 'Decode: ' + (st.decodePreference === 'sw' ? 'Software CPU' : 'Hardware MediaCodec') + ' · Encode: ' + (st.encodePreference === 'sw' ? 'Software CPU' : 'Hardware MediaCodec')],
               ['Thermal Guard', st.thermalGuard !== false ? 'Enabled (45°C → 4T, 48°C → 2T)' : 'Disabled'],
               ['Keep Screen Awake', st.keepScreenAwake ? 'Enabled during active runs' : 'Disabled'],
               ['FFmpeg Log Level', String(st.logLevel || 'info')],
@@ -3101,7 +3106,8 @@
             ['sel-def-suffix', 'defaultSuffixRule'],
             ['sel-src-policy', 'originalSourcePolicy'],
             ['sel-def-threads', 'defaultThreads'],
-            ['sel-hw-pref', 'hwPreference'],
+            ['sel-dec-pref', 'decodePreference'],
+            ['sel-enc-pref', 'encodePreference'],
             ['sel-loglevel', 'logLevel'],
             ['sel-def-meta', 'defaultMetadataPolicy'],
             ['sel-sample-ttl', 'sampleRetentionDays'],

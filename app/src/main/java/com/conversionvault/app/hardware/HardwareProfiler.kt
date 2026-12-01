@@ -242,7 +242,7 @@ object HardwareProfiler {
         if (prefs.getBoolean("user_customized_settings", false)) return false
         if (isLowEnd && !prefs.getBoolean("low_end_autotuned_v1", false)) {
             prefs.edit().apply {
-                if (hasHwEnc) putString("hw_preference", "hw_fast")
+                if (hasHwEnc) { putString("hw_preference", "hw_fast"); putString("decode_preference", "hw"); putString("encode_preference", "hw") }
                 putString("default_threads", "4")
                 putBoolean("low_end_autotuned_v1", true)
             }.apply()

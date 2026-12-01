@@ -342,6 +342,38 @@
       font-size: 12px; font-weight: 700; opacity: 0; pointer-events: none; transition: opacity 0.2s ease; z-index: 120;
     }
     .toast.show { opacity: 1; }
+
+    /* Category Color-Coded Preset Boxes (Video = Crimson, Audio = Cyan, Photo = Gold) */
+    .tpl-card.cat-video {
+      border: 1.5px solid rgba(219, 10, 64, 0.58) !important;
+      background: linear-gradient(180deg, rgba(219, 10, 64, 0.085), var(--surface) 55%) !important;
+      box-shadow: inset 3px 0 0 var(--crimson) !important;
+    }
+    .tpl-card.cat-audio {
+      border: 1.5px solid rgba(56, 189, 248, 0.58) !important;
+      background: linear-gradient(180deg, rgba(56, 189, 248, 0.085), var(--surface) 55%) !important;
+      box-shadow: inset 3px 0 0 #38bdf8 !important;
+    }
+    .tpl-card.cat-image {
+      border: 1.5px solid rgba(252, 209, 22, 0.62) !important;
+      background: linear-gradient(180deg, rgba(252, 209, 22, 0.09), var(--surface) 55%) !important;
+      box-shadow: inset 3px 0 0 var(--gold) !important;
+    }
+    .tpl-card.is-selected {
+      box-shadow: 0 0 0 2px var(--crimson) !important;
+    }
+    .cat-pill {
+      display: inline-flex; align-items: center; gap: 4px;
+    }
+    .cat-pill.cp-video {
+      background: rgba(219, 10, 64, 0.16); border: 1px solid rgba(219, 10, 64, 0.52); color: var(--crimson);
+    }
+    .cat-pill.cp-audio {
+      background: rgba(56, 189, 248, 0.16); border: 1px solid rgba(56, 189, 248, 0.52); color: #38bdf8;
+    }
+    .cat-pill.cp-image {
+      background: rgba(252, 209, 22, 0.16); border: 1px solid rgba(252, 209, 22, 0.55); color: var(--gold-text);
+    }
   </style>
   <script>
     (function(){
@@ -600,16 +632,24 @@
       }
 
       const buildCardHtml = (t) => {
-        const catCls = t.cat === 'video' ? 'cp-video' : (t.cat === 'audio' ? 'cp-audio' : 'cp-image');
-        const catLbl = t.cat.toUpperCase();
+        const isVid = t.cat === 'video';
+        const isAud = t.cat === 'audio';
+        const catCls = isVid ? 'cp-video' : (isAud ? 'cp-audio' : 'cp-image');
+        const cardCatCls = isVid ? 'cat-video' : (isAud ? 'cat-audio' : 'cat-image');
+        const catLbl = isVid ? 'VIDEO' : (isAud ? 'AUDIO' : 'PHOTO');
+        const catIcon = isVid
+          ? '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>'
+          : (isAud
+            ? '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>'
+            : '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>');
         return `
-          <article class="tpl-card ${t.origin === 'saved' ? 'is-saved' : 'is-builtin'}${state.selectMode && state.selectedIds.has(String(t.id)) ? ' is-selected' : ''}" data-card-id="${t.id}">
+          <article class="tpl-card ${cardCatCls} ${t.origin === 'saved' ? 'is-saved' : 'is-builtin'}${state.selectMode && state.selectedIds.has(String(t.id)) ? ' is-selected' : ''}" data-card-id="${t.id}">
             <div class="tpl-top">
               <div style="display:flex; align-items:flex-start; gap:6px; min-width:0; width:100%;">
                 ${state.selectMode ? `<input type="checkbox" class="tpl-sel-chk" data-sel-id="${t.id}" ${state.selectedIds.has(String(t.id)) ? 'checked' : ''} style="margin-top:2px;">` : ''}
                 <div style="min-width:0; flex:1;">
                 <div class="tpl-badges">
-                  <span class="cat-pill ${catCls}">${catLbl}</span>
+                  <span class="cat-pill ${catCls}">${catIcon}<span>${catLbl}</span></span>
                   <span class="orig-pill ${t.origin === 'saved' ? 'saved' : ''}">${t.origin === 'saved' ? 'SAVED' : 'BUILT-IN'}</span>
                 </div>
                 <div class="tpl-name">${t.name}</div>

@@ -1398,7 +1398,7 @@ class AndroidBridge(
                 val v = arr.optString(k, "").trim()
                 if (v.isNotEmpty()) idSet.add(v)
             }
-            if (idSet.isEmpty()) return cancelAllActiveJobs()
+            if (idSet.isEmpty()) return JSONObject().put("ok", false).put("error", "No job IDs specified").toString()
             val cancelled = mutableListOf<String>()
             runBlocking {
                 idSet.forEach { jid ->
@@ -1410,10 +1410,14 @@ class AndroidBridge(
                 }
             }
             ConversionForegroundService.cancelJobsDirect(cancelled)
-            val i = Intent(context, ConversionForegroundService::class.java).apply {
-                action = ConversionForegroundService.ACTION_CANCEL_ACTIVE
+            val activeId = ConversionForegroundService.currentActiveJobId
+            if (activeId != null && cancelled.contains(activeId)) {
+                val i = Intent(context, ConversionForegroundService::class.java).apply {
+                    action = ConversionForegroundService.ACTION_CANCEL_ACTIVE
+                    putExtra("target_job_id", activeId)
+                }
+                try { context.startService(i) } catch (_: Throwable) {}
             }
-            try { context.startService(i) } catch (_: Throwable) {}
             JSONObject().put("ok", true).put("count", cancelled.size).toString()
         } catch (t: Throwable) {
             JSONObject().put("ok", false).put("error", t.message ?: "Cancel batch failed").toString()
@@ -1423,17 +1427,22 @@ class AndroidBridge(
     @JavascriptInterface
     fun cancelJob(jobId: String): String {
         return try {
+            val targetId = jobId.trim()
+            if (targetId.isEmpty()) return JSONObject().put("ok", false).put("error", "Missing job ID").toString()
             runBlocking {
-                val job = db.jobDao().getJobById(jobId)
+                val job = db.jobDao().getJobById(targetId)
                 if (job != null && job.status in listOf("RUNNING", "QUEUED", "PAUSED")) {
                     db.jobDao().upsertJob(job.copy(status = "CANCELLED", updatedAt = System.currentTimeMillis()))
                 }
             }
-            ConversionForegroundService.cancelJobsDirect(listOf(jobId))
-            val intent = Intent(context, ConversionForegroundService::class.java).apply {
-                action = ConversionForegroundService.ACTION_CANCEL_ACTIVE
+            ConversionForegroundService.cancelJobsDirect(listOf(targetId))
+            if (ConversionForegroundService.currentActiveJobId == targetId) {
+                val intent = Intent(context, ConversionForegroundService::class.java).apply {
+                    action = ConversionForegroundService.ACTION_CANCEL_ACTIVE
+                    putExtra("target_job_id", targetId)
+                }
+                try { context.startService(intent) } catch (_: Throwable) {}
             }
-            try { context.startService(intent) } catch (_: Throwable) {}
             JSONObject().put("ok", true).toString()
         } catch (t: Throwable) {
             JSONObject().put("ok", false).put("error", t.message ?: "Cancel job failed").toString()
@@ -1518,6 +1527,7 @@ class AndroidBridge(
             put("outputSizeBytes", File(j.outputPath).takeIf { it.exists() }?.length() ?: 0L)
             put("errorLog", j.errorLog)
             put("pipelineMode", ConversionForegroundService.getJobPipelineMode(j.id))
+            put("fallbackReason", ConversionForegroundService.getJobFallbackReason(j.id))
             put("createdAt", j.createdAt)
             put("updatedAt", j.updatedAt)
         }.toString()
@@ -1809,7 +1819,11 @@ class AndroidBridge(
             put("defaultSuffixRule", prefs.getString("default_suffix_rule", "_converted"))
             put("separateByType", prefs.getBoolean("separate_by_type", true))
             put("defaultThreads", prefs.getString("default_threads", "8"))
-            put("hwPreference", prefs.getString("hw_preference", "hw_fast"))
+            val hwPrefVal = prefs.getString("hw_preference", "hw_fast") ?: "hw_fast"
+            val defMode = if (hwPrefVal == "hw_fast") "hw" else "sw"
+            put("hwPreference", hwPrefVal)
+            put("decodePreference", prefs.getString("decode_preference", defMode))
+            put("encodePreference", prefs.getString("encode_preference", defMode))
             put("logLevel", prefs.getString("log_level", "info"))
             put("thermalGuard", prefs.getBoolean("thermal_guard", true))
             put("keepScreenAwake", prefs.getBoolean("keep_screen_awake", true))
@@ -1845,7 +1859,21 @@ class AndroidBridge(
                 putBoolean("user_customized_settings", true)
             }
             if (o.has("hwPreference")) {
-                putString("hw_preference", o.getString("hwPreference"))
+                val hp = o.getString("hwPreference")
+                putString("hw_preference", hp)
+                if (!o.has("decodePreference")) putString("decode_preference", if (hp == "hw_fast") "hw" else "sw")
+                if (!o.has("encodePreference")) putString("encode_preference", if (hp == "hw_fast") "hw" else "sw")
+                putBoolean("user_customized_settings", true)
+            }
+            if (o.has("decodePreference")) {
+                val dp = if (o.getString("decodePreference") == "hw") "hw" else "sw"
+                putString("decode_preference", dp)
+                putBoolean("user_customized_settings", true)
+            }
+            if (o.has("encodePreference")) {
+                val ep = if (o.getString("encodePreference") == "hw") "hw" else "sw"
+                putString("encode_preference", ep)
+                putString("hw_preference", if (ep == "hw") "hw_fast" else "sw_quality")
                 putBoolean("user_customized_settings", true)
             }
             if (o.has("logLevel")) putString("log_level", o.getString("logLevel"))

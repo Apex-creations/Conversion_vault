@@ -107,8 +107,56 @@
       overflow: hidden; transition: border-color 0.15s ease;
     }
     .job-card.is-run { border-color: rgba(219, 10, 64, 0.7); box-shadow: inset 3px 0 0 var(--crimson); }
-    .job-card.is-done { box-shadow: inset 3px 0 0 var(--emerald); }
-    .job-card.is-fail { box-shadow: inset 3px 0 0 var(--gold); }
+    .job-card.is-done {
+      border: 1.5px solid rgba(16, 185, 129, 0.62);
+      background: linear-gradient(180deg, rgba(16, 185, 129, 0.09), var(--surface) 58%);
+      box-shadow: inset 3px 0 0 var(--emerald);
+    }
+    .job-card.is-cancelled, .job-card.is-fail {
+      border: 1.5px solid rgba(252, 209, 22, 0.68);
+      background: linear-gradient(180deg, rgba(252, 209, 22, 0.09), var(--surface) 58%);
+      box-shadow: inset 3px 0 0 var(--gold);
+    }
+    .job-card.is-err {
+      border: 1.5px solid rgba(219, 10, 64, 0.62);
+      background: linear-gradient(180deg, rgba(219, 10, 64, 0.09), var(--surface) 58%);
+      box-shadow: inset 3px 0 0 var(--crimson);
+    }
+    /* Batch Cards: Stacked-Deck Visual Silhouette (distinct from flat Single File cards) */
+    .job-card.is-batch-card {
+      overflow: visible;
+      margin-bottom: 8px;
+      border-left-width: 4px;
+    }
+    .job-card.is-batch-card.is-done {
+      box-shadow: 0 4px 0 -1px var(--surface), 0 4px 0 0.5px rgba(16, 185, 129, 0.45), 0 8px 0 -2px var(--surface), 0 8px 0 -0.5px rgba(16, 185, 129, 0.28);
+    }
+    .job-card.is-batch-card.is-cancelled {
+      box-shadow: 0 4px 0 -1px var(--surface), 0 4px 0 0.5px rgba(252, 209, 22, 0.50), 0 8px 0 -2px var(--surface), 0 8px 0 -0.5px rgba(252, 209, 22, 0.30);
+    }
+    .job-card.is-batch-card.is-err {
+      box-shadow: 0 4px 0 -1px var(--surface), 0 4px 0 0.5px rgba(219, 10, 64, 0.45), 0 8px 0 -2px var(--surface), 0 8px 0 -0.5px rgba(219, 10, 64, 0.28);
+    }
+    .kind-chip {
+      display: inline-flex; align-items: center; gap: 4px;
+      font-family: var(--mono); font-size: 9.5px; font-weight: 800; letter-spacing: 0.04em;
+      padding: 2px 7px; border-radius: 999px; text-transform: uppercase; margin-right: 5px;
+      vertical-align: middle;
+    }
+    .kind-single {
+      background: rgba(148, 163, 184, 0.14); border: 1px solid rgba(148, 163, 184, 0.35); color: var(--text);
+    }
+    .kind-batch-done {
+      background: rgba(16, 185, 129, 0.16); border: 1px solid rgba(16, 185, 129, 0.55); color: var(--emerald);
+    }
+    .kind-batch-cancel {
+      background: rgba(252, 209, 22, 0.16); border: 1px solid rgba(252, 209, 22, 0.58); color: var(--gold-text);
+    }
+    .kind-batch-err {
+      background: rgba(219, 10, 64, 0.16); border: 1px solid rgba(219, 10, 64, 0.55); color: var(--crimson);
+    }
+    .sp-cancel { background: rgba(252, 209, 22, 0.18); border: 1px solid rgba(252, 209, 22, 0.50); color: var(--gold-text); }
+    .sp-err { background: rgba(219, 10, 64, 0.16); border: 1px solid rgba(219, 10, 64, 0.48); color: var(--crimson); }
 
     .job-main { padding: 12px 13px; display: flex; flex-direction: column; gap: 8px; }
     .job-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
@@ -235,6 +283,55 @@
     .cmp-old{color:var(--text);opacity:0.82;width:35%;}
     .cmp-new{color:var(--text);font-weight:700;width:35%;}
     .cmp-new.changed{color:var(--emerald);}
+
+    /* Queue Hierarchy: Full-Width NOW CONVERTING Hero + Ordered UP NEXT Queue */
+    .q-now-hero {
+      border: 1.5px solid rgba(219, 10, 64, 0.78) !important;
+      background: linear-gradient(180deg, rgba(219, 10, 64, 0.14), var(--surface) 48%) !important;
+      box-shadow: 0 10px 28px rgba(219, 10, 64, 0.18) !important;
+    }
+    .q-hero-strip {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 8px 13px;
+      background: linear-gradient(90deg, rgba(219, 10, 64, 0.24), rgba(219, 10, 64, 0.08));
+      border-bottom: 1px solid rgba(219, 10, 64, 0.35);
+    }
+    .q-hero-left {
+      display: inline-flex; align-items: center; gap: 8px;
+      font-family: var(--mono); font-size: 11px; font-weight: 800; letter-spacing: 0.06em;
+      color: var(--crimson); text-transform: uppercase;
+    }
+    .q-live-dot {
+      width: 9px; height: 9px; border-radius: 50%; background: var(--crimson);
+      box-shadow: 0 0 10px var(--crimson); animation: qPulse 1.3s ease-in-out infinite;
+    }
+    @keyframes qPulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(0.82); } }
+    .q-hero-pct {
+      font-family: var(--mono); font-size: 16px; font-weight: 900; color: var(--text);
+    }
+    .q-sec-divider {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      margin-top: 4px; padding: 4px 2px;
+      font-family: var(--mono); font-size: 10px; font-weight: 800; letter-spacing: 0.06em;
+      color: var(--muted); text-transform: uppercase;
+    }
+    .q-sec-divider::after {
+      content: ''; flex: 1; height: 1px; background: var(--border);
+    }
+    .q-queued-card {
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      opacity: 0.92;
+    }
+    .q-pos-badge {
+      display: inline-flex; align-items: center; gap: 4px;
+      font-family: var(--mono); font-size: 9.5px; font-weight: 800; letter-spacing: 0.04em;
+      padding: 2px 7px; border-radius: 999px; text-transform: uppercase;
+      background: var(--card-elev); border: 1px solid var(--border-strong); color: var(--muted);
+    }
+    .q-pos-next {
+      background: rgba(252, 209, 22, 0.14); border-color: rgba(252, 209, 22, 0.48); color: var(--gold-text);
+    }
   </style>
   <script>
     (function(){
@@ -613,90 +710,144 @@
         const qById = {};
         visibleQueue.forEach(q => { qById[q.id] = q; });
         const batchedQueueIds = new Set();
-        const activeBatches = [];
+        const entries = [];
+
         (state.batchesMeta || []).forEach(b => {
           if (!b || !Array.isArray(b.jobIds) || b.jobIds.length < 2) return;
           const members = b.jobIds.map(id => qById[String(id)]).filter(Boolean);
           if (members.length >= 2) {
             members.forEach(m => batchedQueueIds.add(m.id));
-            activeBatches.push({ batchId: b.batchId, members: sortItems(members) });
+            const sortedMembers = members.slice().sort((a, c) => (a.createdAt || 0) - (c.createdAt || 0));
+            const runningItem = sortedMembers.find(x => x.status === 'running') || null;
+            const minTime = sortedMembers.reduce((mn, m) => Math.min(mn, m.createdAt || Date.now()), Infinity);
+            entries.push({
+              type: 'batch',
+              batchId: b.batchId,
+              members: sortedMembers,
+              runningItem: runningItem,
+              isRunning: !!runningItem,
+              orderTime: minTime
+            });
           }
         });
 
-        const batchCardsHtml = activeBatches.map(b => {
-          const runningItem = b.members.find(x => x.status === 'running') || null;
-          const pausedCnt = b.members.filter(x => x.status === 'paused').length;
-          const queuedCnt = b.members.filter(x => x.status === 'queued').length;
-          const isBatchPaused = !runningItem && pausedCnt > 0;
-          const targetOpenId = (runningItem && runningItem.id) || b.members[0].id;
-          const activePct = runningItem ? Math.max(4, runningItem.pct || 0) : 0;
-          const bKey = 'q_' + b.batchId;
-          const showFiles = state.openBatchIds.has(bKey) || state.bundleOpen || state.selectMode || hasSearch;
-          const idsAttr = esc(JSON.stringify(b.members.map(m => m.id)));
-          return `
-            <div class="job-card ${isBatchPaused ? '' : 'is-run'}" data-batch-ids="${idsAttr}">
-              <div class="job-main">
-                <div class="job-top">
-                  <div style="min-width:0;">
-                    <span class="mod-tag">BUNDLED BATCH QUEUE</span>
-                    <div class="job-title">Batch Conversion · ${b.members.length} Files</div>
-                    <div class="job-sub">${runningItem ? ('Now converting: ' + esc(runningItem.title)) : (isBatchPaused ? 'Batch paused — tap Restart Batch to continue' : (queuedCnt + ' files queued in order'))}</div>
-                  </div>
-                  <span class="status-pill ${isBatchPaused ? 'sp-wait' : 'sp-run'}">${isBatchPaused ? 'PAUSED' : (runningItem ? (runningItem.pct + '%') : 'QUEUED')}</span>
-                </div>
-                ${runningItem ? `<div class="prog-track"><div class="prog-fill" style="width:${activePct}%;"></div></div>` : ''}
-                <div class="job-metrics">
-                  <span>${runningItem ? esc(runningItem.speed) : (pausedCnt + ' paused · ' + queuedCnt + ' queued')}</span>
-                  <span>${b.members.length} remaining</span>
-                </div>
-                <div class="job-actions">
-                  <button type="button" class="btn-sm primary" data-qact="open-batch" data-id="${esc(targetOpenId)}" data-ids="${idsAttr}">Open Engine ↗</button>
-                  <button type="button" class="btn-sm" data-qact="folder" data-id="${esc(targetOpenId)}">File Manager ↗</button>
-                  ${isBatchPaused ? `<button type="button" class="btn-sm primary" data-qact="resume-batch">▶ Restart Batch</button>` : ''}
-                  <button type="button" class="btn-sm" style="border-color:rgba(219,10,64,0.45); color:var(--crimson);" data-qact="cancel-batch" data-ids="${idsAttr}">■ Stop Batch</button>
-                  <button type="button" class="btn-sm" data-qact="toggle-bundle" data-bid="${esc(bKey)}">${showFiles ? 'Hide Files ▴' : ('Files (' + b.members.length + ') ▾')}</button>
-                </div>
+        visibleQueue.filter(q => !batchedQueueIds.has(q.id)).forEach(q => {
+          entries.push({
+            type: 'single',
+            item: q,
+            isRunning: q.status === 'running',
+            orderTime: q.createdAt || 0
+          });
+        });
+
+        // Running item ALWAYS pinned at #1 top, then queued items strictly in FIFO execution order
+        entries.sort((a, b) => {
+          if (a.isRunning !== b.isRunning) return a.isRunning ? -1 : 1;
+          return (a.orderTime || 0) - (b.orderTime || 0);
+        });
+
+        const runningEntries = entries.filter(e => e.isRunning);
+        const waitingEntries = entries.filter(e => !e.isRunning);
+
+        function renderQueueEntry(entry, queueRank) {
+          const posLabel = queueRank === 0 ? 'NOW CONVERTING' : (queueRank === 1 ? '#1 NEXT' : ('#' + queueRank + ' IN QUEUE'));
+          const posCls = queueRank === 1 ? 'q-pos-badge q-pos-next' : 'q-pos-badge';
+
+          if (entry.type === 'batch') {
+            const b = entry;
+            const runningItem = b.runningItem;
+            const pausedCnt = b.members.filter(x => x.status === 'paused').length;
+            const queuedCnt = b.members.filter(x => x.status === 'queued').length;
+            const isBatchPaused = !runningItem && pausedCnt > 0;
+            const targetOpenId = (runningItem && runningItem.id) || b.members[0].id;
+            const activePct = runningItem ? Math.max(4, runningItem.pct || 0) : 0;
+            const bKey = 'q_' + b.batchId;
+            const showFiles = state.openBatchIds.has(bKey) || state.bundleOpen || state.selectMode || hasSearch;
+            const idsAttr = esc(JSON.stringify(b.members.map(m => m.id)));
+            const cardCls = b.isRunning ? 'job-card q-now-hero is-batch-card' : 'job-card q-queued-card is-batch-card';
+            const heroBanner = b.isRunning ? `
+              <div class="q-hero-strip">
+                <span class="q-hero-left"><span class="q-live-dot"></span><span>NOW CONVERTING · BATCH (${b.members.length} FILES)</span></span>
+                <span class="q-hero-pct">${runningItem.pct || 0}%</span>
               </div>
-              ${showFiles ? `
-                <div class="hist-drawer" style="display:flex; flex-direction:column; gap:6px;">
-                  ${b.members.map((q, idx) => `
-                    <div data-job-id="${esc(q.id)}" style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 9px; border-radius:8px; border:1px solid var(--border); background:var(--card);">
-                      <div style="display:flex; align-items:center; gap:8px; min-width:0;">
-                        ${state.selectMode ? `<input type="checkbox" data-sel-id="${esc(q.id)}" ${state.selectedIds.has(q.id) ? 'checked' : ''} style="width:16px; height:16px; accent-color:var(--crimson);">` : ''}
-                        <div style="min-width:0;">
-                          <div style="font-size:12px; font-weight:700; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">#${idx + 1} · ${esc(q.title)}</div>
-                          <div style="font-size:10.5px; color:var(--muted);">${esc(q.sub)} · ${q.status.toUpperCase()}</div>
+            ` : '';
+            return `
+              <div class="${cardCls}" data-batch-ids="${idsAttr}">
+                ${heroBanner}
+                <div class="job-main">
+                  <div class="job-top">
+                    <div style="min-width:0;">
+                      <div style="display:flex; align-items:center; flex-wrap:wrap; gap:5px; margin-bottom:2px;">
+                        ${!b.isRunning ? `<span class="${posCls}">${posLabel}</span>` : ''}
+                        <span class="mod-tag">BATCH · ${b.members.length} FILES</span>
+                      </div>
+                      <div class="job-title">${runningItem ? esc(runningItem.title) : ('Batch Conversion · ' + b.members.length + ' Files')}</div>
+                      <div class="job-sub">${runningItem ? ('Active file in batch · ' + b.members.length + ' remaining') : (isBatchPaused ? 'Batch paused — tap Restart Batch to continue' : (queuedCnt + ' files waiting in order'))}</div>
+                    </div>
+                    ${!b.isRunning ? `<span class="status-pill sp-wait">${isBatchPaused ? 'PAUSED' : 'QUEUED'}</span>` : ''}
+                  </div>
+                  ${runningItem ? `<div class="prog-track" style="height:8px;"><div class="prog-fill" style="width:${activePct}%;"></div></div>` : ''}
+                  <div class="job-metrics">
+                    <span>${runningItem ? esc(runningItem.speed) : (pausedCnt ? (pausedCnt + ' paused · ' + queuedCnt + ' queued') : 'Waiting for current conversion to finish')}</span>
+                    <span>${b.members.length} remaining</span>
+                  </div>
+                  <div class="job-actions">
+                    <button type="button" class="btn-sm primary" data-qact="open-batch" data-id="${esc(targetOpenId)}" data-ids="${idsAttr}">Open Engine ↗</button>
+                    <button type="button" class="btn-sm" data-qact="folder" data-id="${esc(targetOpenId)}">File Manager ↗</button>
+                    ${isBatchPaused ? `<button type="button" class="btn-sm primary" data-qact="resume-batch">▶ Restart Batch</button>` : ''}
+                    <button type="button" class="btn-sm" style="border-color:rgba(219,10,64,0.45); color:var(--crimson);" data-qact="cancel-batch" data-ids="${idsAttr}">■ Stop Batch</button>
+                    <button type="button" class="btn-sm" data-qact="toggle-bundle" data-bid="${esc(bKey)}">${showFiles ? 'Hide Files ▴' : ('Files (' + b.members.length + ') ▾')}</button>
+                  </div>
+                </div>
+                ${showFiles ? `
+                  <div class="hist-drawer" style="display:flex; flex-direction:column; gap:6px;">
+                    ${b.members.map((q, idx) => `
+                      <div data-job-id="${esc(q.id)}" style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 9px; border-radius:8px; border:1px solid ${q.status === 'running' ? 'rgba(219,10,64,0.55)' : 'var(--border)'}; background:var(--card);">
+                        <div style="display:flex; align-items:center; gap:8px; min-width:0;">
+                          ${state.selectMode ? `<input type="checkbox" data-sel-id="${esc(q.id)}" ${state.selectedIds.has(q.id) ? 'checked' : ''} style="width:16px; height:16px; accent-color:var(--crimson);">` : ''}
+                          <div style="min-width:0;">
+                            <div style="font-size:12px; font-weight:700; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">#${idx + 1} · ${esc(q.title)}</div>
+                            <div style="font-size:10.5px; color:${q.status === 'running' ? 'var(--crimson)' : 'var(--muted)'};">${esc(q.sub)} · ${q.status === 'running' ? ('RUNNING ' + (q.pct || 0) + '%') : q.status.toUpperCase()}</div>
+                          </div>
+                        </div>
+                        <div style="display:flex; gap:6px; flex-shrink:0;">
+                          ${q.status === 'paused' ? `<button type="button" class="btn-sm primary" data-qact="resume" data-id="${esc(q.id)}">▶ Resume</button>` : ''}
+                          <button type="button" class="btn-sm" data-qact="cancel" data-id="${esc(q.id)}">■ Stop</button>
                         </div>
                       </div>
-                      <div style="display:flex; gap:6px; flex-shrink:0;">
-                        ${q.status === 'paused' ? `<button type="button" class="btn-sm primary" data-qact="resume" data-id="${esc(q.id)}">▶ Resume</button>` : ''}
-                        <button type="button" class="btn-sm" data-qact="cancel" data-id="${esc(q.id)}">■ Stop</button>
-                      </div>
-                    </div>
-                  `).join('')}
-                </div>
-              ` : ''}
-            </div>
-          `;
-        }).join('');
+                    `).join('')}
+                  </div>
+                ` : ''}
+              </div>
+            `;
+          }
 
-        const singleCardsHtml = visibleQueue.filter(q => !batchedQueueIds.has(q.id)).map(q => {
-          const isRun = q.status === 'running';
+          const q = entry.item;
+          const isRun = entry.isRunning;
           const isPaused = q.status === 'paused';
+          const cardCls = isRun ? 'job-card q-now-hero' : 'job-card q-queued-card';
+          const heroBanner = isRun ? `
+            <div class="q-hero-strip">
+              <span class="q-hero-left"><span class="q-live-dot"></span><span>NOW CONVERTING · SINGLE FILE</span></span>
+              <span class="q-hero-pct">${q.pct || 0}%</span>
+            </div>
+          ` : '';
           return `
-            <div class="job-card ${isRun ? 'is-run' : ''}" data-job-id="${esc(q.id)}">
+            <div class="${cardCls}" data-job-id="${esc(q.id)}">
+              ${heroBanner}
               <div class="job-main">
                 <div class="job-top">
                   <div style="display:flex; align-items:center; gap:8px; min-width:0;">
                     ${state.selectMode ? `<input type="checkbox" data-sel-id="${esc(q.id)}" ${state.selectedIds.has(q.id) ? 'checked' : ''} style="width:16px; height:16px; accent-color:var(--crimson);">` : ''}
                     <div style="min-width:0;">
+                      ${!isRun ? `<div style="display:flex; align-items:center; gap:5px; margin-bottom:2px;"><span class="${posCls}">${posLabel}</span><span class="mod-tag">SINGLE</span></div>` : ''}
                       <div class="job-title">${esc(q.title)}</div>
                       <div class="job-sub">${esc(q.sub)}</div>
                     </div>
                   </div>
-                  <span class="status-pill ${isRun ? 'sp-run' : 'sp-wait'}">${isRun ? (q.pct + '%') : (isPaused ? 'PAUSED' : 'QUEUED')}</span>
+                  ${!isRun ? `<span class="status-pill sp-wait">${isPaused ? 'PAUSED' : 'QUEUED'}</span>` : ''}
                 </div>
-                ${isRun ? `<div class="prog-track"><div class="prog-fill" style="width:${Math.max(4, q.pct)}%;"></div></div>` : ''}
+                ${isRun ? `<div class="prog-track" style="height:8px;"><div class="prog-fill" style="width:${Math.max(4, q.pct)}%;"></div></div>` : ''}
                 <div class="job-metrics">
                   <span>${esc(q.speed)}</span>
                   <span style="word-break:break-all;">→ ${esc(q.dest)}</span>
@@ -710,9 +861,14 @@
               </div>
             </div>
           `;
-        }).join('');
+        }
 
-        qWrap.innerHTML = batchCardsHtml + singleCardsHtml;
+        const runningHtml = runningEntries.map(e => renderQueueEntry(e, 0)).join('');
+        const dividerHtml = (runningEntries.length > 0 && waitingEntries.length > 0)
+          ? '<div class="q-sec-divider"><span>Up Next in Queue (' + waitingEntries.length + ')</span></div>'
+          : '';
+        const waitingHtml = waitingEntries.map((e, idx) => renderQueueEntry(e, idx + 1)).join('');
+        qWrap.innerHTML = runningHtml + dividerHtml + waitingHtml;
       }
 
       // Render History (with Bundled Cancelled Batches + File-Manager Multi-Select!)
@@ -730,19 +886,25 @@
 
       // Helper to render one History file card (identical theme outside & inside a batch!)
       function renderHistoryFileCard(h) {
+        const cardCls = h.status === 'done' ? 'is-done' : (h.status === 'cancelled' ? 'is-cancelled' : 'is-err');
+        const pillCls = h.status === 'done' ? 'sp-done' : (h.status === 'cancelled' ? 'sp-cancel' : 'sp-err');
+        const singleIcon = '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>';
         return `
-          <div class="job-card ${h.status === 'done' ? 'is-done' : 'is-fail'}" data-job-id="${esc(h.id)}">
+          <div class="job-card is-single-card ${cardCls}" data-job-id="${esc(h.id)}">
             <div class="job-main">
               <div class="job-top">
                 <div style="display:flex; align-items:center; gap:8px; min-width:0;">
                   ${state.selectMode ? `<input type="checkbox" data-sel-id="${esc(h.id)}" ${state.selectedIds.has(h.id) ? 'checked' : ''} style="width:16px; height:16px; accent-color:var(--crimson);">` : ''}
                   <div style="min-width:0;">
-                    <span class="mod-tag">${esc(h.modLabel)}</span>
+                    <div style="display:flex; align-items:center; flex-wrap:wrap; gap:4px; margin-bottom:2px;">
+                      <span class="kind-chip kind-single">${singleIcon}<span>Single</span></span>
+                      <span class="mod-tag">${esc(h.modLabel)}</span>
+                    </div>
                     <div class="job-title">${esc(h.title)}</div>
                     <div class="job-sub">${esc(h.preset)} · ${esc(h.when)}</div>
                   </div>
                 </div>
-                <span class="status-pill ${h.status === 'done' ? 'sp-done' : 'sp-fail'}">${h.status.toUpperCase()}</span>
+                <span class="status-pill ${pillCls}">${h.status.toUpperCase()}</span>
               </div>
               <div class="job-metrics">
                 <span class="${h.status === 'done' ? 'c-emerald' : 'c-gold'}">${esc(h.delta)}</span>
@@ -754,6 +916,7 @@
                 ${h.status === 'done' ? `<button type="button" class="btn-sm" data-hact="share" data-id="${esc(h.id)}">Share ↗</button>` : ''}
                 ${h.status === 'done' ? `<button type="button" class="btn-sm" data-hact="folder" data-id="${esc(h.id)}">File Manager ↗</button>` : ''}
                 ${h.status !== 'done' ? `<button type="button" class="btn-sm primary" data-qact="resume" data-id="${esc(h.id)}">▶ Resume</button>` : ''}
+                ${h.status !== 'done' ? `<button type="button" class="btn-sm" style="border-color:rgba(219,10,64,0.5); color:var(--crimson);" data-hact="delete" data-id="${esc(h.id)}">Delete</button>` : ''}
                 <button type="button" class="btn-sm" data-hact="toggle" data-id="${esc(h.id)}">${h.open ? 'Hide ▴' : 'Details ▾'}</button>
               </div>
             </div>
@@ -817,7 +980,7 @@
             else if (diff < 0) savingsLine = fmtSize(openedBatch.totIn) + ' → ' + fmtSize(openedBatch.totOut) + ' · +' + fmtSize(-diff) + ' (+' + pct + '%)';
           }
           const hdrHtml = `
-            <div class="job-card ${openedBatch.doneCnt > 0 ? 'is-done' : 'is-fail'}" style="margin-bottom:4px;">
+            <div class="job-card is-batch-card ${openedBatch.doneCnt === openedBatch.members.length ? 'is-done' : (openedBatch.cancelCnt > 0 ? 'is-cancelled' : (openedBatch.doneCnt > 0 ? 'is-done' : 'is-err'))}" style="margin-bottom:8px;">
               <div class="job-main">
                 <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
                   <button type="button" class="btn-sm" data-hact="close-hist-batch">← Back to History</button>
@@ -851,19 +1014,26 @@
           if (diff > 0) metricLine = fmtSize(b.totIn) + ' → ' + fmtSize(b.totOut) + ' · Saved ' + fmtSize(diff) + ' (-' + pct + '%)';
           else if (diff < 0) metricLine = fmtSize(b.totIn) + ' → ' + fmtSize(b.totOut) + ' · +' + fmtSize(-diff) + ' (+' + pct + '%)';
         }
+        const batchStateCls = allDone ? 'is-done' : ((allCancelled || b.cancelCnt > 0) ? 'is-cancelled' : (b.doneCnt > 0 ? 'is-done' : 'is-err'));
+        const batchChipCls = allDone ? 'kind-batch-done' : ((allCancelled || b.cancelCnt > 0) ? 'kind-batch-cancel' : (b.doneCnt > 0 ? 'kind-batch-done' : 'kind-batch-err'));
+        const batchPillCls = allDone ? 'sp-done' : ((allCancelled || b.cancelCnt > 0) ? 'sp-cancel' : (b.doneCnt > 0 ? 'sp-done' : 'sp-err'));
+        const batchIcon = '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>';
         return `
-          <div class="job-card ${allDone ? 'is-done' : (b.doneCnt > 0 ? '' : 'is-fail')}" data-batch-ids="${idsAttr}" data-open-hist-batch="${esc(b.batchId)}">
+          <div class="job-card is-batch-card ${batchStateCls}" data-batch-ids="${idsAttr}" data-open-hist-batch="${esc(b.batchId)}">
             <div class="job-main">
               <div class="job-top">
                 <div style="display:flex; align-items:center; gap:8px; min-width:0;">
                   ${state.selectMode ? `<input type="checkbox" data-sel-batch="${idsAttr}" ${allChecked ? 'checked' : ''} style="width:16px; height:16px; accent-color:var(--crimson);">` : ''}
                   <div style="min-width:0;">
-                    <span class="mod-tag">${esc(b.modName)} · BATCH #${b.batchNum}</span>
-                    <div class="job-title">${allCancelled ? ('Cancelled Batch #' + b.batchNum) : ('Batch Conversion #' + b.batchNum)} · ${b.members.length} Files</div>
+                    <div style="display:flex; align-items:center; flex-wrap:wrap; gap:4px; margin-bottom:2px;">
+                      <span class="kind-chip ${batchChipCls}">${batchIcon}<span>Batch · ${b.members.length} Files</span></span>
+                      <span class="mod-tag">${esc(b.modName)}</span>
+                    </div>
+                    <div class="job-title">${allCancelled ? ('Cancelled Batch #' + b.batchNum) : ('Batch Conversion #' + b.batchNum)}</div>
                     <div class="job-sub">${fmtWhen(b.createdAt)}${b.totOut > 0 ? (' · ' + fmtSize(b.totOut)) : ''}</div>
                   </div>
                 </div>
-                <span class="status-pill ${allDone ? 'sp-done' : (b.doneCnt > 0 ? 'sp-wait' : 'sp-fail')}">${allDone ? 'DONE' : (allCancelled ? 'CANCELLED' : (b.doneCnt + '/' + b.members.length))}</span>
+                <span class="status-pill ${batchPillCls}">${allDone ? 'DONE' : (allCancelled ? 'CANCELLED' : (b.doneCnt + '/' + b.members.length))}</span>
               </div>
               <div class="job-metrics">
                 <span class="${b.doneCnt > 0 ? 'c-emerald' : 'c-gold'}">${esc(metricLine)}</span>
@@ -871,6 +1041,7 @@
               <div class="job-actions">
                 <button type="button" class="btn-sm primary" data-hact="open-hist-batch" data-bid="${esc(b.batchId)}">Open Batch (${b.members.length}) ↗</button>
                 ${(allCancelled || b.cancelCnt > 0 || b.failCnt > 0) ? `<button type="button" class="btn-sm" data-qact="resume-cancelled-batch" data-ids="${idsAttr}">▶ Resume Unfinished</button>` : ''}
+                ${allCancelled ? `<button type="button" class="btn-sm" style="border-color:rgba(219,10,64,0.5); color:var(--crimson);" data-hact="delete-batch" data-ids="${idsAttr}">Delete</button>` : (b.cancelCnt > 0 ? `<button type="button" class="btn-sm" style="border-color:rgba(219,10,64,0.5); color:var(--crimson);" data-hact="delete-batch" data-ids="${esc(JSON.stringify(b.members.filter(m => m.status === 'cancelled').map(m => m.id)))}">Delete Cancelled (${b.cancelCnt})</button>` : '')}
               </div>
             </div>
           </div>
@@ -1126,6 +1297,7 @@
 
       addInfoRow('Decode Engine', ri.decodeMode || 'Software (CPU)', (ri.decodeMode || '').includes('Hardware') ? 'changed' : '');
       addInfoRow('Encode Engine', ri.encodeMode || 'Software (CPU)', (ri.encodeMode || '').includes('Hardware') ? 'changed' : '');
+      if (ri.fallbackReason) addInfoRow('Auto-Adjusted', ri.fallbackReason, 'changed');
       addInfoRow('Time Taken', fmtElapsedMs(ri.elapsedMs), 'changed');
       if (Number(ri.avgFps) > 0 || ri.avgSpeed) {
         const spTxt = [Number(ri.avgFps) > 0 ? (Number(ri.avgFps).toFixed(1) + ' fps') : '', ri.avgSpeed || ''].filter(Boolean).join(' · ');
@@ -1390,8 +1562,6 @@
           const idsStr = qa.getAttribute('data-ids') || '';
           if (idsStr && typeof window.AndroidBridge.cancelBatchJobs === 'function') {
             window.AndroidBridge.cancelBatchJobs(idsStr);
-          } else if (typeof window.AndroidBridge.cancelAllActiveJobs === 'function') {
-            window.AndroidBridge.cancelAllActiveJobs();
           }
           showToast('Stopped batch queue');
           loadJobsFromNative();
@@ -1456,6 +1626,20 @@
         if (act === 'close-hist-batch') {
           state.activeHistoryBatchId = null;
           render();
+          return;
+        }
+        if (act === 'delete-batch') {
+          let delIds = [];
+          try { delIds = JSON.parse(ha.getAttribute('data-ids') || '[]'); } catch (_) {}
+          if (Array.isArray(delIds) && delIds.length && window.AndroidBridge) {
+            if (typeof window.AndroidBridge.deleteJobsBatch === 'function') {
+              window.AndroidBridge.deleteJobsBatch(JSON.stringify(delIds), false);
+            } else if (typeof window.AndroidBridge.deleteJob === 'function') {
+              delIds.forEach(jid => { try { window.AndroidBridge.deleteJob(jid, false); } catch (_) {} });
+            }
+            showToast('Deleted ' + delIds.length + ' cancelled item' + (delIds.length === 1 ? '' : 's'));
+            loadJobsFromNative();
+          }
           return;
         }
         const id = ha.getAttribute('data-id');
