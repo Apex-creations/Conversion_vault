@@ -734,14 +734,16 @@ class ConversionForegroundService : Service() {
             }
         }
 
-        activePipelineMode = when {
-            normalizedArgs.contains("-c copy") || (normalizedArgs.contains("-c:v copy") && normalizedArgs.contains("-c:a copy")) -> "Stream Copy (Direct)"
-            normalizedArgs.contains("-c:v copy") && normalizedArgs.contains("-an") -> "Video: Copy · Audio: Muted"
-            normalizedArgs.contains("-c:v copy") -> "Video: Copy · Audio: SW"
-            else -> "Decode: SW · Encode: SW"
+        if (!(isVideoReencode && useHwDecode)) {
+            activePipelineMode = when {
+                normalizedArgs.contains("-c copy") || (normalizedArgs.contains("-c:v copy") && normalizedArgs.contains("-c:a copy")) -> "Stream Copy (Direct)"
+                normalizedArgs.contains("-c:v copy") && normalizedArgs.contains("-an") -> "Video: Copy · Audio: Muted"
+                normalizedArgs.contains("-c:v copy") -> "Video: Copy · Audio: SW"
+                else -> "Decode: SW · Encode: SW"
+            }
+            jobPipelineModes[job.id] = activePipelineMode
+            emitEvent("job_progress", job.id, 1, 0f, activePipelineMode)
         }
-        jobPipelineModes[job.id] = activePipelineMode
-        emitEvent("job_progress", job.id, 1, 0f, activePipelineMode)
 
         // Universal FFmpeg command sanitizer for AV1, VP9, 24-bit Audio, and MP4/Opus muxing
         var safeArgs = normalizedArgs

@@ -1858,11 +1858,15 @@ class AndroidBridge(
                 putString("default_threads", o.getString("defaultThreads"))
                 putBoolean("user_customized_settings", true)
             }
-            if (o.has("hwPreference")) {
+            // Only apply legacy hwPreference to decode/encode if NEITHER new hybrid key is present
+            if (o.has("hwPreference") && !o.has("decodePreference") && !o.has("encodePreference")) {
                 val hp = o.getString("hwPreference")
                 putString("hw_preference", hp)
-                if (!o.has("decodePreference")) putString("decode_preference", if (hp == "hw_fast") "hw" else "sw")
-                if (!o.has("encodePreference")) putString("encode_preference", if (hp == "hw_fast") "hw" else "sw")
+                putString("decode_preference", if (hp == "hw_fast") "hw" else "sw")
+                putString("encode_preference", if (hp == "hw_fast") "hw" else "sw")
+                putBoolean("user_customized_settings", true)
+            } else if (o.has("hwPreference")) {
+                putString("hw_preference", o.getString("hwPreference"))
                 putBoolean("user_customized_settings", true)
             }
             if (o.has("decodePreference")) {

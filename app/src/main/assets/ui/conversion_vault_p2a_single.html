@@ -817,7 +817,7 @@
       ENC_ENV.decPref = (mode === 'sw') ? 'sw' : 'hw';
       try {
         if (window.AndroidBridge && typeof window.AndroidBridge.saveSettings === 'function') {
-          window.AndroidBridge.saveSettings(JSON.stringify({ decodePreference: ENC_ENV.decPref }));
+          window.AndroidBridge.saveSettings(JSON.stringify({ decodePreference: ENC_ENV.decPref, encodePreference: ENC_ENV.encPref }));
         }
       } catch (_) {}
       ensureSingleFileProbed();
@@ -833,7 +833,7 @@
       ENC_ENV.hwPref = m === 'hw' ? 'hw_fast' : 'sw_quality';
       try {
         if (window.AndroidBridge && typeof window.AndroidBridge.saveSettings === 'function') {
-          window.AndroidBridge.saveSettings(JSON.stringify({ encodePreference: ENC_ENV.encPref, hwPreference: ENC_ENV.hwPref }));
+          window.AndroidBridge.saveSettings(JSON.stringify({ decodePreference: ENC_ENV.decPref, encodePreference: ENC_ENV.encPref, hwPreference: ENC_ENV.hwPref }));
         }
       } catch (_) {}
       ensureSingleFileProbed();

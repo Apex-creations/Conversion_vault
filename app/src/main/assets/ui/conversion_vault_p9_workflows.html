@@ -133,12 +133,19 @@
 
     .wf-list { display: flex; flex-direction: column; gap: 11px; }
     .wf-card {
-      background: var(--surface); border: 1px solid rgba(252, 209, 22, 0.35);
-      border-left: 3px solid var(--gold); border-radius: var(--radius);
+      background: var(--surface); border: 1.5px solid rgba(16, 185, 129, 0.58);
+      background: linear-gradient(180deg, rgba(16, 185, 129, 0.085), var(--surface) 58%);
+      box-shadow: inset 3px 0 0 var(--emerald); border-radius: var(--radius);
       padding: 13px; display: flex; flex-direction: column; gap: 10px;
       transition: border-color 0.15s ease;
     }
-    .wf-card.is-selected { border-color: var(--gold) !important; box-shadow: 0 0 0 1px rgba(252,209,22,0.35); }
+    .wf-card.is-red {
+      border: 1.5px solid rgba(219, 10, 64, 0.62);
+      background: linear-gradient(180deg, rgba(219, 10, 64, 0.095), var(--surface) 58%);
+      box-shadow: inset 3px 0 0 var(--crimson);
+    }
+    .wf-card.is-selected { box-shadow: 0 0 0 2px var(--gold) !important; }
+    .wf-route-skip { color: var(--muted); opacity: 0.72; font-style: italic; }
     .wf-sel-chk { width: 17px; height: 17px; accent-color: var(--gold); cursor: pointer; flex-shrink: 0; margin-right: 4px; }
 
     .wf-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
@@ -472,7 +479,7 @@
             <label for="m-vid-preset">Video Preset</label>
             <select id="m-vid-preset"></select>
           </div>
-          <div class="field">
+          <div class="field" id="m-vid-dir-wrap">
             <label>Video Output Folder</label>
             <div class="folder-pick-row">
               <div class="folder-path-inp" id="m-vid-dir-lbl">Default (ConversionVault/Vault_Core/Videos)</div>
@@ -489,7 +496,7 @@
             <label for="m-aud-preset">Audio Preset</label>
             <select id="m-aud-preset"></select>
           </div>
-          <div class="field">
+          <div class="field" id="m-aud-dir-wrap">
             <label>Audio Output Folder</label>
             <div class="folder-pick-row">
               <div class="folder-path-inp" id="m-aud-dir-lbl">Default (ConversionVault/Vault_Core/Audios)</div>
@@ -506,7 +513,7 @@
             <label for="m-img-preset">Image Preset</label>
             <select id="m-img-preset"></select>
           </div>
-          <div class="field">
+          <div class="field" id="m-img-dir-wrap">
             <label>Image Output Folder</label>
             <div class="folder-pick-row">
               <div class="folder-path-inp" id="m-img-dir-lbl">Default (ConversionVault/Vault_Core/Images)</div>
@@ -727,6 +734,21 @@
         document.getElementById('m-skip-mb-wrap').classList.toggle('hidden', skRule !== 'smaller_than');
       }
 
+      function syncRouteFolderVisibility() {
+        const pairs = [
+          ['m-vid-preset', 'm-vid-dir-wrap'],
+          ['m-aud-preset', 'm-aud-dir-wrap'],
+          ['m-img-preset', 'm-img-dir-wrap']
+        ];
+        pairs.forEach(([selId, wrapId]) => {
+          const sel = document.getElementById(selId);
+          const wrap = document.getElementById(wrapId);
+          if (sel && wrap) {
+            wrap.classList.toggle('hidden', sel.value === '__skip__');
+          }
+        });
+      }
+
       function openModal(wf) {
         editingId = wf ? wf.id : null;
         document.getElementById('m-title').textContent = wf ? 'Edit Workflow' : 'Create New Workflow';
@@ -747,6 +769,7 @@
         document.getElementById('m-skip-mb').value = rules.skipSmallerMB || 5;
         document.getElementById('m-source-action').value = rules.sourceAction || 'keep';
         syncRuleExtraFields();
+        syncRouteFolderVisibility();
         document.getElementById('wf-modal').classList.remove('hidden');
       }
 
@@ -900,7 +923,11 @@
           else if (rules.skipRule === 'smaller_than') rulePills.push('<span class="rule-pill">Skip &lt; ' + escHtml(rules.skipSmallerMB || 5) + ' MB</span>');
           if (rules.sourceAction === 'delete_after_verify') rulePills.push('<span class="rule-pill" style="color:#fda4af; border-color:rgba(219,10,64,0.4);">Delete Source After Export</span>');
 
-          return '<article class="wf-card' + (isSel ? ' is-selected' : '') + '" data-wf-id="' + escHtml(w.id) + '">' +
+          const vSkip = !w.video || !w.video.presetId || w.video.presetId === '__skip__';
+          const aSkip = !w.audio || !w.audio.presetId || w.audio.presetId === '__skip__';
+          const iSkip = !w.image || !w.image.presetId || w.image.presetId === '__skip__';
+          const isRedCard = showTrash || (vSkip && aSkip && iSkip) || rules.sourceAction === 'delete_after_verify';
+          return '<article class="wf-card' + (isRedCard ? ' is-red' : '') + (isSel ? ' is-selected' : '') + '" data-wf-id="' + escHtml(w.id) + '">' +
             '<div class="wf-top">' +
               '<div style="display:flex; align-items:flex-start; gap:6px; min-width:0; flex:1;">' +
                 (selectMode ? '<input type="checkbox" class="wf-sel-chk" data-act="sel-wf" data-id="' + escHtml(w.id) + '"' + (isSel ? ' checked' : '') + '>' : '') +
@@ -911,9 +938,9 @@
               '</div>' +
             '</div>' +
             '<div class="wf-routes">' +
-              '<div class="wf-route-row"><span class="cat-pill cp-video">VIDEO</span><span class="wf-route-txt">' + escHtml(vName) + ' <span class="wf-route-dir">→ ' + escHtml(vDir) + '</span></span></div>' +
-              '<div class="wf-route-row"><span class="cat-pill cp-audio">AUDIO</span><span class="wf-route-txt">' + escHtml(aName) + ' <span class="wf-route-dir">→ ' + escHtml(aDir) + '</span></span></div>' +
-              '<div class="wf-route-row"><span class="cat-pill cp-image">IMAGE</span><span class="wf-route-txt">' + escHtml(iName) + ' <span class="wf-route-dir">→ ' + escHtml(iDir) + '</span></span></div>' +
+              '<div class="wf-route-row"><span class="cat-pill cp-video">VIDEO</span><span class="wf-route-txt' + (vSkip ? ' wf-route-skip' : '') + '">' + (vSkip ? 'Skipped (Not Converted)' : (escHtml(vName) + ' <span class="wf-route-dir">→ ' + escHtml(vDir) + '</span>')) + '</span></div>' +
+              '<div class="wf-route-row"><span class="cat-pill cp-audio">AUDIO</span><span class="wf-route-txt' + (aSkip ? ' wf-route-skip' : '') + '">' + (aSkip ? 'Skipped (Not Converted)' : (escHtml(aName) + ' <span class="wf-route-dir">→ ' + escHtml(aDir) + '</span>')) + '</span></div>' +
+              '<div class="wf-route-row"><span class="cat-pill cp-image">IMAGE</span><span class="wf-route-txt' + (iSkip ? ' wf-route-skip' : '') + '">' + (iSkip ? 'Skipped (Not Converted)' : (escHtml(iName) + ' <span class="wf-route-dir">→ ' + escHtml(iDir) + '</span>')) + '</span></div>' +
             '</div>' +
             (rulePills.length ? '<div class="wf-rules-row">' + rulePills.join('') + '</div>' : '') +
             '<div class="wf-actions">' +
@@ -960,6 +987,10 @@
 
       document.getElementById('m-fname-rule').addEventListener('change', syncRuleExtraFields);
       document.getElementById('m-skip-rule').addEventListener('change', syncRuleExtraFields);
+      ['m-vid-preset', 'm-aud-preset', 'm-img-preset'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.addEventListener('change', syncRouteFolderVisibility);
+      });
 
       document.querySelectorAll('[data-pick-dir]').forEach(btn => {
         btn.addEventListener('click', () => {
@@ -997,9 +1028,9 @@
           id: editingId || ('wf_' + now + '_' + Math.random().toString(36).slice(2, 6)),
           name: name,
           desc: desc,
-          video: { presetId: document.getElementById('m-vid-preset').value || '__skip__', outputDir: draftDirs.video || '' },
-          audio: { presetId: document.getElementById('m-aud-preset').value || '__skip__', outputDir: draftDirs.audio || '' },
-          image: { presetId: document.getElementById('m-img-preset').value || '__skip__', outputDir: draftDirs.image || '' },
+          video: (function(){ const p = document.getElementById('m-vid-preset').value || '__skip__'; return { presetId: p, outputDir: p === '__skip__' ? '' : (draftDirs.video || '') }; })(),
+          audio: (function(){ const p = document.getElementById('m-aud-preset').value || '__skip__'; return { presetId: p, outputDir: p === '__skip__' ? '' : (draftDirs.audio || '') }; })(),
+          image: (function(){ const p = document.getElementById('m-img-preset').value || '__skip__'; return { presetId: p, outputDir: p === '__skip__' ? '' : (draftDirs.image || '') }; })(),
           rules: {
             filenameRule: document.getElementById('m-fname-rule').value || 'keep',
             customSuffix: (document.getElementById('m-custom-suffix').value || '').trim(),

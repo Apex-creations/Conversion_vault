@@ -1145,7 +1145,7 @@
       BATCH_ENC_ENV.decPref = (mode === 'sw') ? 'sw' : 'hw';
       try {
         if (window.AndroidBridge && typeof window.AndroidBridge.saveSettings === 'function') {
-          window.AndroidBridge.saveSettings(JSON.stringify({ decodePreference: BATCH_ENC_ENV.decPref }));
+          window.AndroidBridge.saveSettings(JSON.stringify({ decodePreference: BATCH_ENC_ENV.decPref, encodePreference: BATCH_ENC_ENV.encPref }));
         }
       } catch (_) {}
       renderAll();
@@ -1159,7 +1159,7 @@
       BATCH_ENC_ENV.hwPref = m === 'hw' ? 'hw_fast' : 'sw_quality';
       try {
         if (window.AndroidBridge && typeof window.AndroidBridge.saveSettings === 'function') {
-          window.AndroidBridge.saveSettings(JSON.stringify({ encodePreference: BATCH_ENC_ENV.encPref, hwPreference: BATCH_ENC_ENV.hwPref }));
+          window.AndroidBridge.saveSettings(JSON.stringify({ decodePreference: BATCH_ENC_ENV.decPref, encodePreference: BATCH_ENC_ENV.encPref, hwPreference: BATCH_ENC_ENV.hwPref }));
         }
       } catch (_) {}
       renderAll();

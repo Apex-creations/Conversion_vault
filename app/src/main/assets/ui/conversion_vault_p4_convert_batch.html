@@ -591,8 +591,9 @@
     let activeJobId = '';
     let lastJob = null;
     let pollTimer = null;
-    let batchStartAt = Date.now();
+    let batchStartAt = null;
     let liveFilePct = 0;
+    let lastBatchJobsSnapshot = [];
     const fileStartAtMap = {};
     let batchFinished = false;
     const etaCache = {};
@@ -603,12 +604,34 @@
       const c = etaCache[k];
       const effPct = Math.max(c.maxPct, Number(pct) || 0);
       c.maxPct = effPct;
-      if (effPct >= 1 && elapsedSec >= 1) {
+      if (effPct >= 0.15 && elapsedSec >= 1) {
         const rawRem = Math.max(0, (elapsedSec / effPct) * (100 - effPct));
-        c.emaSec = (c.emaSec === null) ? rawRem : (c.emaSec * 0.72 + rawRem * 0.28);
+        c.emaSec = (c.emaSec === null) ? rawRem : (c.emaSec * 0.68 + rawRem * 0.32);
         c.text = 'ETA ' + fmtClock(Math.round(c.emaSec));
       }
       return c.text || 'Calculating ETA...';
+    }
+
+    function computeWeightedBatchPct(jobs, curJobId, curPctOverride) {
+      if (!Array.isArray(jobs) || jobs.length === 0) return 0;
+      let totalW = 0;
+      let doneW = 0;
+      jobs.forEach(j => {
+        if (!j) return;
+        const w = (Number(j.inputSizeBytes) > 0) ? Number(j.inputSizeBytes) : 1000000;
+        totalW += w;
+        const st = String(j.status || '').toUpperCase();
+        if (st === 'DONE' || st === 'FAILED' || st === 'CANCELLED') {
+          doneW += w;
+        } else if (st === 'RUNNING') {
+          const p = (curJobId && String(j.id) === String(curJobId) && curPctOverride != null)
+            ? curPctOverride
+            : (parseFloat(j.progressPct) || 0);
+          doneW += w * (Math.max(0, Math.min(99, p)) / 100);
+        }
+      });
+      if (totalW <= 0) return 0;
+      return Math.max(0, Math.min(99.5, (doneW / totalW) * 100));
     }
 
     const OLED_CIRC = 578.05;
@@ -973,11 +996,14 @@
           if (typeof window.cvHaptic === 'function') window.cvHaptic('tick');
         }
 
-        const curFileFrac = (activeBatchJob && activeBatchJob.status === 'RUNNING')
-          ? (Math.max(0, Math.min(99, liveFilePct || parseInt(activeBatchJob.progressPct, 10) || 0)) / 100)
-          : 0;
-        const overallPct = allDone ? 100 : Math.max(0, Math.min(99, Math.round(((doneCnt + failCnt + curFileFrac) / total) * 100)));
-        const overallElapsedSec = Math.max(0, Math.floor((Date.now() - batchStartAt) / 1000));
+        lastBatchJobsSnapshot = batchJobs;
+        const batchIsWaitingInQueue = (!allDone && runningCnt === 0 && doneCnt === 0 && failCnt === 0 && queuedCnt > 0);
+        if (!batchIsWaitingInQueue && batchStartAt === null) {
+          batchStartAt = Date.now();
+        }
+        const overallFloatPct = allDone ? 100 : (batchIsWaitingInQueue ? 0 : computeWeightedBatchPct(batchJobs, activeJobId, liveFilePct));
+        const overallPct = allDone ? 100 : Math.max(0, Math.min(99, Math.round(overallFloatPct)));
+        const overallElapsedSec = (batchStartAt === null || batchIsWaitingInQueue) ? 0 : Math.max(0, Math.floor((Date.now() - batchStartAt) / 1000));
 
         const ovHero = document.getElementById('batch-overall-hero');
         const ovEye = document.getElementById('overall-eyebrow');
@@ -1007,7 +1033,8 @@
         if (ovElap) ovElap.textContent = 'Elapsed ' + fmtClock(overallElapsedSec);
         if (ovEta) {
           if (allDone) ovEta.textContent = 'Completed ✓';
-          else ovEta.textContent = computeStableEta('overall_batch', overallPct, overallElapsedSec);
+          else if (batchIsWaitingInQueue) ovEta.textContent = 'Queued · Waiting in background';
+          else ovEta.textContent = computeStableEta('overall_batch', overallFloatPct, overallElapsedSec);
         }
         if (nowEye) nowEye.textContent = allDone ? '✓ LAST CONVERTED FILE' : ('▶ NOW CONVERTING (FILE ' + curPos + ' OF ' + total + ')');
         if (nowIdx) nowIdx.textContent = allDone ? (total + ' / ' + total) : ('#' + curPos + ' of ' + total);
@@ -1194,8 +1221,23 @@
         const szEl = document.getElementById('tele-size');
         const frEl = document.getElementById('tele-frames');
         const etaEl = document.getElementById('pit-eta');
+        liveFilePct = pct;
+        if (batchStartAt === null) batchStartAt = Date.now();
         if (pctEl) pctEl.textContent = pct + '%';
         if (fillEl) fillEl.style.width = Math.max(3, pct) + '%';
+        if (lastBatchJobsSnapshot.length > 0 && !batchFinished) {
+          const ovFloat = computeWeightedBatchPct(lastBatchJobsSnapshot, activeJobId, pct);
+          const ovInt = Math.max(0, Math.min(99, Math.round(ovFloat)));
+          const ovElapSec = Math.max(0, Math.floor((Date.now() - batchStartAt) / 1000));
+          const ovPctEl = document.getElementById('overall-pct');
+          const ovFillEl = document.getElementById('overall-fill');
+          const ovElapEl = document.getElementById('overall-elapsed');
+          const ovEtaEl = document.getElementById('overall-eta');
+          if (ovPctEl) ovPctEl.textContent = ovInt + '%';
+          if (ovFillEl) ovFillEl.style.width = Math.max(2, ovInt) + '%';
+          if (ovElapEl) ovElapEl.textContent = 'Elapsed ' + fmtClock(ovElapSec);
+          if (ovEtaEl) ovEtaEl.textContent = computeStableEta('overall_batch', ovFloat, ovElapSec);
+        }
         const qBox = document.getElementById('queue-wait-banner');
         if (qBox) qBox.classList.add('hidden');
         document.querySelectorAll('.pit-top, .master-track, .batch-track').forEach(el => el.classList.remove('is-queued-shadow'));
