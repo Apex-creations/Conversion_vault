@@ -495,6 +495,7 @@
       } catch(e) {}
     })();
   </script>
+  <link rel="stylesheet" href="vault-ui.css">
 </head>
 <body>
   <div class="app-frame">
@@ -1090,11 +1091,11 @@
                   <span>${esc(q.speed)}</span>
                   <span style="word-break:break-all;">→ ${esc(q.dest)}</span>
                 </div>
-                <div class="job-actions">
-                  ${(isRun || q.inputExists !== false) ? `<button type="button" class="btn-sm primary" data-qact="open" data-id="${esc(q.id)}">Open Engine ↗</button>` : ''}
-                  <button type="button" class="btn-sm" data-qact="folder" data-id="${esc(q.id)}">File Manager ↗</button>
-                  ${(isPaused && q.inputExists !== false) ? `<button type="button" class="btn-sm primary" data-qact="resume" data-id="${esc(q.id)}">▶ Restart</button>` : ''}
-                  <button type="button" class="btn-sm" style="border-color:rgba(219,10,64,0.45); color:var(--crimson);" data-qact="${(!isRun && q.inputExists === false) ? 'remove-missing' : 'cancel'}" data-id="${esc(q.id)}">${(!isRun && q.inputExists === false) ? 'Remove' : '■ Stop'}</button>
+                <div class="job-actions qh-primary-row">
+                  ${(isRun || q.inputExists !== false) ? `<button type="button" class="btn-sm primary" data-qact="open" data-id="${esc(q.id)}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg><span>Open Engine</span></button>` : ''}
+                  ${(isPaused && q.inputExists !== false) ? `<button type="button" class="btn-sm primary" data-qact="resume" data-id="${esc(q.id)}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg><span>Restart</span></button>` : ''}
+                  <button type="button" class="btn-sm" data-qact="folder" data-id="${esc(q.id)}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg><span>Folder</span></button>
+                  <button type="button" class="btn-sm" style="background:var(--crimson-soft); border-color:rgba(219,10,64,0.45); color:var(--crimson);" data-qact="${(!isRun && q.inputExists === false) ? 'remove-missing' : 'cancel'}" data-id="${esc(q.id)}"><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="16" height="16" rx="2"/></svg><span>${(!isRun && q.inputExists === false) ? 'Remove' : 'Stop'}</span></button>
                 </div>
               </div>
             </div>
@@ -1150,30 +1151,30 @@
               <div class="job-metrics">
                 <span class="${h.status === 'done' ? 'c-emerald' : 'c-gold'}">${esc(h.delta)}</span>
               </div>`}
-              <div class="job-actions">
-                ${(h.status === 'done' && !fileMissing) ? `<button type="button" class="btn-sm primary" data-hact="open" data-id="${esc(h.id)}">Open ▶</button>` : ''}
-                ${(h.status === 'done' && !fileMissing) ? `<button type="button" class="btn-sm" style="border-color:rgba(16,185,129,0.45); color:#34d399;" data-hact="rename" data-id="${esc(h.id)}">Rename ✎</button>` : ''}
-                ${h.status === 'done' ? `<button type="button" class="btn-sm" style="border-color:rgba(252,209,22,0.45); color:var(--gold-text);" data-hact="compare" data-id="${esc(h.id)}">Compare ⇄</button>` : ''}
-                ${h.status === 'done' ? `<button type="button" class="btn-sm" style="border-color:rgba(56,189,248,0.45); color:#38bdf8;" data-hact="runinfo" data-id="${esc(h.id)}">Conversion Info ℹ</button>` : ''}
-                <button type="button" class="btn-sm" style="border-color:rgba(168,85,247,0.48); color:#c084fc;" data-hact="check-preset" data-id="${esc(h.id)}">Check Preset ✦</button>
-                ${(h.status === 'done' && !fileMissing) ? `<button type="button" class="btn-sm" data-hact="share" data-id="${esc(h.id)}">Share ↗</button>` : ''}
-                ${h.status === 'done' ? `<button type="button" class="btn-sm" data-hact="folder" data-id="${esc(h.id)}">File Manager ↗</button>` : ''}
-                ${(fileMissing && h.inputExists) ? `<button type="button" class="btn-sm primary" data-qact="resume" data-id="${esc(h.id)}">▶ Convert Again</button>` : ''}
-                ${fileMissing ? `<button type="button" class="btn-sm" style="border-color:rgba(219,10,64,0.5); color:var(--crimson);" data-hact="delete" data-id="${esc(h.id)}">Remove Log</button>` : ''}
-                ${(h.status !== 'done' && h.inputExists !== false) ? `<button type="button" class="btn-sm primary" data-qact="resume" data-id="${esc(h.id)}">▶ Resume</button>` : ''}
-                ${h.status !== 'done' ? `<button type="button" class="btn-sm" style="border-color:rgba(219,10,64,0.5); color:var(--crimson);" data-hact="delete" data-id="${esc(h.id)}">Delete</button>` : ''}
-                <button type="button" class="btn-sm" data-hact="toggle" data-id="${esc(h.id)}">${h.open ? 'Hide ▴' : 'Details ▾'}</button>
+              <div class="job-actions qh-primary-row">
+                ${(h.status === 'done' && !fileMissing) ? `<button type="button" class="btn-sm primary" data-hact="open" data-id="${esc(h.id)}"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg><span>Open</span></button>` : ''}
+                ${(h.status === 'done' && !fileMissing) ? `<button type="button" class="btn-sm" data-hact="share" data-id="${esc(h.id)}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg><span>Share</span></button>` : ''}
+                ${(fileMissing && h.inputExists) ? `<button type="button" class="btn-sm primary" data-qact="resume" data-id="${esc(h.id)}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg><span>Convert Again</span></button>` : ''}
+                ${(h.status !== 'done' && h.inputExists !== false) ? `<button type="button" class="btn-sm primary" data-qact="resume" data-id="${esc(h.id)}"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg><span>Resume</span></button>` : ''}
+                ${(fileMissing || h.status !== 'done') ? `<button type="button" class="btn-sm" style="background:rgba(168,85,247,0.12); border-color:rgba(168,85,247,0.42); color:#c084fc;" data-hact="check-preset" data-id="${esc(h.id)}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg><span>Preset</span></button>` : ''}
+                ${(fileMissing || h.status !== 'done') ? `<button type="button" class="btn-sm" style="background:var(--crimson-soft); border-color:rgba(219,10,64,0.45); color:var(--crimson);" data-hact="delete" data-id="${esc(h.id)}"><span>${fileMissing ? 'Remove Log' : 'Delete'}</span></button>` : ''}
+                <button type="button" class="btn-sm qh-more-btn ${h.open ? 'is-open' : ''}" data-hact="toggle" data-id="${esc(h.id)}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg><span>${h.open ? 'Less ▴' : 'More ▾'}</span></button>
               </div>
             </div>
             ${h.open ? `
               <div class="hist-drawer">
-                ${h.presetName ? `<div><strong>Preset Used:</strong> ${esc(h.presetName)}</div>` : ''}
-                <div style="word-break:break-all;"><strong>${fileMissing ? 'Last Saved Path (Missing):' : 'Saved To:'}</strong> ${esc(h.dest)}</div>
-                <div class="cmd-box" style="word-break:break-word;">${esc(h.cmd)}</div>
-                <div style="display:flex; justify-content:flex-end; gap:8px;">
-                  <button type="button" class="btn-sm" data-hact="delete" data-id="${esc(h.id)}">Remove Log</button>
-                  ${(h.status === 'done' && !fileMissing) ? `<button type="button" class="btn-sm" style="border-color:rgba(219,10,64,0.5); color:var(--crimson);" data-hact="delfile" data-id="${esc(h.id)}">Delete File</button>` : ''}
+                <div class="cv-action-grid">
+                  <button type="button" class="cv-tile-btn t-purple" data-hact="check-preset" data-id="${esc(h.id)}"><span class="cv-tile-ico"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></span><span>Check Preset</span></button>
+                  ${(h.status === 'done' && !fileMissing) ? `<button type="button" class="cv-tile-btn t-emerald" data-hact="rename" data-id="${esc(h.id)}"><span class="cv-tile-ico"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg></span><span>Rename File</span></button>` : ''}
+                  ${h.status === 'done' ? `<button type="button" class="cv-tile-btn t-gold" data-hact="compare" data-id="${esc(h.id)}"><span class="cv-tile-ico"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg></span><span>Compare</span></button>` : ''}
+                  ${h.status === 'done' ? `<button type="button" class="cv-tile-btn t-blue" data-hact="runinfo" data-id="${esc(h.id)}"><span class="cv-tile-ico"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></span><span>Run Info</span></button>` : ''}
+                  ${h.status === 'done' ? `<button type="button" class="cv-tile-btn" data-hact="folder" data-id="${esc(h.id)}"><span class="cv-tile-ico"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></span><span>File Manager</span></button>` : ''}
+                  <button type="button" class="cv-tile-btn" data-hact="delete" data-id="${esc(h.id)}"><span class="cv-tile-ico"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span><span>Remove Log</span></button>
+                  ${(h.status === 'done' && !fileMissing) ? `<button type="button" class="cv-tile-btn t-crimson" data-hact="delfile" data-id="${esc(h.id)}"><span class="cv-tile-ico"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg></span><span>Delete File</span></button>` : ''}
                 </div>
+                ${h.presetName ? `<div style="font-size:11.5px;"><strong>Preset Used:</strong> ${esc(h.presetName)}</div>` : ''}
+                <div style="font-size:11.5px; word-break:break-all;"><strong>${fileMissing ? 'Last Saved Path (Missing):' : 'Saved To:'}</strong> ${esc(h.dest)}</div>
+                <div class="cmd-box" style="word-break:break-word;">${esc(h.cmd)}</div>
               </div>
             ` : ''}
           </div>
@@ -1294,11 +1295,11 @@
               <div class="job-metrics">
                 <span class="${b.doneCnt > 0 ? 'c-emerald' : 'c-gold'}">${esc(metricLine)}</span>
               </div>
-              <div class="job-actions">
-                <button type="button" class="btn-sm primary" data-hact="open-hist-batch" data-bid="${esc(b.batchId)}">Open Batch (${b.members.length}) ↗</button>
-                <button type="button" class="btn-sm" style="border-color:rgba(168,85,247,0.48); color:#c084fc;" data-hact="check-batch-presets" data-bid="${esc(b.batchId)}">Check Presets ✦</button>
-                ${(allCancelled || b.cancelCnt > 0 || b.failCnt > 0) ? `<button type="button" class="btn-sm" data-qact="resume-cancelled-batch" data-ids="${idsAttr}">▶ Resume Unfinished</button>` : ''}
-                ${allCancelled ? `<button type="button" class="btn-sm" style="border-color:rgba(219,10,64,0.5); color:var(--crimson);" data-hact="delete-batch" data-ids="${idsAttr}">Delete</button>` : (b.cancelCnt > 0 ? `<button type="button" class="btn-sm" style="border-color:rgba(219,10,64,0.5); color:var(--crimson);" data-hact="delete-batch" data-ids="${esc(JSON.stringify(b.members.filter(m => m.status === 'cancelled').map(m => m.id)))}">Delete Cancelled (${b.cancelCnt})</button>` : '')}
+              <div class="job-actions qh-primary-row">
+                <button type="button" class="btn-sm primary" data-hact="open-hist-batch" data-bid="${esc(b.batchId)}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg><span>Open Batch (${b.members.length})</span></button>
+                <button type="button" class="btn-sm" style="background:rgba(168,85,247,0.12); border-color:rgba(168,85,247,0.42); color:#c084fc;" data-hact="check-batch-presets" data-bid="${esc(b.batchId)}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg><span>Presets</span></button>
+                ${(allCancelled || b.cancelCnt > 0 || b.failCnt > 0) ? `<button type="button" class="btn-sm" data-qact="resume-cancelled-batch" data-ids="${idsAttr}"><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg><span>Resume</span></button>` : ''}
+                ${allCancelled ? `<button type="button" class="btn-sm" style="background:var(--crimson-soft); border-color:rgba(219,10,64,0.45); color:var(--crimson);" data-hact="delete-batch" data-ids="${idsAttr}"><span>Delete</span></button>` : (b.cancelCnt > 0 ? `<button type="button" class="btn-sm" style="background:var(--crimson-soft); border-color:rgba(219,10,64,0.45); color:var(--crimson);" data-hact="delete-batch" data-ids="${esc(JSON.stringify(b.members.filter(m => m.status === 'cancelled').map(m => m.id)))}"><span>Clear Cancelled (${b.cancelCnt})</span></button>` : '')}
               </div>
             </div>
           </div>
@@ -2164,7 +2165,13 @@
         if (cfg.codec !== 'copy') {
           addRow('Quality (CRF)', 'CRF ' + (cfg.crf != null ? cfg.crf : 20) + (cfg.rcMode === 'crf_cap' && cfg.maxrate ? (' · Cap ' + cfg.maxrate + ' Mbps') : ''), false);
           addRow('Encoder Preset', cfg.preset || 'fast', false);
+          if (cfg.profile && cfg.profile !== 'auto') addRow('Codec Profile', cfg.profile, false);
+          if (cfg.level && cfg.level !== 'auto') addRow('Codec Level', 'Level ' + cfg.level, false);
           addRow('Pixel Format', cfg.pixfmt || 'yuv420p', false);
+          if (cfg.fpsMode && cfg.fpsMode !== 'auto') addRow('Frame Timing', String(cfg.fpsMode).toUpperCase(), false);
+          if (cfg.colorSpace && cfg.colorSpace !== 'auto') addRow('Color Standard', cfg.colorSpace, false);
+          if (cfg.codecTag && cfg.codecTag !== 'auto') addRow('Codec Tag', cfg.codecTag, false);
+          if (cfg.refs && cfg.refs !== 'auto') addRow('Ref Frames', cfg.refs + ' refs', false);
           addRow('Resolution / Scale', cfg.scale || 'original', false);
           addRow('Frame Rate', cfg.fps && cfg.fps !== 'original' ? (cfg.fps + ' fps') : 'Original', false);
           addRow('GOP / Keyframes', cfg.gop || 'auto', false);
@@ -2291,7 +2298,13 @@
         if (cfg.codec !== 'copy') {
           addRow('Quality (CRF)', 'CRF ' + (cfg.crf != null ? cfg.crf : 20) + (cfg.rcMode === 'crf_cap' && cfg.maxrate ? (' · Cap ' + cfg.maxrate + ' Mbps') : ''), false);
           addRow('Encoder Preset', cfg.preset || 'fast', false);
+          if (cfg.profile && cfg.profile !== 'auto') addRow('Codec Profile', cfg.profile, false);
+          if (cfg.level && cfg.level !== 'auto') addRow('Codec Level', 'Level ' + cfg.level, false);
           addRow('Pixel Format', cfg.pixfmt || 'yuv420p', false);
+          if (cfg.fpsMode && cfg.fpsMode !== 'auto') addRow('Frame Timing', String(cfg.fpsMode).toUpperCase(), false);
+          if (cfg.colorSpace && cfg.colorSpace !== 'auto') addRow('Color Standard', cfg.colorSpace, false);
+          if (cfg.codecTag && cfg.codecTag !== 'auto') addRow('Codec Tag', cfg.codecTag, false);
+          if (cfg.refs && cfg.refs !== 'auto') addRow('Ref Frames', cfg.refs + ' refs', false);
           addRow('Resolution / Scale', cfg.scale || 'original', false);
           addRow('Frame Rate', cfg.fps && cfg.fps !== 'original' ? (cfg.fps + ' fps') : 'Original', false);
           addRow('GOP / Keyframes', cfg.gop || 'auto', false);

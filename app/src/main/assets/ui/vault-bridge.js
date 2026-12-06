@@ -1298,9 +1298,23 @@
     });
   }
 
+  function clearStalePendingPreset() {
+    try { localStorage.removeItem('cv_pending_preset'); } catch (_) {}
+    try { if (hasBridge && typeof window.AndroidBridge.setAppState === 'function') window.AndroidBridge.setAppState('cv_pending_preset', ''); } catch (_) {}
+    if (window.VaultPresets && typeof window.VaultPresets.clearPendingPreset === 'function') {
+      try { window.VaultPresets.clearPendingPreset(); } catch (_) {}
+    }
+  }
+
   function wirePage(page) {
     if (page === 'conversion_vault_p1_home.html') {
       clearActiveSelection();
+      clearStalePendingPreset();
+      if (typeof clearPendingWorkflow === 'function') clearPendingWorkflow();
+    }
+    if (page === 'conversion_vault_p2_select.html') {
+      if (!isPresetFlowMode()) clearStalePendingPreset();
+      if (!isWorkflowFlowMode() && typeof clearPendingWorkflow === 'function') clearPendingWorkflow();
     }
     wireBackButtons(page);
     syncEmptyFileState(page);
@@ -2409,6 +2423,10 @@
                 vfList.push(isPortSrc ? ('scale=' + scKey + ':-2') : ('scale=-2:' + scKey));
               } else if (scKey === '1080_v') {
                 vfList.push('scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2');
+              } else if (scKey === '1080_45') {
+                vfList.push('scale=1080:1350:force_original_aspect_ratio=decrease,pad=1080:1350:(ow-iw)/2:(oh-ih)/2');
+              } else if (scKey === '1080_sq') {
+                vfList.push('scale=1080:1080:force_original_aspect_ratio=decrease,pad=1080:1080:(ow-iw)/2:(oh-ih)/2');
               }
               if (vCfg.orient === '90cw') vfList.push('transpose=1');
               else if (vCfg.orient === '90ccw') vfList.push('transpose=2');
@@ -2429,6 +2447,28 @@
               const tuneFlag = (vCfg.tune && vCfg.tune !== 'none') ? (' -tune ' + vCfg.tune) : '';
               const maxrateFlag = (vCfg.rcMode === 'crf_cap' && Number(vCfg.maxrate) > 0) ? (' -maxrate ' + Number(vCfg.maxrate) + 'M -bufsize ' + (Number(vCfg.maxrate) * 2) + 'M') : '';
               const pixFmtEff = (vCfg.pixfmt === 'tonemap' || !vCfg.pixfmt) ? 'yuv420p' : vCfg.pixfmt;
+              const _vProf = String(vCfg.profile || 'auto').toLowerCase();
+              const profileFlag = (vCodec === 'libx264' && ['baseline', 'main', 'high', 'high10'].includes(_vProf)) ? (' -profile:v ' + _vProf)
+                : ((vCodec === 'libx265' && ['main', 'main10'].includes(_vProf)) ? (' -profile:v ' + _vProf) : '');
+              const _vLvl = String(vCfg.level || 'auto');
+              const levelFlag = (_vLvl && _vLvl !== 'auto' && (vCodec === 'libx264' || vCodec === 'libx265')) ? (' -level:v ' + _vLvl) : '';
+              const _vRefsN = parseInt(vCfg.refs, 10);
+              const refsFlag = (_vRefsN >= 1 && _vRefsN <= 16 && (vCodec === 'libx264' || vCodec === 'libx265')) ? (' -refs ' + _vRefsN) : '';
+              const _vFm = String(vCfg.fpsMode || 'auto').toLowerCase();
+              const fpsModeFlag = ['cfr', 'vfr', 'passthrough'].includes(_vFm) ? (' -fps_mode ' + _vFm) : '';
+              const _vCs = String(vCfg.colorSpace || 'auto').toLowerCase();
+              const colorFlag = _vCs === 'bt709_tv' ? ' -color_primaries bt709 -color_trc bt709 -colorspace bt709 -color_range tv'
+                : (_vCs === 'bt709_pc' ? ' -color_primaries bt709 -color_trc bt709 -colorspace bt709 -color_range pc'
+                : (_vCs === 'bt601_tv' ? ' -color_primaries smpte170m -color_trc smpte170m -colorspace smpte170m -color_range tv'
+                : (_vCs === 'bt2020_hdr' ? ' -color_primaries bt2020 -color_trc smpte2084 -colorspace bt2020nc -color_range tv' : '')));
+              const _vCt = String(vCfg.codecTag || 'auto').toLowerCase();
+              const tagFlag = (ext === 'mp4' || ext === 'mov')
+                ? ((_vCt === 'hvc1' || (_vCt === 'auto' && vCodec === 'libx265')) ? ' -tag:v hvc1'
+                  : ((_vCt === 'hev1' && vCodec === 'libx265') ? ' -tag:v hev1'
+                  : ((_vCt === 'avc1' && vCodec === 'libx264') ? ' -tag:v avc1' : '')))
+                : '';
+              const bfFlagSafe = (vCodec === 'libx264' && _vProf === 'baseline') ? '' : bfFlag;
+              const pixFmtFinal = ((_vProf === 'high10' && vCodec === 'libx264') || (_vProf === 'main10' && vCodec === 'libx265')) ? 'yuv420p10le' : pixFmtEff;
               const afList = [];
               if (vCfg.audioNorm === 'loudnorm') afList.push('loudnorm=I=-14:TP=-1.5:LRA=11');
               if (vCfg.audioGain && vCfg.audioGain !== '0dB') afList.push('volume=' + vCfg.audioGain);
@@ -2447,7 +2487,7 @@
               const swOnlyMarker = vCfg.forceSoftware ? '-cv_sw_only ' : '';
               args = vCodec === 'copy'
                 ? ('-y -i {INPUT} -c:v copy ' + aPart + afFlag + subFlag + metaFlag + fastPart + ' {OUTPUT}')
-                : (swOnlyMarker + '-y -i {INPUT} -c:v ' + vCodec + ' -pix_fmt ' + pixFmtEff + ' -crf ' + crf + maxrateFlag + ' -preset ' + preset + tuneFlag + gopFlag + bfFlag + vfFlag + fpsFlag + ' ' + aPart + afFlag + subFlag + metaFlag + fastPart + ' {OUTPUT}');
+                : (swOnlyMarker + '-y -i {INPUT} -c:v ' + vCodec + profileFlag + levelFlag + ' -pix_fmt ' + pixFmtFinal + ' -crf ' + crf + maxrateFlag + ' -preset ' + preset + tuneFlag + gopFlag + bfFlagSafe + refsFlag + vfFlag + fpsFlag + fpsModeFlag + colorFlag + tagFlag + ' ' + aPart + afFlag + subFlag + metaFlag + fastPart + ' {OUTPUT}');
               outDir = (activeWf.video && activeWf.video.outputDir) || '';
             }
 
@@ -2659,6 +2699,10 @@
               vfList.push(isPortSrc ? ('scale=' + scKey + ':-2') : ('scale=-2:' + scKey));
             } else if (scKey === '1080_v') {
               vfList.push('scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2');
+            } else if (scKey === '1080_45') {
+              vfList.push('scale=1080:1350:force_original_aspect_ratio=decrease,pad=1080:1350:(ow-iw)/2:(oh-ih)/2');
+            } else if (scKey === '1080_sq') {
+              vfList.push('scale=1080:1080:force_original_aspect_ratio=decrease,pad=1080:1080:(ow-iw)/2:(oh-ih)/2');
             }
             if (vCfg.orient === '90cw') vfList.push('transpose=1');
             else if (vCfg.orient === '90ccw') vfList.push('transpose=2');
@@ -2679,6 +2723,28 @@
             const tuneFlag = (vCfg.tune && vCfg.tune !== 'none') ? (' -tune ' + vCfg.tune) : '';
             const maxrateFlag = (vCfg.rcMode === 'crf_cap' && Number(vCfg.maxrate) > 0) ? (' -maxrate ' + Number(vCfg.maxrate) + 'M -bufsize ' + (Number(vCfg.maxrate) * 2) + 'M') : '';
             const pixFmtEff = (vCfg.pixfmt === 'tonemap' || !vCfg.pixfmt) ? 'yuv420p' : vCfg.pixfmt;
+            const _vProf = String(vCfg.profile || 'auto').toLowerCase();
+            const profileFlag = (vCodec === 'libx264' && ['baseline', 'main', 'high', 'high10'].includes(_vProf)) ? (' -profile:v ' + _vProf)
+              : ((vCodec === 'libx265' && ['main', 'main10'].includes(_vProf)) ? (' -profile:v ' + _vProf) : '');
+            const _vLvl = String(vCfg.level || 'auto');
+            const levelFlag = (_vLvl && _vLvl !== 'auto' && (vCodec === 'libx264' || vCodec === 'libx265')) ? (' -level:v ' + _vLvl) : '';
+            const _vRefsN = parseInt(vCfg.refs, 10);
+            const refsFlag = (_vRefsN >= 1 && _vRefsN <= 16 && (vCodec === 'libx264' || vCodec === 'libx265')) ? (' -refs ' + _vRefsN) : '';
+            const _vFm = String(vCfg.fpsMode || 'auto').toLowerCase();
+            const fpsModeFlag = ['cfr', 'vfr', 'passthrough'].includes(_vFm) ? (' -fps_mode ' + _vFm) : '';
+            const _vCs = String(vCfg.colorSpace || 'auto').toLowerCase();
+            const colorFlag = _vCs === 'bt709_tv' ? ' -color_primaries bt709 -color_trc bt709 -colorspace bt709 -color_range tv'
+              : (_vCs === 'bt709_pc' ? ' -color_primaries bt709 -color_trc bt709 -colorspace bt709 -color_range pc'
+              : (_vCs === 'bt601_tv' ? ' -color_primaries smpte170m -color_trc smpte170m -colorspace smpte170m -color_range tv'
+              : (_vCs === 'bt2020_hdr' ? ' -color_primaries bt2020 -color_trc smpte2084 -colorspace bt2020nc -color_range tv' : '')));
+            const _vCt = String(vCfg.codecTag || 'auto').toLowerCase();
+            const tagFlag = (ext === 'mp4' || ext === 'mov')
+              ? ((_vCt === 'hvc1' || (_vCt === 'auto' && vCodec === 'libx265')) ? ' -tag:v hvc1'
+                : ((_vCt === 'hev1' && vCodec === 'libx265') ? ' -tag:v hev1'
+                : ((_vCt === 'avc1' && vCodec === 'libx264') ? ' -tag:v avc1' : '')))
+              : '';
+            const bfFlagSafe = (vCodec === 'libx264' && _vProf === 'baseline') ? '' : bfFlag;
+            const pixFmtFinal = ((_vProf === 'high10' && vCodec === 'libx264') || (_vProf === 'main10' && vCodec === 'libx265')) ? 'yuv420p10le' : pixFmtEff;
             const afList = [];
             if (vCfg.audioNorm === 'loudnorm') afList.push('loudnorm=I=-14:TP=-1.5:LRA=11');
             if (vCfg.audioGain && vCfg.audioGain !== '0dB') afList.push('volume=' + vCfg.audioGain);
@@ -2699,7 +2765,7 @@
             const swOnlyMarker = vCfg.forceSoftware ? '-cv_sw_only ' : '';
             args = vCodec === 'copy'
               ? ('-y' + thFlag + ssFlag + toFlag + ' -i {INPUT} -c:v copy ' + aPart + afFlag + subFlag + metaFlag + fastPart + ' {OUTPUT}')
-              : (swOnlyMarker + '-y' + thFlag + ssFlag + toFlag + ' -i {INPUT} -c:v ' + vCodec + ' -pix_fmt ' + pixFmtEff + ' -crf ' + crf + maxrateFlag + ' -preset ' + preset + tuneFlag + gopFlag + bfFlag + vfFlag + fpsFlag + ' ' + aPart + afFlag + subFlag + metaFlag + fastPart + ' {OUTPUT}');
+              : (swOnlyMarker + '-y' + thFlag + ssFlag + toFlag + ' -i {INPUT} -c:v ' + vCodec + profileFlag + levelFlag + ' -pix_fmt ' + pixFmtFinal + ' -crf ' + crf + maxrateFlag + ' -preset ' + preset + tuneFlag + gopFlag + bfFlagSafe + refsFlag + vfFlag + fpsFlag + fpsModeFlag + colorFlag + tagFlag + ' ' + aPart + afFlag + subFlag + metaFlag + fastPart + ' {OUTPUT}');
           }
 
           // Compute effective outputDir & subBucket from Output Destination UI + saved Settings
@@ -4503,7 +4569,7 @@
         if (TOOL_ROUTES[key]) {
           e.preventDefault();
           e.stopImmediatePropagation();
-          if (key === 'converter' && window.VaultPresets) window.VaultPresets.clearPendingPreset();
+          if (key === 'converter') { clearStalePendingPreset(); if (typeof clearPendingWorkflow === 'function') clearPendingWorkflow(); }
           navigateTo(TOOL_ROUTES[key]);
         }
       }, true);

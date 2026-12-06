@@ -370,6 +370,7 @@
       } catch(e) {}
     })();
   </script>
+  <link rel="stylesheet" href="vault-ui.css">
 </head>
 <body>
   <div class="app-frame">
@@ -547,7 +548,7 @@
     <!-- Bottom Pit-Stop Control Bar -->
     <footer class="bottom-bar" id="footer-running">
       <button type="button" id="btn-pause" class="btn-secondary">Queue &amp; History ↗</button>
-      <button type="button" id="btn-abort" class="btn-danger">■ Stop</button>
+      <button type="button" id="btn-abort" class="btn-danger">■ Stop Batch</button>
     </footer>
 
     <footer class="bottom-bar hidden" id="footer-done" style="gap:8px;">
@@ -1016,9 +1017,31 @@
           batchIds = JSON.parse(raw || '[]');
         } catch (_) {}
 
-        if (!Array.isArray(batchIds) || batchIds.length === 0) {
+        function exitEmptyBatchToHome() {
           card.classList.add('hidden');
-          if (subEl) subEl.textContent = 'BATCH FILE PROCESSING';
+          const failCardEl = document.getElementById('batch-failed-card');
+          if (failCardEl) failCardEl.classList.add('hidden');
+          if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+          try {
+            if (window.AndroidBridge && window.AndroidBridge.setAppState) {
+              window.AndroidBridge.setAppState('cv_batch_job_ids', '[]');
+              window.AndroidBridge.setAppState('cv_active_job_id', '');
+            }
+            localStorage.setItem('cv_batch_job_ids', '[]');
+            localStorage.removeItem('cv_active_job_id');
+          } catch (_) {}
+          if (!window.__cvLeavingEmptyBatch) {
+            window.__cvLeavingEmptyBatch = true;
+            showToast('No files left in engine — returning to Home');
+            setTimeout(() => {
+              if (window.VaultBridge) window.VaultBridge.navigateTo('conversion_vault_p1_home.html');
+              else window.location.href = 'conversion_vault_p1_home.html';
+            }, 350);
+          }
+        }
+
+        if (!Array.isArray(batchIds) || batchIds.length === 0) {
+          exitEmptyBatchToHome();
           return;
         }
 
@@ -1027,8 +1050,7 @@
         const batchJobs = batchIds.map(id => byId[String(id)]).filter(Boolean);
 
         if (batchJobs.length === 0) {
-          card.classList.add('hidden');
-          if (subEl) subEl.textContent = 'BATCH FILE PROCESSING';
+          exitEmptyBatchToHome();
           return;
         }
 
@@ -1245,21 +1267,35 @@
       } catch (_) {}
     }
 
-    function pollJob() {
-      if (!activeJobId) activeJobId = resolveActiveJobId();
-      if (!activeJobId || !window.AndroidBridge || !window.AndroidBridge.getJobById) return;
+    function getBatchJobIdsSafe() {
       try {
-        let j = JSON.parse(window.AndroidBridge.getJobById(activeJobId) || '{}');
-        // If current job finished and another job in this batch is now RUNNING, switch immediately
-        if (j && j.status && j.status !== 'RUNNING' && typeof window.AndroidBridge.getJobs === 'function') {
-          const allJobs = JSON.parse(window.AndroidBridge.getJobs() || '[]');
-          const bIds = getBatchJobIds();
-          const runningNext = allJobs.find(x => x && x.status === 'RUNNING' && (!bIds.length || bIds.includes(x.id)));
-          if (runningNext && runningNext.id && runningNext.id !== activeJobId) {
-            activeJobId = String(runningNext.id);
-            liveFilePct = parseInt(runningNext.progress, 10) || 0;
+        const raw = (window.AndroidBridge && window.AndroidBridge.getAppState && window.AndroidBridge.getAppState('cv_batch_job_ids')) || localStorage.getItem('cv_batch_job_ids') || '[]';
+        const parsed = JSON.parse(raw || '[]');
+        if (Array.isArray(parsed) && parsed.length) return parsed.map(String);
+      } catch (_) {}
+      if (Array.isArray(lastBatchJobsSnapshot) && lastBatchJobsSnapshot.length) {
+        return lastBatchJobsSnapshot.map(x => String(x.id)).filter(Boolean);
+      }
+      return [];
+    }
+
+    function pollJob() {
+      if (!window.AndroidBridge || !window.AndroidBridge.getJobById) return;
+      if (!activeJobId) activeJobId = resolveActiveJobId();
+      try {
+        let j = activeJobId ? JSON.parse(window.AndroidBridge.getJobById(activeJobId) || '{}') : {};
+        const bIds = getBatchJobIdsSafe();
+        // If current job was removed or finished and another job in this batch exists, switch to it
+        if ((!j || !j.id || j.status !== 'RUNNING') && typeof window.AndroidBridge.getJobs === 'function') {
+          const allJobs = JSON.parse(window.AndroidBridge.getJobs('ALL', 'ALL') || '[]');
+          const runningNext = allJobs.find(x => x && x.status === 'RUNNING' && (!bIds.length || bIds.includes(String(x.id))));
+          const fallbackNext = (!j || !j.id) ? allJobs.find(x => x && bIds.includes(String(x.id))) : null;
+          const pickNext = runningNext || fallbackNext;
+          if (pickNext && pickNext.id && String(pickNext.id) !== String(activeJobId)) {
+            activeJobId = String(pickNext.id);
+            liveFilePct = parseInt(pickNext.progressPct, 10) || 0;
             try { window.AndroidBridge.setAppState('cv_active_job_id', activeJobId); } catch (_) {}
-            j = runningNext;
+            j = pickNext;
           }
         }
         if (j && j.id) renderJobTelemetry(j);
@@ -1429,16 +1465,28 @@
         if (window.VaultBridge && window.VaultBridge.copyText) window.VaultBridge.copyText(txt, 'Copied error details');
         else showToast('Copied error details');
       } else if (act === 'remove') {
+        let remainingIds = [];
         try {
           if (window.AndroidBridge && window.AndroidBridge.deleteJob) window.AndroidBridge.deleteJob(jid, false);
-          if (window.AndroidBridge && window.AndroidBridge.getAppState && window.AndroidBridge.setAppState) {
-            const raw = window.AndroidBridge.getAppState('cv_batch_job_ids') || '[]';
-            const ids = JSON.parse(raw).filter(x => String(x) !== String(jid));
-            window.AndroidBridge.setAppState('cv_batch_job_ids', JSON.stringify(ids));
+          const raw = (window.AndroidBridge && window.AndroidBridge.getAppState && window.AndroidBridge.getAppState('cv_batch_job_ids')) || localStorage.getItem('cv_batch_job_ids') || '[]';
+          remainingIds = JSON.parse(raw || '[]').map(String).filter(x => x !== String(jid));
+          if (window.AndroidBridge && window.AndroidBridge.setAppState) {
+            window.AndroidBridge.setAppState('cv_batch_job_ids', JSON.stringify(remainingIds));
+          }
+          localStorage.setItem('cv_batch_job_ids', JSON.stringify(remainingIds));
+          if (String(activeJobId) === String(jid)) {
+            activeJobId = remainingIds[0] || '';
+            if (window.AndroidBridge && window.AndroidBridge.setAppState) {
+              window.AndroidBridge.setAppState('cv_active_job_id', activeJobId);
+            }
           }
         } catch (_) {}
-        showToast('Removed failed file from list');
-        pollJob();
+        if (remainingIds.length === 0) {
+          renderBatchQueue();
+        } else {
+          showToast('Removed file from batch');
+          pollJob();
+        }
       }
     });
     document.getElementById('btn-copy-err')?.addEventListener('click', () => {
@@ -1475,16 +1523,18 @@
 
     document.getElementById('btn-abort')?.addEventListener('click', () => {
       if (!window.AndroidBridge) return;
-      const bIds = (typeof batchJobIds !== 'undefined' && Array.isArray(batchJobIds) && batchJobIds.length) ? batchJobIds : [];
+      const bIds = getBatchJobIdsSafe();
+      if (activeJobId && !bIds.includes(String(activeJobId))) bIds.push(String(activeJobId));
       if (bIds.length && typeof window.AndroidBridge.cancelBatchJobs === 'function') {
         window.AndroidBridge.cancelBatchJobs(JSON.stringify(bIds));
-        showToast('Batch stopped — incomplete files cancelled');
+        showToast('Batch stopped — all incomplete files cancelled');
       } else if (activeJobId && typeof window.AndroidBridge.cancelJob === 'function') {
         window.AndroidBridge.cancelJob(activeJobId);
         showToast('Stopping conversion...');
       }
       pollJob();
-      setTimeout(pollJob, 300);
+      setTimeout(pollJob, 250);
+      setTimeout(pollJob, 700);
     });
 
     document.getElementById('btn-share')?.addEventListener('click', () => {

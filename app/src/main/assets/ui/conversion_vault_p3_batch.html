@@ -300,6 +300,100 @@
     }
     .btn-sm:hover { border-color: var(--crimson); color: var(--crimson); }
 
+    /* Themed File Drawer Action Buttons (Skip / Restore / Remove / Clear Format) */
+    .drawer-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 7px;
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px dashed var(--border);
+    }
+    .btn-xs {
+      padding: 6px 11px;
+      border-radius: 7px;
+      border: 1px solid var(--border-strong);
+      background: var(--card);
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 10.5px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease, opacity 0.14s ease;
+    }
+    .btn-xs:hover { border-color: var(--crimson); color: var(--crimson); }
+    .btn-xs-skip {
+      background: var(--gold-soft);
+      border-color: rgba(252, 209, 22, 0.42);
+      color: var(--gold-text);
+    }
+    .btn-xs-skip:hover { border-color: var(--gold); background: rgba(252, 209, 22, 0.22); color: var(--gold-text); }
+    .btn-xs-restore {
+      background: var(--emerald-soft);
+      border-color: rgba(16, 185, 129, 0.48);
+      color: var(--emerald);
+    }
+    .btn-xs-restore:hover { border-color: var(--emerald); background: rgba(16, 185, 129, 0.22); color: var(--emerald); }
+    .btn-xs-remove {
+      background: var(--crimson-soft);
+      border-color: rgba(219, 10, 64, 0.48);
+      color: var(--crimson);
+    }
+    .btn-xs-remove:hover { background: var(--crimson); border-color: var(--crimson); color: #ffffff; }
+    .btn-xs-clear {
+      background: var(--surface);
+      border-color: var(--border-strong);
+      color: var(--muted);
+    }
+    .btn-xs-clear:hover { border-color: var(--text); color: var(--text); }
+
+    /* Clean Bucket Action Bar (Normal vs Selection Mode) */
+    .bucket-action-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      background: var(--input);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+    }
+    .sel-mode-btn {
+      padding: 6px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: border-color 0.14s ease, color 0.14s ease, background 0.14s ease;
+    }
+    .sel-mode-btn:hover { border-color: var(--crimson); color: var(--crimson); }
+    .sel-tool-btn.danger-btn {
+      background: var(--crimson-soft);
+      border-color: rgba(219, 10, 64, 0.48);
+      color: var(--crimson);
+    }
+    .sel-tool-btn.danger-btn:hover:not(:disabled) {
+      background: var(--crimson);
+      border-color: var(--crimson);
+      color: #ffffff;
+    }
+    .sel-tool-btn:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+    }
+
     /* =================================================================== */
     /* ADVANCED PRESET & CONFIGURATION POP-UP MODAL                        */
     /* =================================================================== */
@@ -573,6 +667,8 @@
     }
     .wf-sum-routes { font-family: var(--mono); font-size: 10.5px; color: var(--muted); line-height: 1.55; }
     body.workflow-mode [data-act="apply-sel"],
+    body.workflow-mode [data-act="apply-cat"],
+    body.workflow-mode [data-act="apply-all-cat"],
     body.workflow-mode .btn-open-modal,
     body.workflow-mode [data-dtab="format"] { display: none !important; }
     body.workflow-mode .drawer-tabs { grid-template-columns: repeat(2, 1fr) !important; }
@@ -635,6 +731,7 @@
   </script>
   <script src="vault-presets.js"></script>
   <script src="vault-workflows.js"></script>
+  <link rel="stylesheet" href="vault-ui.css">
 </head>
 <body>
   <div class="app-frame">
@@ -668,7 +765,7 @@
       <div class="folder-strip">
         <div>
           <div class="folder-path" id="batch-source-title">Collected Media Workspace</div>
-          <div class="folder-meta" id="batch-folder-sub">Check files (All / None / Invert) → Apply Preset to Selected</div>
+          <div class="folder-meta" id="batch-folder-sub">Choose a preset for all files, or tap Select Files to pick specific ones</div>
         </div>
       </div>
 
@@ -693,18 +790,19 @@
             </div>
             <div style="display:flex; align-items:center; gap:8px;"><span class="folder-meta" id="est-cat-video">~2m 10s</span><button type="button" data-search-cat="video" aria-label="Search videos" title="Search videos" style="width:28px; height:28px; border-radius:7px; border:1px solid var(--border); background:var(--card); color:var(--text); display:inline-flex; align-items:center; justify-content:center; cursor:pointer;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></button></div>
           </div>
-          <div class="sel-toolbar" style="flex-direction:column; align-items:stretch; gap:7px;">
-            <div style="display:flex; justify-content:space-between; align-items:center;">
-              <span class="scope-lbl">Select Videos</span>
-              <span class="folder-meta" id="sel-lbl-video">0 selected</span>
+          <div class="bucket-action-bar" id="bar-normal-video">
+            <button type="button" class="sel-mode-btn" id="btn-enter-sel-video" data-sel="enter" data-cat="video">☑ Select Files</button>
+            <button type="button" class="btn-apply-sel" id="btn-apply-all-video" data-act="apply-all-cat" data-cat="video">Choose Preset (All) ↗</button>
+          </div>
+          <div class="sel-toolbar hidden" id="bar-select-video" style="flex-direction:column; align-items:stretch; gap:7px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+              <span class="folder-meta" id="sel-lbl-video" style="color:var(--text); font-weight:700;">0 selected</span>
+              <button type="button" class="sel-tool-btn" data-sel="done" data-cat="video">Done</button>
             </div>
             <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:6px;">
               <div class="sel-btn-group">
-                <button type="button" class="sel-tool-btn" data-sel="all" data-cat="video">All</button>
-                <button type="button" class="sel-tool-btn" data-sel="none" data-cat="video">None</button>
-                <button type="button" class="sel-tool-btn" data-sel="invert" data-cat="video">Invert</button>
-                <button type="button" class="sel-tool-btn warn-btn" data-sel="skip" data-cat="video">Skip</button>
-                <button type="button" class="sel-tool-btn warn-btn" data-sel="remove" data-cat="video" style="border-color:rgba(219,10,64,0.45); color:var(--crimson);">Remove</button>
+                <button type="button" class="sel-tool-btn" id="btn-sel-all-video" data-sel="toggle-all" data-cat="video">Select All</button>
+                <button type="button" class="sel-tool-btn danger-btn" id="btn-sel-remove-video" data-sel="remove" data-cat="video" disabled>Remove</button>
               </div>
               <button type="button" class="btn-apply-sel" id="btn-apply-video" data-act="apply-cat" data-cat="video" disabled>Choose Preset ↗</button>
             </div>
@@ -728,18 +826,19 @@
             </div>
             <div style="display:flex; align-items:center; gap:8px;"><span class="folder-meta" id="est-cat-audio">~2.4s</span><button type="button" data-search-cat="audio" aria-label="Search audios" title="Search audios" style="width:28px; height:28px; border-radius:7px; border:1px solid var(--border); background:var(--card); color:var(--text); display:inline-flex; align-items:center; justify-content:center; cursor:pointer;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></button></div>
           </div>
-          <div class="sel-toolbar" style="flex-direction:column; align-items:stretch; gap:7px;">
-            <div style="display:flex; justify-content:space-between; align-items:center;">
-              <span class="scope-lbl">Select Audios</span>
-              <span class="folder-meta" id="sel-lbl-audio">0 selected</span>
+          <div class="bucket-action-bar" id="bar-normal-audio">
+            <button type="button" class="sel-mode-btn" id="btn-enter-sel-audio" data-sel="enter" data-cat="audio">☑ Select Files</button>
+            <button type="button" class="btn-apply-sel" id="btn-apply-all-audio" data-act="apply-all-cat" data-cat="audio">Choose Preset (All) ↗</button>
+          </div>
+          <div class="sel-toolbar hidden" id="bar-select-audio" style="flex-direction:column; align-items:stretch; gap:7px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+              <span class="folder-meta" id="sel-lbl-audio" style="color:var(--text); font-weight:700;">0 selected</span>
+              <button type="button" class="sel-tool-btn" data-sel="done" data-cat="audio">Done</button>
             </div>
             <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:6px;">
               <div class="sel-btn-group">
-                <button type="button" class="sel-tool-btn" data-sel="all" data-cat="audio">All</button>
-                <button type="button" class="sel-tool-btn" data-sel="none" data-cat="audio">None</button>
-                <button type="button" class="sel-tool-btn" data-sel="invert" data-cat="audio">Invert</button>
-                <button type="button" class="sel-tool-btn warn-btn" data-sel="skip" data-cat="audio">Skip</button>
-                <button type="button" class="sel-tool-btn warn-btn" data-sel="remove" data-cat="audio" style="border-color:rgba(219,10,64,0.45); color:var(--crimson);">Remove</button>
+                <button type="button" class="sel-tool-btn" id="btn-sel-all-audio" data-sel="toggle-all" data-cat="audio">Select All</button>
+                <button type="button" class="sel-tool-btn danger-btn" id="btn-sel-remove-audio" data-sel="remove" data-cat="audio" disabled>Remove</button>
               </div>
               <button type="button" class="btn-apply-sel" id="btn-apply-audio" data-act="apply-cat" data-cat="audio" disabled>Choose Preset ↗</button>
             </div>
@@ -763,18 +862,19 @@
             </div>
             <div style="display:flex; align-items:center; gap:8px;"><span class="folder-meta" id="est-cat-image">~1.1s</span><button type="button" data-search-cat="image" aria-label="Search images" title="Search images" style="width:28px; height:28px; border-radius:7px; border:1px solid var(--border); background:var(--card); color:var(--text); display:inline-flex; align-items:center; justify-content:center; cursor:pointer;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></button></div>
           </div>
-          <div class="sel-toolbar" style="flex-direction:column; align-items:stretch; gap:7px;">
-            <div style="display:flex; justify-content:space-between; align-items:center;">
-              <span class="scope-lbl">Select Images</span>
-              <span class="folder-meta" id="sel-lbl-image">0 selected</span>
+          <div class="bucket-action-bar" id="bar-normal-image">
+            <button type="button" class="sel-mode-btn" id="btn-enter-sel-image" data-sel="enter" data-cat="image">☑ Select Files</button>
+            <button type="button" class="btn-apply-sel" id="btn-apply-all-image" data-act="apply-all-cat" data-cat="image">Choose Preset (All) ↗</button>
+          </div>
+          <div class="sel-toolbar hidden" id="bar-select-image" style="flex-direction:column; align-items:stretch; gap:7px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+              <span class="folder-meta" id="sel-lbl-image" style="color:var(--text); font-weight:700;">0 selected</span>
+              <button type="button" class="sel-tool-btn" data-sel="done" data-cat="image">Done</button>
             </div>
             <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:6px;">
               <div class="sel-btn-group">
-                <button type="button" class="sel-tool-btn" data-sel="all" data-cat="image">All</button>
-                <button type="button" class="sel-tool-btn" data-sel="none" data-cat="image">None</button>
-                <button type="button" class="sel-tool-btn" data-sel="invert" data-cat="image">Invert</button>
-                <button type="button" class="sel-tool-btn warn-btn" data-sel="skip" data-cat="image">Skip</button>
-                <button type="button" class="sel-tool-btn warn-btn" data-sel="remove" data-cat="image" style="border-color:rgba(219,10,64,0.45); color:var(--crimson);">Remove</button>
+                <button type="button" class="sel-tool-btn" id="btn-sel-all-image" data-sel="toggle-all" data-cat="image">Select All</button>
+                <button type="button" class="sel-tool-btn danger-btn" id="btn-sel-remove-image" data-sel="remove" data-cat="image" disabled>Remove</button>
               </div>
               <button type="button" class="btn-apply-sel" id="btn-apply-image" data-act="apply-cat" data-cat="image" disabled>Choose Preset ↗</button>
             </div>
@@ -1032,6 +1132,7 @@
     const state = {
       bucketSearch: { video: '', audio: '', image: '' },
       bucketSearchOpen: { video: false, audio: false, image: false },
+      selectMode: { video: false, audio: false, image: false },
       page: 'folder',
       threads: 8,
       cores: 'auto',
@@ -1065,6 +1166,13 @@
         const speed = Math.max(10, Math.min(98, (preMap[cfg.preset] || 50) - (cfg.codec === 'libx265' ? 14 : (cfg.codec === 'libsvtav1' ? 20 : 0))));
         let compat = cfg.codec === 'libx264' ? 98 : (cfg.codec === 'libx265' ? 74 : (cfg.codec === 'libvpx-vp9' ? 78 : 48));
         if (cfg.pixfmt === 'yuv420p10le') compat -= 18;
+        if (cfg.profile === 'baseline' || cfg.profile === 'main') compat += 4;
+        if (cfg.profile === 'high10' || cfg.profile === 'main10') compat -= 12;
+        if (cfg.level === '3.0' || cfg.level === '3.1' || cfg.level === '4.0' || cfg.level === '4.1') compat += 3;
+        if (cfg.level === '5.1' || cfg.level === '5.2') compat -= 6;
+        if (cfg.fpsMode === 'cfr') compat += 3;
+        if (cfg.colorSpace === 'bt709_tv') compat += 2;
+        if (cfg.codecTag === 'hvc1' && cfg.codec === 'libx265') compat += 8;
         compat = Math.max(25, Math.min(99, compat));
         const edit = cfg.gop === '1' ? 99 : (cfg.gop === '15' ? 84 : (cfg.codec === 'libx264' ? 68 : 46));
         const batt = Math.max(18, Math.min(98, Math.round(speed * 0.85 + 12)));
@@ -1569,7 +1677,10 @@
             <span>${item.moreOpen ? '▴' : '▾'}</span>
           </button>
           ${item.moreOpen ? `<div class="deep-probe-box">${renderDeepProbeHTML(item)}</div>` : ''}
-          ${state.usePresetMode ? `<div class="drawer-actions" style="margin-top:8px;"><button type="button" class="btn-xs" data-act="toggle-skip-one" data-id="${item.id}">${item.skipped ? 'Restore File' : 'Skip File'}</button><button type="button" class="btn-xs" style="border-color:rgba(219,10,64,0.45); color:var(--crimson);" data-act="remove-one" data-id="${item.id}">Remove File</button></div>` : ''}
+          <div class="drawer-actions">
+            <button type="button" class="btn-xs ${item.skipped ? 'btn-xs-restore' : 'btn-xs-skip'}" data-act="toggle-skip-one" data-id="${item.id}">${item.skipped ? '↺ Restore File' : 'Skip File'}</button>
+            <button type="button" class="btn-xs btn-xs-remove" data-act="remove-one" data-id="${item.id}">Remove File</button>
+          </div>
         `;
       }
 
@@ -1597,7 +1708,10 @@
             <div class="info-cell"><span class="info-k">Output Estimate</span><span class="info-v">${sizeStr}</span></div>
             <div class="info-cell"><span class="info-k">Assigned Preset</span><span class="info-v">${escHtml(item.cfg.presetName || 'Custom Tuned')}</span></div>
           </div>
-          ${state.usePresetMode ? `<div class="drawer-actions" style="margin-top:8px;"><button type="button" class="btn-xs" data-act="toggle-skip-one" data-id="${item.id}">${item.skipped ? 'Restore File' : 'Skip File'}</button><button type="button" class="btn-xs" style="border-color:rgba(219,10,64,0.45); color:var(--crimson);" data-act="remove-one" data-id="${item.id}">Remove File</button></div>` : ''}
+          <div class="drawer-actions">
+            <button type="button" class="btn-xs ${item.skipped ? 'btn-xs-restore' : 'btn-xs-skip'}" data-act="toggle-skip-one" data-id="${item.id}">${item.skipped ? '↺ Restore File' : 'Skip File'}</button>
+            <button type="button" class="btn-xs btn-xs-remove" data-act="remove-one" data-id="${item.id}">Remove File</button>
+          </div>
         `;
       }
 
@@ -1613,7 +1727,8 @@
               <button type="button" class="btn-open-modal" data-act="open-single-modal" data-id="${item.id}">Choose Preset ↗</button>
             </div>
             <div class="drawer-actions">
-              <button type="button" class="btn-xs" data-act="toggle-skip-one" data-id="${item.id}">${item.skipped ? 'Restore File' : 'Skip File'}</button>
+              <button type="button" class="btn-xs ${item.skipped ? 'btn-xs-restore' : 'btn-xs-skip'}" data-act="toggle-skip-one" data-id="${item.id}">${item.skipped ? '↺ Restore File' : 'Skip File'}</button>
+              <button type="button" class="btn-xs btn-xs-remove" data-act="remove-one" data-id="${item.id}">Remove File</button>
             </div>
           </div>
         `;
@@ -1631,8 +1746,9 @@
           <div class="mini-bars-grid">${renderMiniBarsHTML(bars)}</div>
           ${window.VaultPresets && window.VaultPresets.getCodecCompatNote ? window.VaultPresets.renderCompatNoteHtml(window.VaultPresets.getCodecCompatNote({ cat: item.cat, cfg: item.cfg })) : ''}
           <div class="drawer-actions">
-            <button type="button" class="btn-xs" data-act="toggle-skip-one" data-id="${item.id}">${item.skipped ? 'Restore File' : 'Skip File'}</button>
-            <button type="button" class="btn-xs" data-act="reset-one" data-id="${item.id}">Clear Format</button>
+            <button type="button" class="btn-xs ${item.skipped ? 'btn-xs-restore' : 'btn-xs-skip'}" data-act="toggle-skip-one" data-id="${item.id}">${item.skipped ? '↺ Restore File' : 'Skip File'}</button>
+            <button type="button" class="btn-xs btn-xs-clear" data-act="reset-one" data-id="${item.id}">Clear Format</button>
+            <button type="button" class="btn-xs btn-xs-remove" data-act="remove-one" data-id="${item.id}">Remove File</button>
           </div>
         </div>
       `;
@@ -1655,18 +1771,43 @@
         const hideBucket = items.length === 0 || (state.lockedCat && state.lockedCat !== cat);
         if (bucketEl) bucketEl.classList.toggle('hidden', hideBucket);
         if (hideBucket) return;
+        const inSelMode = Boolean(state.selectMode && state.selectMode[cat]);
         const selCount = items.filter(f => f.selected).length;
+        const allSelected = items.length > 0 && selCount === items.length;
+        const activeNonSkipped = items.filter(f => !f.skipped).length;
 
+        const barNormal = document.getElementById('bar-normal-' + cat);
+        const barSelect = document.getElementById('bar-select-' + cat);
+        if (barNormal) barNormal.classList.toggle('hidden', inSelMode);
+        if (barSelect) barSelect.classList.toggle('hidden', !inSelMode);
+
+        const enterSelBtn = document.getElementById('btn-enter-sel-' + cat);
+        if (enterSelBtn) {
+          enterSelBtn.textContent = state.usePresetMode ? '☑ Select to Remove' : '☑ Select Files';
+        }
+        const applyAllBtn = document.getElementById('btn-apply-all-' + cat);
+        if (applyAllBtn) {
+          applyAllBtn.classList.toggle('hidden', Boolean(state.usePresetMode));
+          applyAllBtn.disabled = (activeNonSkipped === 0);
+          applyAllBtn.textContent = 'Choose Preset (All ' + activeNonSkipped + ') ↗';
+        }
+        const selAllBtn = document.getElementById('btn-sel-all-' + cat);
+        if (selAllBtn) {
+          selAllBtn.textContent = allSelected ? 'Deselect All' : 'Select All';
+        }
+        const remBtn = document.getElementById('btn-sel-remove-' + cat);
+        if (remBtn) {
+          remBtn.disabled = (selCount === 0);
+          remBtn.textContent = selCount > 0 ? 'Remove (' + selCount + ')' : 'Remove';
+        }
         const applyBtn = document.getElementById('btn-apply-' + cat);
         if (applyBtn) {
           applyBtn.classList.toggle('hidden', Boolean(state.usePresetMode));
           applyBtn.disabled = (selCount === 0);
           applyBtn.textContent = selCount > 0 ? 'Choose Preset (' + selCount + ') ↗' : 'Choose Preset ↗';
         }
-        const invBtn = bucketEl ? bucketEl.querySelector('[data-sel="invert"]') : null;
-        if (invBtn) invBtn.classList.toggle('hidden', Boolean(state.usePresetMode));
         const selLbl = document.getElementById('sel-lbl-' + cat);
-        if (selLbl) selLbl.textContent = selCount + ' selected';
+        if (selLbl) selLbl.textContent = selCount + ' of ' + items.length + ' selected';
 
         const qCat = String((state.bucketSearch && state.bucketSearch[cat]) || '').trim().toLowerCase();
 
@@ -1696,15 +1837,16 @@
                 : '<span class="tag-mini tag-def">' + item.cfg.presetName + '</span>'));
 
           const wrap = document.createElement('div');
+          wrap.setAttribute('data-id', String(item.id));
           wrap.className = 'file-item' +
-            (item.selected ? ' is-selected' : '') +
+            (inSelMode && item.selected ? ' is-selected' : '') +
             (item.isCustom && !item.skipped ? ' is-custom-preset' : '') +
             (item.skipped ? ' is-skipped' : '');
 
           wrap.innerHTML = `
             <div class="file-main">
               <div class="file-info-left">
-                <input type="checkbox" class="chk" data-act="sel-file" data-id="${item.id}" ${item.selected ? 'checked' : ''} aria-label="Select ${item.name}">
+                ${inSelMode ? `<input type="checkbox" class="chk" data-act="sel-file" data-id="${item.id}" ${item.selected ? 'checked' : ''} aria-label="Select ${item.name}">` : ''}
                 <div class="file-name-wrap" data-act="sel-row-tap" data-id="${item.id}">
                   <span class="file-name">${item.name}</span>
                   <span class="file-sub">${item.hasPreset ? (shortTagLine(cat, item.cfg) + ' · ' + fmtSec(est.sec)) : 'No format selected yet'}</span>
@@ -1936,7 +2078,7 @@
       if (cat === 'video') {
         const audioDisabled = draft.audioCodec === 'none';
         ctrl.innerHTML = `
-          <div class="adv-sec-lbl">Video Stream, FPS &amp; Orientation</div>
+          <div class="adv-sec-lbl sec-video"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18"/><line x1="7" y1="2" x2="7" y2="22"/><line x1="17" y1="2" x2="17" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/></svg><span>Video Format, Quality &amp; Frame</span></div>
           <div class="field"><label class="lbl-row"><span>Container</span><button type="button" class="i-btn" data-info="Container" aria-label="Info about Container">i</button></label>
             <select data-mf="container">
               <option value="mp4" ${draft.container === 'mp4' ? 'selected' : ''}>.mp4 (Universal)</option>
@@ -1955,6 +2097,29 @@
               <option value="copy" ${draft.codec === 'copy' ? 'selected' : ''}>copy (Zero Loss)</option>
             </select>
           </div>
+          <div class="field"><label class="lbl-row"><span>Codec Profile (-profile:v)</span><button type="button" class="i-btn" data-info="Codec Profile (-profile:v)" aria-label="Info about Codec Profile">i</button></label>
+            <select data-mf="profile">
+              <option value="auto" ${(draft.profile || 'auto') === 'auto' ? 'selected' : ''}>Auto (Encoder Default)</option>
+              <option value="baseline" ${draft.profile === 'baseline' ? 'selected' : ''}>H.264 Baseline (Oldest Devices)</option>
+              <option value="main" ${draft.profile === 'main' ? 'selected' : ''}>Main (Universal Mobile / TV)</option>
+              <option value="high" ${draft.profile === 'high' ? 'selected' : ''}>H.264 High (Reels / YouTube HQ)</option>
+              <option value="high10" ${draft.profile === 'high10' ? 'selected' : ''}>H.264 High 10 (10-bit Pro)</option>
+              <option value="main10" ${draft.profile === 'main10' ? 'selected' : ''}>H.265 Main 10 (10-bit HDR)</option>
+            </select>
+          </div>
+          <div class="field"><label class="lbl-row"><span>Codec Level (-level:v)</span><button type="button" class="i-btn" data-info="Codec Level (-level:v)" aria-label="Info about Codec Level">i</button></label>
+            <select data-mf="level">
+              <option value="auto" ${(draft.level || 'auto') === 'auto' ? 'selected' : ''}>Auto (Match Res &amp; FPS)</option>
+              <option value="3.0" ${draft.level === '3.0' ? 'selected' : ''}>Level 3.0 (Legacy 480p)</option>
+              <option value="3.1" ${draft.level === '3.1' ? 'selected' : ''}>Level 3.1 (720p30 Older Phones)</option>
+              <option value="4.0" ${draft.level === '4.0' ? 'selected' : ''}>Level 4.0 (1080p30 Social Safe)</option>
+              <option value="4.1" ${draft.level === '4.1' ? 'selected' : ''}>Level 4.1 (1080p Universal HW)</option>
+              <option value="4.2" ${draft.level === '4.2' ? 'selected' : ''}>Level 4.2 (1080p60 Reels/Shorts)</option>
+              <option value="5.0" ${draft.level === '5.0' ? 'selected' : ''}>Level 5.0 (4K 30fps)</option>
+              <option value="5.1" ${draft.level === '5.1' ? 'selected' : ''}>Level 5.1 (4K 60fps Modern)</option>
+              <option value="5.2" ${draft.level === '5.2' ? 'selected' : ''}>Level 5.2 (4K 120fps Flagship)</option>
+            </select>
+          </div>
           <div class="field"><label class="lbl-row"><span>Rate Control</span><button type="button" class="i-btn" data-info="Rate Control" aria-label="Info about Rate Control">i</button></label>
             <select data-mf="rcMode">
               <option value="crf_cap" ${draft.rcMode === 'crf_cap' ? 'selected' : ''}>Constrained CRF</option>
@@ -1966,6 +2131,8 @@
           <div class="field"><label class="lbl-row"><span>Encoder Preset</span><button type="button" class="i-btn" data-info="Encoder Preset" aria-label="Info about Encoder Preset">i</button></label>
             <select data-mf="preset">
               <option value="ultrafast" ${draft.preset === 'ultrafast' ? 'selected' : ''}>ultrafast</option>
+            <option value="superfast" ${draft.preset === 'superfast' ? 'selected' : ''}>superfast</option>
+            <option value="veryfast" ${draft.preset === 'veryfast' ? 'selected' : ''}>veryfast</option>
               <option value="fast" ${draft.preset === 'fast' ? 'selected' : ''}>fast</option>
               <option value="medium" ${draft.preset === 'medium' ? 'selected' : ''}>medium</option>
               <option value="slow" ${draft.preset === 'slow' ? 'selected' : ''}>slow</option>
@@ -1997,6 +2164,8 @@
             <select data-mf="scale">
               <option value="original" ${draft.scale === 'original' ? 'selected' : ''}>Keep Original</option>
               <option value="1080_v" ${draft.scale === '1080_v' ? 'selected' : ''}>1080×1920 (9:16 Reels)</option>
+            <option value="1080_45" ${draft.scale === '1080_45' ? 'selected' : ''}>1080×1350 (4:5 IG Portrait)</option>
+            <option value="1080_sq" ${draft.scale === '1080_sq' ? 'selected' : ''}>1080×1080 (1:1 Square Feed)</option>
               <option value="2160" ${draft.scale === '2160' ? 'selected' : ''}>4K (2160p)</option>
               <option value="1440" ${draft.scale === '1440' ? 'selected' : ''}>1440p (QHD)</option>
               <option value="1080" ${draft.scale === '1080' ? 'selected' : ''}>1080p Full HD</option>
@@ -2015,7 +2184,19 @@
               <option value="auto" ${draft.orient === 'auto' ? 'selected' : ''}>Auto-Orient (Bake Matrix)</option>
             </select>
           </div>
-          <div class="field"><label class="lbl-row"><span>Frame Mode (GOP -g)</span><button type="button" class="i-btn" data-info="Frame Mode (GOP -g)" aria-label="Info about Frame Mode (GOP -g)">i</button></label>
+          <details class="cv-adv-group" ${window._cvFineTuneOpen ? 'open' : ''} ontoggle="window._cvFineTuneOpen = this.open">
+          <summary>
+            <span class="cv-adv-sum-left">
+              <span class="cv-adv-ico"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg></span>
+              <span>
+                <span class="cv-adv-title">Fine-Tune Codec &amp; Playback</span>
+                <span class="cv-adv-sub">GOP · B-Frames · Color · CFR/VFR · Tag · Refs · Filters · Speed</span>
+              </span>
+            </span>
+            <span class="cv-adv-chev">Tune ▾</span>
+          </summary>
+          <div class="cv-adv-body">
+            <div class="field"><label class="lbl-row"><span>Frame Mode (GOP -g)</span><button type="button" class="i-btn" data-info="Frame Mode (GOP -g)" aria-label="Info about Frame Mode (GOP -g)">i</button></label>
             <select data-mf="gop">
               <option value="auto" ${draft.gop === 'auto' ? 'selected' : ''}>Inter-Frame (Auto)</option>
               <option value="120" ${draft.gop === '120' ? 'selected' : ''}>Streaming 2s (-g 120)</option>
@@ -2037,6 +2218,41 @@
               <option value="yuv420p10le" ${draft.pixfmt === 'yuv420p10le' ? 'selected' : ''}>yuv420p10le (10-bit)</option>
               <option value="yuv422p" ${draft.pixfmt === 'yuv422p' ? 'selected' : ''}>yuv422p (4:2:2 Pro)</option>
               <option value="tonemap" ${draft.pixfmt === 'tonemap' ? 'selected' : ''}>HDR → SDR Tone Map</option>
+            </select>
+          </div>
+          <div class="field"><label class="lbl-row"><span>Frame Timing (CFR/VFR)</span><button type="button" class="i-btn" data-info="Frame Timing (CFR/VFR)" aria-label="Info about Frame Timing">i</button></label>
+            <select data-mf="fpsMode">
+              <option value="auto" ${(draft.fpsMode || 'auto') === 'auto' ? 'selected' : ''}>Auto (Keep Source)</option>
+              <option value="cfr" ${draft.fpsMode === 'cfr' ? 'selected' : ''}>CFR Constant (Social / Edit Safe)</option>
+              <option value="vfr" ${draft.fpsMode === 'vfr' ? 'selected' : ''}>VFR Variable (Screen Recs)</option>
+              <option value="passthrough" ${draft.fpsMode === 'passthrough' ? 'selected' : ''}>Passthrough (Original PTS)</option>
+            </select>
+          </div>
+          <div class="field"><label class="lbl-row"><span>Color Standard &amp; Range</span><button type="button" class="i-btn" data-info="Color Standard & Range" aria-label="Info about Color Standard">i</button></label>
+            <select data-mf="colorSpace">
+              <option value="auto" ${(draft.colorSpace || 'auto') === 'auto' ? 'selected' : ''}>Auto (Keep Source Tags)</option>
+              <option value="bt709_tv" ${draft.colorSpace === 'bt709_tv' ? 'selected' : ''}>Rec.709 TV (HD / Reels / YT Safe)</option>
+              <option value="bt709_pc" ${draft.colorSpace === 'bt709_pc' ? 'selected' : ''}>Rec.709 Full (PC Display)</option>
+              <option value="bt601_tv" ${draft.colorSpace === 'bt601_tv' ? 'selected' : ''}>Rec.601 SD (Legacy Devices)</option>
+              <option value="bt2020_hdr" ${draft.colorSpace === 'bt2020_hdr' ? 'selected' : ''}>Rec.2020 PQ (4K HDR10)</option>
+            </select>
+          </div>
+          <div class="field"><label class="lbl-row"><span>Codec Tag (-tag:v)</span><button type="button" class="i-btn" data-info="Codec Tag (-tag:v)" aria-label="Info about Codec Tag">i</button></label>
+            <select data-mf="codecTag">
+              <option value="auto" ${(draft.codecTag || 'auto') === 'auto' ? 'selected' : ''}>Auto (hvc1 for HEVC MP4)</option>
+              <option value="hvc1" ${draft.codecTag === 'hvc1' ? 'selected' : ''}>hvc1 (iPhone / Safari / IG HEVC)</option>
+              <option value="hev1" ${draft.codecTag === 'hev1' ? 'selected' : ''}>hev1 (Standard HEVC)</option>
+              <option value="avc1" ${draft.codecTag === 'avc1' ? 'selected' : ''}>avc1 (Strict H.264 MP4)</option>
+            </select>
+          </div>
+          <div class="field"><label class="lbl-row"><span>Ref Frames (-refs)</span><button type="button" class="i-btn" data-info="Ref Frames (-refs)" aria-label="Info about Ref Frames">i</button></label>
+            <select data-mf="refs">
+              <option value="auto" ${(draft.refs || 'auto') === 'auto' ? 'selected' : ''}>Auto (Encoder Default)</option>
+              <option value="1" ${String(draft.refs) === '1' ? 'selected' : ''}>1 Ref (Oldest Phones / Fast)</option>
+              <option value="2" ${String(draft.refs) === '2' ? 'selected' : ''}>2 Refs (Older TVs / Android)</option>
+              <option value="3" ${String(draft.refs) === '3' ? 'selected' : ''}>3 Refs (Balanced Social)</option>
+              <option value="4" ${String(draft.refs) === '4' ? 'selected' : ''}>4 Refs (Modern High Compress)</option>
+              <option value="6" ${String(draft.refs) === '6' ? 'selected' : ''}>6 Refs (Max Archival)</option>
             </select>
           </div>
           <div class="field"><label class="lbl-row"><span>Encoder Tune (-tune)</span><button type="button" class="i-btn" data-info="Encoder Tune (-tune)" aria-label="Info about Encoder Tune (-tune)">i</button></label>
@@ -2065,8 +2281,10 @@
               <option value="2.0" ${draft.speed === '2.0' ? 'selected' : ''}>2.0x (Fast)</option>
             </select>
           </div>
+          </div>
+        </details>
 
-          <div class="adv-sec-lbl">Audio Track Controls (-c:a / -b:a / -ar / -ac / -af)</div>
+        <div class="adv-sec-lbl sec-audio"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg><span>Audio Track Controls</span></div>
           <div class="field"><label class="lbl-row"><span>Audio Codec (-c:a)</span><button type="button" class="i-btn" data-info="Audio Codec (-c:a)" aria-label="Info about Audio Codec (-c:a)">i</button></label>
             <select data-mf="audioCodec">
               <option value="aac" ${draft.audioCodec === 'aac' ? 'selected' : ''}>AAC-LC</option>
@@ -2120,7 +2338,7 @@
             </select>
           </div>
 
-          <div class="adv-sec-lbl">Trim Range &amp; Subtitles</div>
+          <div class="adv-sec-lbl sec-trim"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg><span>Trim Range &amp; Subtitles</span></div>
           <div class="field"><label class="lbl-row"><span>Trim Start (-ss)</span><button type="button" class="i-btn" data-info="Trim Start (-ss)" aria-label="Info about Trim Start (-ss)">i</button></label>
             <input type="text" value="${draft.trimStart || '00:00:00'}" data-mf="trimStart" placeholder="00:00:00">
           </div>
@@ -2440,39 +2658,39 @@
           f.skipped = false;
         }
       });
+      if (state.selectMode && state.selectMode[cat]) {
+        state.selectMode[cat] = false;
+        state.files.forEach(f => { if (f.cat === cat) f.selected = false; });
+      }
       closePresetModal();
       renderAll();
       showToast('Applied "' + draft.presetName + '" to ' + targetIds.length + (targetIds.length === 1 ? ' file' : ' files'));
     });
 
     document.addEventListener('click', (e) => {
-      // Windows-style Selection Toolbar (All / None / Invert / Skip)
+      // Clean Bucket Selection Mode Toolbar (Select Files / Select All / Remove / Done)
       const selBtn = e.target.closest('[data-sel]');
       if (selBtn) {
         const op = selBtn.getAttribute('data-sel');
         const cat = selBtn.getAttribute('data-cat');
         const items = state.files.filter(f => f.cat === cat);
-        if (op === 'all') items.forEach(f => { f.selected = true; });
-        else if (op === 'none') items.forEach(f => { f.selected = false; });
-        else if (op === 'invert') items.forEach(f => { f.selected = !f.selected; });
-        else if (op === 'skip') {
-          const picked = items.filter(f => f.selected);
-          if (picked.length === 0) {
-            showToast('Check files first to skip or unskip them');
-          } else {
-            const allAlreadySkipped = picked.every(f => f.skipped);
-            picked.forEach(f => {
-              f.skipped = !allAlreadySkipped;
-              f.selected = false;
-            });
-            showToast(allAlreadySkipped ? 'Restored ' + picked.length + ' file(s)' : 'Skipped ' + picked.length + ' file(s)');
-          }
+        if (op === 'enter') {
+          state.selectMode[cat] = true;
+          items.forEach(f => { f.selected = false; });
+        } else if (op === 'done') {
+          state.selectMode[cat] = false;
+          items.forEach(f => { f.selected = false; });
+        } else if (op === 'toggle-all') {
+          const allSel = items.length > 0 && items.every(f => f.selected);
+          items.forEach(f => { f.selected = !allSel; });
         } else if (op === 'remove') {
           const pickedIds = new Set(items.filter(f => f.selected).map(f => f.id));
           if (pickedIds.size === 0) {
-            showToast('Check files first to remove them');
+            showToast('Select files first to remove them');
           } else {
             state.files = state.files.filter(f => !pickedIds.has(f.id));
+            const remainingInCat = state.files.filter(f => f.cat === cat).length;
+            if (remainingInCat === 0) state.selectMode[cat] = false;
             syncActiveSelectionAfterRemove();
             showToast('Removed ' + pickedIds.size + ' file(s) from batch');
           }
@@ -2507,6 +2725,13 @@
       if (!actEl) return;
       const act = actEl.getAttribute('data-act');
 
+      if (act === 'apply-all-cat') {
+        const cat = actEl.getAttribute('data-cat');
+        const ids = state.files.filter(f => f.cat === cat && !f.skipped).map(f => f.id);
+        openModalForIds(cat, ids);
+        return;
+      }
+
       if (act === 'apply-cat') {
         const cat = actEl.getAttribute('data-cat');
         const ids = state.files.filter(f => f.cat === cat && f.selected).map(f => f.id);
@@ -2519,8 +2744,15 @@
       if (!item) return;
 
       if (act === 'sel-row-tap') {
-        item.selected = !item.selected;
-        renderAll();
+        if (state.selectMode && state.selectMode[item.cat]) {
+          item.selected = !item.selected;
+          renderAll();
+        } else {
+          item.open = !item.open;
+          if (!item.tab) item.tab = state.usePresetMode ? 'info' : 'format';
+          if (item.open && !item.deepProbed) triggerDeepProbeForItem(item);
+          else renderAll();
+        }
       } else if (act === 'toggle-row') {
         item.open = !item.open;
         if (!item.tab) item.tab = 'info';
@@ -2617,7 +2849,7 @@
           fps: 0,
           bitrate: '—',
           codec: ext.toUpperCase(),
-          selected: true,
+          selected: false,
           skipped: false,
           open: false,
           moreOpen: false,
@@ -2767,7 +2999,7 @@
       state.lockedCat = p.cat;
       state.usePresetMode = true;
       const subEl = document.getElementById('batch-folder-sub');
-      if (subEl) subEl.textContent = 'Using Preset: ' + p.name + ' · Check files (All / None) to Skip or Remove';
+      if (subEl) subEl.textContent = 'Using Preset: ' + p.name + ' · Tap any file for info/actions, or Select to Remove';
       const hdrSub = document.getElementById('hdr-sub');
       if (hdrSub) hdrSub.textContent = 'STEP 2 · FILE INFO · EST. TIME · SKIP OR REMOVE';
       // Remove any other file types so only the preset's target category stays focused
@@ -2779,7 +3011,7 @@
         f.cfg = Object.assign({}, base);
         f.hasPreset = true;
         f.skipped = false;
-        f.selected = true;
+        f.selected = false;
         applied++;
       });
       // Immediately hide other category buckets
@@ -2845,6 +3077,14 @@
       }
       if (state && state.page === 'perf') {
         showPage('folder');
+        return true;
+      }
+      if (state && state.selectMode && (state.selectMode.video || state.selectMode.audio || state.selectMode.image)) {
+        state.selectMode.video = false;
+        state.selectMode.audio = false;
+        state.selectMode.image = false;
+        (state.files || []).forEach(f => { f.selected = false; });
+        renderAll();
         return true;
       }
       return false;
@@ -2914,6 +3154,12 @@
       'Trim End (-to)': '• Enter HH:MM:SS (e.g. 00:00:25) to stop at that timestamp, or End for full length.\n★ Best choice: Leave End for full clip.',
       'Subtitles (-c:s / -sn)': '• Copy Soft Subs: Keeps selectable subtitle tracks.\n• Strip All (-sn): Removes all subtitle tracks.\n• Burn-In: Paints subtitles permanently onto video.\n• Embed / Extract: Adds or pulls out .srt/.vtt.\n★ Best choice: Strip All for Reels; Copy for movies.',
       'Metadata Privacy': '• Forensic Scrub (+bitexact): Strips GPS, camera model, chapters & FFmpeg encoder signatures.\n• Wipe All (-map_metadata -1): Clears container tags.\n• Strip GPS Only: Keeps camera info, removes location.\n• Keep: Preserves all tags.\n★ Best choice: Forensic Scrub or Wipe All before posting online.',
+            'Codec Profile (-profile:v)': '• H.264 Baseline: Maximum compatibility for very old phones/players (disables B-frames).\n• Main: Universal mobile & Smart TV standard (8-bit H.264/H.265).\n• H.264 High: Best quality-to-size for Instagram Reels, YouTube & modern phones.\n• High 10 / Main 10: 10-bit color depth for HDR/LOG footage (requires modern hardware).\n★ Best choice: High for Reels/YouTube; Baseline or Main for older devices.',
+      'Codec Level (-level:v)': '• Sets max decoder complexity (resolution, FPS & bitrate ceiling).\n• Level 3.1: 720p30 for older Android/TVs.\n• Level 4.0 / 4.1: Universal 1080p30 social & hardware standard.\n• Level 4.2: Required for smooth 1080p60 Reels/Shorts.\n• Level 5.1 / 5.2: 4K 60fps–120fps.\n★ Best choice: Auto, 4.0/4.1 for older devices, or 4.2 for 1080p60 Reels.',
+      'Frame Timing (CFR/VFR)': '• CFR (Constant Frame Rate): Locks every frame to an exact interval — fixes audio/video desync on Instagram, TikTok, CapCut, Premiere & older players.\n• VFR (Variable): Keeps variable timestamps (good for screen recordings).\n★ Best choice: CFR for social uploads & video editors.',
+      'Color Standard & Range': '• Rec.709 TV (Limited): Broadcast/HD standard used by YouTube, Instagram, WhatsApp & TVs — prevents washed-out blacks or oversaturated colors.\n• Rec.709 Full: PC-only full range.\n• Rec.601 SD: Legacy SD players.\n• Rec.2020 PQ: 4K HDR10 displays.\n★ Best choice: Rec.709 TV for social media & universal playback.',
+      'Codec Tag (-tag:v)': '• hvc1: Required by Apple (iPhone, iPad, Safari, QuickTime) and Instagram to recognize HEVC MP4/MOV videos.\n• hev1: Generic HEVC tag (some Apple/social apps reject it).\n• avc1: Strict H.264 MP4 tag.\n★ Best choice: Auto (automatically uses hvc1 for HEVC MP4/MOV).',
+      'Ref Frames (-refs)': '• Controls how many previous frames the decoder must buffer.\n• 1–2 Refs: Instant decode on older phones & Smart TVs.\n• 3–4 Refs: Sweet spot for social uploads & modern devices.\n• 6 Refs: Stronger archival compression (slower decode on old hardware).\n★ Best choice: Auto or 3 Refs (1–2 Refs for very old devices).',
       'Moov Faststart': '• +faststart: Moves MP4 index to the front so videos start playing instantly before full download.\n• Standard: Writes index at the end.\n★ Best choice: Always keep +faststart ON for MP4.',
       'Audio Format': '• .opus: Best quality-to-size ratio.\n• .flac: Zero-loss archive.\n• .mp3: Plays on literally everything.\n• .m4a (AAC): Best Apple/Android balance.\n• .wav: Uncompressed studio PCM.\n★ Best choice: .opus or .m4a for daily use; .flac for archiving.',
       'Bit Depth (-sample_fmt)': '• Auto: Matches codec default.\n• 16-bit (s16): Standard CD quality.\n• 24-bit (s24) / 32-bit Float: Studio mastering headroom.\n★ Best choice: Auto (or 24-bit for FLAC masters).',
@@ -3198,9 +3444,8 @@
         if (!e.touches || e.touches.length !== 1) return;
         const row = e.target && e.target.closest ? e.target.closest('.file-item') : null;
         if (!row || e.target.closest('button, input, select, .file-drawer')) return;
-        const cb = row.querySelector('input[data-act="sel-file"]');
-        if (!cb) return;
-        const fid = parseInt(cb.getAttribute('data-id'), 10);
+        const fid = parseInt(row.getAttribute('data-id'), 10);
+        if (!fid) return;
         lpFired = false;
         lpStartX = e.touches[0].clientX;
         lpStartY = e.touches[0].clientY;
@@ -3209,7 +3454,12 @@
           lpFired = true;
           const item = state.files.find(f => f.id === fid);
           if (item) {
-            item.selected = !item.selected;
+            if (state.selectMode && !state.selectMode[item.cat]) {
+              state.selectMode[item.cat] = true;
+              item.selected = true;
+            } else {
+              item.selected = !item.selected;
+            }
             if (typeof window.cvHaptic === 'function') window.cvHaptic('heavy');
             renderAll();
             showToast(item.selected ? ('Selected "' + item.name + '"') : ('Unselected "' + item.name + '"'));

@@ -321,11 +321,23 @@ class ConversionForegroundService : Service() {
                             if (outFile.exists() && outFile.absolutePath != File(job.inputPath).absolutePath) outFile.delete()
                         } catch (_: Throwable) {}
                         try {
-                            dao.getJobById(job.id)?.let { j ->
-                                dao.upsertJob(j.copy(status = "FAILED", errorLog = "${jobErr.javaClass.simpleName}: ${jobErr.message}", updatedAt = System.currentTimeMillis()))
+                            val latest = dao.getJobById(job.id)
+                            val wasCancelled = isJobCancelledDirect(job.id) || (latest?.status == "CANCELLED")
+                            if (wasCancelled) {
+                                latest?.let { j ->
+                                    if (j.status != "CANCELLED") {
+                                        dao.upsertJob(j.copy(status = "CANCELLED", updatedAt = System.currentTimeMillis()))
+                                    }
+                                    emitEvent("job_cancelled", job.id, j.progressPct, 0f, "Stopped")
+                                }
+                                clearCancelledMark(job.id)
+                            } else {
+                                latest?.let { j ->
+                                    dao.upsertJob(j.copy(status = "FAILED", errorLog = "${jobErr.javaClass.simpleName}: ${jobErr.message}", updatedAt = System.currentTimeMillis()))
+                                }
+                                try { getSharedPreferences("vault_settings", Context.MODE_PRIVATE).edit().putBoolean("engine_health_dirty", true).apply() } catch (_: Throwable) {}
+                                emitEvent("job_failed", job.id, 0, 0f, jobErr.message ?: "Job error")
                             }
-                            try { getSharedPreferences("vault_settings", Context.MODE_PRIVATE).edit().putBoolean("engine_health_dirty", true).apply() } catch (_: Throwable) {}
-                            emitEvent("job_failed", job.id, 0, 0f, jobErr.message ?: "Job error")
                         } catch (_: Throwable) {}
                     } finally {
                         activeJobId = null
@@ -680,6 +692,9 @@ class ConversionForegroundService : Service() {
                 .replace(Regex("-bf\\s+\\d+"), "")
                 .replace(Regex("-preset\\s+\\S+"), "")
                 .replace(Regex("-tune\\s+\\S+"), "")
+                .replace(Regex("-profile:v\\s+\\S+"), "")
+                .replace(Regex("-level:v\\s+\\S+"), "")
+                .replace(Regex("-refs\\s+\\d+"), "")
                 .replace(Regex("-x264-params\\s+\\S+"), "")
                 .replace(Regex("-x265-params\\s+\\S+"), "")
                 .replace("-pix_fmt yuv420p", "-pix_fmt nv12")

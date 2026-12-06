@@ -1,0 +1,307 @@
+/* ==========================================================================
+ * Conversion Vault · Unified Android Material-Precision Design System
+ * Shared across all 20 screens, modals, bottom sheets, notes, and controls
+ * ========================================================================== */
+
+* {
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* Frosted Android Top App Bar & Elevated Sticky Bottom Bar */
+.app-bar {
+  background: rgba(9, 13, 22, 0.92) !important;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+[data-theme="light"] .app-bar {
+  background: rgba(255, 255, 255, 0.92) !important;
+}
+.bottom-bar {
+  box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.28);
+}
+[data-theme="light"] .bottom-bar {
+  box-shadow: 0 -6px 20px rgba(15, 23, 42, 0.08);
+}
+
+/* Tactile Android Press Feedback */
+button {
+  transition: transform 0.1s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+}
+button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* Unified Modern Card Radius & Subtle Elevation */
+.bucket,
+.perf-card,
+.job-card,
+.hero-perf,
+.card,
+.tool-card,
+.preset-card,
+.setting-card {
+  border-radius: 14px;
+}
+[data-theme="light"] .bucket,
+[data-theme="light"] .perf-card,
+[data-theme="light"] .job-card,
+[data-theme="light"] .card {
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+}
+
+/* Touch-Friendly Android Inputs & Selects */
+select,
+input[type="text"],
+input[type="number"],
+input[type="search"] {
+  border-radius: 10px;
+  min-height: 38px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+select:focus,
+input[type="text"]:focus,
+input[type="number"]:focus,
+input[type="search"]:focus {
+  outline: none;
+  border-color: var(--crimson) !important;
+  box-shadow: 0 0 0 2px var(--crimson-soft);
+}
+
+/* Unified Modern Android Bottom-Sheet Modals & Pop-ups */
+.modal-backdrop,
+.info-pop-backdrop,
+.confirm-backdrop {
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+}
+
+.modal-sheet {
+  border-radius: 22px 22px 0 0 !important;
+  position: relative;
+  animation: cvSheetUp 0.2s cubic-bezier(0.2, 0.85, 0.3, 1);
+}
+@media (min-width: 600px) {
+  .modal-sheet {
+    border-radius: 18px !important;
+  }
+}
+.modal-sheet::before {
+  content: '';
+  display: block;
+  width: 38px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--border-strong);
+  margin: 8px auto 0;
+  opacity: 0.85;
+  flex-shrink: 0;
+}
+.modal-close {
+  border-radius: 50% !important;
+  width: 32px !important;
+  height: 32px !important;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+}
+.info-pop-card,
+.confirm-card {
+  border-radius: 18px !important;
+  animation: cvPopIn 0.18s cubic-bezier(0.2, 0.85, 0.3, 1);
+}
+
+@keyframes cvSheetUp {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes cvPopIn {
+  from { opacity: 0; transform: scale(0.95); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+/* Unified Notes, Warnings & Tip Callout Boxes */
+.thermal-note,
+.hw-tip-box,
+.missing-banner,
+.wf-summary-card {
+  border-radius: 11px !important;
+  border-left-width: 3px !important;
+}
+
+/* Unified Buttons (Primary, Secondary, Small Action Pills) */
+.btn-primary,
+.btn-secondary {
+  border-radius: 10px !important;
+  min-height: 38px;
+}
+.btn-sm {
+  border-radius: 9px !important;
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 5px 10px;
+}
+
+/* Differentiated Section Headers with Icons (Single / Batch / Presets) */
+.adv-sec-lbl {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 10px !important;
+  margin-top: 8px !important;
+  border-radius: 9px;
+  background: var(--card);
+  border: 1px solid var(--border) !important;
+  border-left: 3px solid var(--gold) !important;
+}
+.adv-sec-lbl.sec-video { border-left-color: var(--crimson) !important; color: var(--crimson) !important; }
+.adv-sec-lbl.sec-audio { border-left-color: var(--emerald) !important; color: var(--emerald) !important; }
+.adv-sec-lbl.sec-trim  { border-left-color: var(--blue, #38bdf8) !important; color: var(--blue, #38bdf8) !important; }
+
+/* Collapsible Fine-Tune Codec & Playback Accordion (Android-Clean) */
+.cv-adv-group {
+  grid-column: 1 / -1;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  overflow: hidden;
+  margin-top: 4px;
+}
+.cv-adv-group > summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 11px 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  background: var(--card);
+  user-select: none;
+}
+.cv-adv-group > summary::-webkit-details-marker { display: none; }
+.cv-adv-sum-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.cv-adv-ico {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: var(--gold-soft);
+  color: var(--gold-text);
+  border: 1px solid rgba(252, 209, 22, 0.35);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.cv-adv-title {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--text);
+  display: block;
+}
+.cv-adv-sub {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--muted);
+  display: block;
+}
+.cv-adv-chev {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--gold-text);
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+  transition: transform 0.16s ease;
+}
+.cv-adv-group[open] .cv-adv-chev {
+  background: var(--gold-soft);
+  border-color: rgba(252, 209, 22, 0.45);
+}
+.cv-adv-body {
+  padding: 12px;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  border-top: 1px solid var(--border);
+}
+
+/* History & Queue Focused Primary Action Row + 2-Column Shortcut Grid */
+.qh-primary-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  margin-top: 4px;
+}
+.qh-primary-row .btn-sm.primary {
+  flex: 1;
+  min-width: 104px;
+  font-weight: 800;
+}
+.qh-more-btn {
+  margin-left: auto;
+  background: var(--card-elev, var(--card));
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+.qh-more-btn.is-open {
+  border-color: var(--crimson);
+  background: var(--crimson-soft);
+  color: var(--crimson);
+}
+.cv-action-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 7px;
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+  border-bottom: 1px dashed var(--border);
+}
+.cv-tile-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: var(--card);
+  color: var(--text);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: left;
+  min-height: 38px;
+}
+.cv-tile-btn:hover { border-color: var(--crimson); }
+.cv-tile-ico {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: var(--surface);
+  color: var(--muted);
+}
+.cv-tile-btn.t-emerald .cv-tile-ico { background: var(--emerald-soft); color: var(--emerald); }
+.cv-tile-btn.t-gold .cv-tile-ico    { background: var(--gold-soft); color: var(--gold-text); }
+.cv-tile-btn.t-blue .cv-tile-ico    { background: rgba(56, 189, 248, 0.14); color: #38bdf8; }
+.cv-tile-btn.t-purple .cv-tile-ico  { background: rgba(168, 85, 247, 0.16); color: #c084fc; }
+.cv-tile-btn.t-crimson { border-color: rgba(219, 10, 64, 0.35); color: var(--crimson); }
+.cv-tile-btn.t-crimson .cv-tile-ico { background: var(--crimson-soft); color: var(--crimson); }

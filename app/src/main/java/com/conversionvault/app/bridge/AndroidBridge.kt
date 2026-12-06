@@ -1416,6 +1416,8 @@ class AndroidBridge(
                 if (v.isNotEmpty()) idSet.add(v)
             }
             if (idSet.isEmpty()) return JSONObject().put("ok", false).put("error", "No job IDs specified").toString()
+            // Mark ALL target IDs cancelled in memory FIRST so the service loop cannot start the next queued file
+            ConversionForegroundService.cancelJobsDirect(idSet)
             val cancelled = mutableListOf<String>()
             runBlocking {
                 idSet.forEach { jid ->
@@ -1426,9 +1428,8 @@ class AndroidBridge(
                     }
                 }
             }
-            ConversionForegroundService.cancelJobsDirect(cancelled)
             val activeId = ConversionForegroundService.currentActiveJobId
-            if (activeId != null && cancelled.contains(activeId)) {
+            if (activeId != null && (idSet.contains(activeId) || cancelled.contains(activeId))) {
                 val i = Intent(context, ConversionForegroundService::class.java).apply {
                     action = ConversionForegroundService.ACTION_CANCEL_ACTIVE
                     putExtra("target_job_id", activeId)
