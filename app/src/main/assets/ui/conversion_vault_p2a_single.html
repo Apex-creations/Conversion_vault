@@ -538,6 +538,15 @@
                 </div>
               </div>
             </div>
+            <div style="padding:8px 10px; border-radius:9px; border:1px solid rgba(16,185,129,0.34); background:rgba(16,185,129,0.08); display:flex; flex-direction:column; gap:6px; margin-top:2px;">
+              <div style="font-size:10.5px; line-height:1.45; color:var(--text);">
+                <strong style="color:var(--emerald);">★ Quality Tip (Encode vs Decode):</strong> <strong>Encode</strong> controls final video quality &amp; sharpness — choose <strong>Software CPU Encode</strong> for maximum quality. <strong>Decode</strong> only reads input frames — <strong>Hardware Decode</strong> is faster &amp; cooler with identical quality.
+              </div>
+              <div style="display:flex; flex-wrap:wrap; gap:6px;">
+                <button type="button" id="btn-single-max-quality" class="enc-seg-btn" style="flex:1; min-width:140px; border:1px solid rgba(16,185,129,0.45); background:rgba(16,185,129,0.12); color:var(--emerald); border-radius:7px; padding:6px 8px; font-size:10.5px;">★ Max Quality (HW Dec + SW Enc)</button>
+                <button type="button" id="btn-single-max-speed" class="enc-seg-btn" style="flex:1; min-width:130px; border:1px solid var(--border); background:var(--card); color:var(--text); border-radius:7px; padding:6px 8px; font-size:10.5px;">⚡ Max Speed (HW + HW)</button>
+              </div>
+            </div>
             <div style="font-size:10px; line-height:1.4; color:var(--muted); margin-top:2px;">
               ℹ Auto-fallback: Each file is checked before conversion. If your device lacks hardware decode/encode or a file is VFR, 10-bit HDR, odd-sized, interlaced, or damaged, the affected stage automatically switches to Software CPU and shows the reason.
             </div>
@@ -856,6 +865,19 @@
           b.classList.toggle('active', b.getAttribute('data-enc-mode') === ENC_ENV.encPref);
         });
       }
+      const btnMaxQ = document.getElementById('btn-single-max-quality');
+      const btnMaxS = document.getElementById('btn-single-max-speed');
+      if (btnMaxQ) {
+        const isMaxQ = (ENC_ENV.decPref === 'hw' && ENC_ENV.encPref === 'sw');
+        btnMaxQ.textContent = isMaxQ ? '✓ Max Quality Active (HW Dec + SW Enc)' : '★ Max Quality (HW Dec + SW Enc)';
+        btnMaxQ.style.background = isMaxQ ? 'rgba(16,185,129,0.24)' : 'rgba(16,185,129,0.10)';
+        btnMaxQ.style.borderColor = isMaxQ ? 'var(--emerald)' : 'rgba(16,185,129,0.40)';
+      }
+      if (btnMaxS) {
+        const isMaxS = (ENC_ENV.decPref === 'hw' && ENC_ENV.encPref === 'hw');
+        btnMaxS.textContent = isMaxS ? '✓ Max Speed Active (HW + HW)' : '⚡ Max Speed (HW + HW)';
+        btnMaxS.style.borderColor = isMaxS ? 'var(--crimson)' : 'var(--border)';
+      }
       const badge = document.getElementById('single-enc-mode-badge');
       const usingHwEnc = cfgUsesHardware(cfg);
       if (badge) {
@@ -964,7 +986,8 @@
       const sec = srcDur > 0 ? Math.max(0.3, (srcDur * outFps) / fps) : Math.max(0.5, srcMB / (isHwEnc ? 18 : 6));
       const cSize = cfg.codec === 'libx265' ? 0.46 : (cfg.codec === 'libsvtav1' ? 0.38 : (cfg.codec === 'libvpx-vp9' ? 0.50 : 0.68));
       const scaleSizeRatio = Math.min(1.0, Math.sqrt(targetPx / Math.max(1, srcPx)));
-      const outMB = Math.max(0.1, srcMB * cSize * scaleSizeRatio * (cfg.gop === '1' ? 1.75 : 1.0) * (outFps / Math.max(1, srcFps)) * Math.pow(2, (20 - (cfg.crf || 20)) / 8));
+      const hwSizeMult = isHwEnc ? 1.18 : 1.0;
+      const outMB = Math.max(0.1, srcMB * cSize * hwSizeMult * scaleSizeRatio * (cfg.gop === '1' ? 1.75 : 1.0) * (outFps / Math.max(1, srcFps)) * Math.pow(2, (20 - (cfg.crf || 20)) / 8));
       const ramMB = Math.round(ramBase + (targetPx / (1920 * 1080)) * (isHwEnc ? 115 : 215) * (cfg.codec === 'libx265' || cfg.codec === 'libsvtav1' ? 1.35 : 1.0));
       const fpsStr = fps < 10 ? fps.toFixed(1) : String(Math.round(fps));
       return { sec, outMB, fpsLbl: modePrefix + fpsStr + ' fps', rt: srcDur > 0 ? ((srcDur / sec).toFixed(2) + 'x RT') : '—', ramMB, isHw: isHwEnc, isHwDec, battRate };
@@ -1526,6 +1549,49 @@
         if (btn) setDecodePreference(btn.getAttribute('data-dec-mode'));
       });
     }
+    const btnSingleMaxQ = document.getElementById('btn-single-max-quality');
+    if (btnSingleMaxQ) {
+      btnSingleMaxQ.addEventListener('click', () => {
+        ENC_ENV.decPref = 'hw';
+        ENC_ENV.encPref = 'sw';
+        ENC_ENV.hwPref = 'sw_quality';
+        try {
+          if (window.AndroidBridge && typeof window.AndroidBridge.saveSettings === 'function') {
+            window.AndroidBridge.saveSettings(JSON.stringify({ decodePreference: 'hw', encodePreference: 'sw', hwPreference: 'sw_quality' }));
+          }
+        } catch (_) {}
+        ensureSingleFileProbed();
+        renderMain();
+        updateSingleEncUI(state.cfg);
+        showToast('★ Max Quality set: HW Decode + Software CPU Encode');
+      });
+    }
+    const btnSingleMaxS = document.getElementById('btn-single-max-speed');
+    if (btnSingleMaxS) {
+      btnSingleMaxS.addEventListener('click', () => {
+        ENC_ENV.decPref = 'hw';
+        ENC_ENV.encPref = 'hw';
+        ENC_ENV.hwPref = 'hw_fast';
+        try {
+          if (window.AndroidBridge && typeof window.AndroidBridge.saveSettings === 'function') {
+            window.AndroidBridge.saveSettings(JSON.stringify({ decodePreference: 'hw', encodePreference: 'hw', hwPreference: 'hw_fast' }));
+          }
+        } catch (_) {}
+        ensureSingleFileProbed();
+        renderMain();
+        updateSingleEncUI(state.cfg);
+        showToast('⚡ Max Speed set: HW Decode + HW Encode');
+      });
+    }
+    window.onVaultSystemBack = function() {
+      const openModals = Array.from(document.querySelectorAll('.modal-backdrop')).filter(el => !el.classList.contains('hidden'));
+      if (openModals.length > 0) {
+        openModals.forEach(el => el.classList.add('hidden'));
+        if (state && state.modal) state.modal.open = false;
+        return true;
+      }
+      return false;
+    };
     const btnSingleSwHw = document.getElementById('btn-single-switch-hw');
     if (btnSingleSwHw) {
       btnSingleSwHw.addEventListener('click', () => {

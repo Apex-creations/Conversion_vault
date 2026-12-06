@@ -443,7 +443,7 @@
         </div>
 
         <div id="cur-file-stop-row" style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-          <span id="live-pipeline-badge" style="font-family:var(--mono); font-size:10.5px; font-weight:800; padding:3px 8px; border-radius:6px; background:rgba(56,189,248,0.12); border:1px solid rgba(56,189,248,0.35); color:#38bdf8;">Initializing...</span>
+          <span style="display:inline-flex; align-items:center; gap:5px; flex-wrap:wrap;"><span id="live-pipeline-badge" style="font-family:var(--mono); font-size:10.5px; font-weight:800; padding:3px 8px; border-radius:6px; background:rgba(56,189,248,0.12); border:1px solid rgba(56,189,248,0.35); color:#38bdf8;">Initializing...</span><span id="live-threads-badge" style="font-family:var(--mono); font-size:10px; font-weight:800; padding:3px 7px; border-radius:6px; background:rgba(252,209,22,0.12); border:1px solid rgba(252,209,22,0.35); color:var(--gold-text);">8 Threads</span></span>
           <button type="button" id="btn-stop-current-file" class="btn-cmd-act" style="border-color:rgba(219,10,64,0.55); color:var(--crimson); padding:5px 11px;">■ Stop Current File</button>
         </div>
                 <div id="queue-wait-banner" class="hidden" style="display:flex; flex-direction:column; gap:6px; font-size:11px; line-height:1.42; color:var(--gold-text); background:rgba(252,209,22,0.11); border:1px solid rgba(252,209,22,0.45); border-radius:10px; padding:9px 11px;">
@@ -788,6 +788,38 @@
       }
     }
 
+
+    const lastKnownPctMap = {};
+    function inferMediaType(j) {
+      const raw = String((j && j.mediaType) || '').trim();
+      if (raw && raw.toLowerCase() !== 'media' && raw.toLowerCase() !== 'unknown') {
+        return raw.charAt(0).toUpperCase() + raw.slice(1).toLowerCase();
+      }
+      const p = String((j && (j.outputPath || j.inputPath)) || '').toLowerCase();
+      const ext = p.split('.').pop() || '';
+      if (['mp4','mkv','mov','webm','avi','m4v','ts','3gp','flv'].includes(ext)) return 'Video';
+      if (['mp3','aac','m4a','opus','flac','wav','ogg','ac3'].includes(ext)) return 'Audio';
+      if (['jpg','jpeg','png','webp','avif','heic','heif','bmp','gif'].includes(ext)) return 'Image';
+      if (j && j.commandArgs && j.commandArgs.startsWith('NATIVE_PHOTO:')) return 'Image';
+      return 'Media';
+    }
+    function resolveThreadsLabel(j) {
+      if (!j) return '—';
+      const cmd = String(j.commandArgs || '');
+      if (cmd.startsWith('NATIVE_PHOTO:')) return 'Native Skia';
+      if (cmd.includes('-c copy') || (cmd.includes('-c:v copy') && cmd.includes('-c:a copy'))) return 'Direct Copy';
+      const m = cmd.match(/-threads\s+(\d+)/);
+      const tNum = (m && m[1]) || (j.threadsUsed ? String(j.threadsUsed) : '');
+      if (tNum) return tNum + ' Threads';
+      try {
+        if (window.AndroidBridge && typeof window.AndroidBridge.getSettings === 'function') {
+          const dt = JSON.parse(window.AndroidBridge.getSettings() || '{}').defaultThreads || '8';
+          return dt + ' Threads';
+        }
+      } catch (_) {}
+      return '8 Threads';
+    }
+
     function renderJobTelemetry(j) {
       if (!j || !j.id) return;
       lastJob = j;
@@ -795,7 +827,11 @@
       const inName = (j.inputPath || 'Media File').split('/').pop();
       const outPath = j.outputPath || '';
       const st = String(j.status || 'QUEUED').toUpperCase();
-      const pct = st === 'DONE' ? 100 : (j.progressPct || 0);
+      const dbPct = Number(j.progressPct) || 0;
+      if (st === 'RUNNING' && dbPct > 0) lastKnownPctMap[j.id] = Math.max(lastKnownPctMap[j.id] || 0, dbPct);
+      const pct = st === 'DONE' ? 100 : (st === 'QUEUED' ? 0 : Math.max(dbPct, lastKnownPctMap[j.id] || 0));
+      const mediaLbl = inferMediaType(j);
+      const thLbl = resolveThreadsLabel(j);
 
       document.querySelectorAll('.fp-name').forEach(el => { el.textContent = inName; });
       document.querySelectorAll('.dest-path').forEach(el => { el.textContent = outPath || '—'; });
@@ -809,13 +845,13 @@
 
       const outExtUp = (outPath.split('.').pop() || '').toUpperCase();
       const fpType = document.getElementById('fp-type');
-      if (fpType) fpType.textContent = (j.mediaType || 'MEDIA').toUpperCase();
+      if (fpType) fpType.textContent = mediaLbl.toUpperCase();
       const fpPreset = document.getElementById('fp-preset');
       if (fpPreset) fpPreset.textContent = (j.commandArgs && j.commandArgs.startsWith('NATIVE_PHOTO:'))
         ? ('Native Photo Engine · .' + (outExtUp || 'IMG'))
         : ('Conversion Engine · .' + (outExtUp || 'OUT'));
       const pitLbl = document.getElementById('pit-lbl');
-      if (pitLbl) pitLbl.textContent = 'Conversion Engine · ' + (j.mediaType || 'Media');
+      if (pitLbl) pitLbl.textContent = 'Conversion Engine · ' + mediaLbl;
 
       const pctEl = document.getElementById('pit-pct');
       if (pctEl) pctEl.textContent = pct + '%';
@@ -867,31 +903,53 @@
         fbEl.classList.toggle('hidden', !fb);
         if (fb) fbEl.textContent = '⚠ Auto-adjusted for this file: ' + fb;
       }
+      const thBadge = document.getElementById('live-threads-badge');
+      if (thBadge) thBadge.textContent = thLbl;
+
       const spdEl = document.getElementById('tele-speed');
-      if (spdEl) spdEl.textContent = (j.fps ? Math.round(j.fps) + ' fps · ' : '') + (j.speed || (st === 'DONE' ? 'Complete' : st));
+      if (spdEl) {
+        if (st === 'DONE') spdEl.textContent = 'Complete' + (j.fps ? (' · ' + Math.round(j.fps) + ' fps') : '');
+        else if (st === 'CANCELLED') spdEl.textContent = 'Stopped at ' + pct + '%';
+        else if (st === 'FAILED') spdEl.textContent = 'Failed';
+        else if (st === 'QUEUED') spdEl.textContent = 'Waiting in queue';
+        else spdEl.textContent = (j.fps ? Math.round(j.fps) + ' fps · ' : '') + (j.speed || 'Encoding...');
+      }
 
       const frEl = document.getElementById('tele-frames');
       if (frEl) {
         const durMs = j.durationMs || (window.__cvLiveDurMs && window.__cvLiveDurMs[j.id]) || 0;
-        const curMs = (st === 'DONE') ? durMs : ((window.__cvLiveTimeMs && window.__cvLiveTimeMs[j.id]) || 0);
+        const liveMs = (window.__cvLiveTimeMs && window.__cvLiveTimeMs[j.id]) || 0;
+        const curMs = (st === 'DONE') ? durMs : (liveMs > 0 ? liveMs : (durMs > 0 && pct > 0 ? Math.round((durMs * pct) / 100) : 0));
         if (durMs > 0) {
           frEl.textContent = (curMs / 1000).toFixed(1) + 's / ' + (durMs / 1000).toFixed(1) + 's';
         } else {
-          frEl.textContent = st === 'DONE' ? 'Complete' : 'Stream copy / auto';
+          frEl.textContent = st === 'DONE' ? 'Complete' : (st === 'CANCELLED' ? 'Stopped' : 'Stream copy / auto');
         }
       }
 
       const brEl = document.getElementById('tele-br');
-      if (brEl) brEl.textContent = (j.commandArgs && j.commandArgs.startsWith('NATIVE_PHOTO:')) ? 'Native Photo Engine' : 'FFmpeg Engine';
+      if (brEl) brEl.textContent = (j.commandArgs && j.commandArgs.startsWith('NATIVE_PHOTO:')) ? 'Native Photo Engine' : ('FFmpeg · ' + thLbl);
 
       const qEl = document.getElementById('tele-q');
-      if (qEl) qEl.textContent = j.mediaType || 'Media';
+      if (qEl) qEl.textContent = mediaLbl;
 
       const cpuEl = document.getElementById('tele-cpu');
-      if (cpuEl) cpuEl.textContent = st === 'RUNNING' ? 'Active · WakeLock ON' : 'Standby';
+      if (cpuEl) {
+        if (st === 'RUNNING') cpuEl.textContent = 'Active · ' + thLbl;
+        else if (st === 'DONE') cpuEl.textContent = 'Completed ✓';
+        else if (st === 'CANCELLED') cpuEl.textContent = 'Stopped';
+        else if (st === 'FAILED') cpuEl.textContent = 'Failed';
+        else if (st === 'QUEUED') cpuEl.textContent = 'Queued · Standby';
+        else cpuEl.textContent = 'Standby';
+      }
 
       const szEl = document.getElementById('tele-size');
-      if (szEl) szEl.textContent = fmtMB(j.inputSizeBytes) + ' → ' + fmtMB(j.outputSizeBytes);
+      if (szEl) {
+        const outTxt = (st === 'CANCELLED' || st === 'FAILED') && !(Number(j.outputSizeBytes) > 0)
+          ? 'Removed'
+          : fmtMB(j.outputSizeBytes);
+        szEl.textContent = fmtMB(j.inputSizeBytes) + ' → ' + outTxt;
+      }
 
       const doneSum = document.getElementById('done-summary');
       if (doneSum) {
@@ -1023,9 +1081,15 @@
         if (ovCnt) ovCnt.textContent = doneCnt + ' / ' + total + ' Done' + (queuedCnt > 0 ? (' · ' + queuedCnt + ' Queued') : '') + (failCnt > 0 ? (' · ' + failCnt + ' Failed') : '');
         if (ovPctEl) ovPctEl.textContent = overallPct + '%';
         updateOledOverlay(overallPct, allDone ? (failCnt > 0 && doneCnt === 0 ? 'BATCH FAILED' : 'BATCH COMPLETE') : 'BATCH CONVERTING', allDone ? (failCnt > 0 && doneCnt === 0 ? 'failed' : 'done') : 'running', doneCnt, total, allDone ? 100 : liveFilePct);
+        const typeCounts = {};
+        batchJobs.forEach(bj => {
+          const mt = inferMediaType(bj);
+          typeCounts[mt] = (typeCounts[mt] || 0) + 1;
+        });
+        const mediaSummary = Object.keys(typeCounts).map(k => typeCounts[k] + ' ' + k + (typeCounts[k] === 1 ? '' : 's')).join(' · ');
         if (ovSubEl) ovSubEl.textContent = allDone
-          ? (hasCancelled ? ('Batch Cancelled · ' + doneCnt + ' saved · ' + cancelledCnt + ' incomplete') : ('Converted ' + doneCnt + ' of ' + total + ' files' + (failCnt > 0 ? (' (' + failCnt + ' failed)') : '')))
-          : ('Processing file ' + curPos + ' of ' + total + ' · ' + queuedCnt + ' remaining');
+          ? (hasCancelled ? ('Batch Cancelled · ' + doneCnt + ' saved · ' + cancelledCnt + ' incomplete' + (mediaSummary ? (' · ' + mediaSummary) : '')) : ('Converted ' + doneCnt + ' of ' + total + ' files' + (mediaSummary ? (' (' + mediaSummary + ')') : '') + (failCnt > 0 ? (' · ' + failCnt + ' failed') : '')))
+          : ('Processing file ' + curPos + ' of ' + total + (mediaSummary ? (' · ' + mediaSummary) : '') + ' · ' + queuedCnt + ' remaining');
         if (ovFill) {
           ovFill.style.width = Math.max(allDone ? 100 : 2, overallPct) + '%';
           ovFill.classList.toggle('is-done', allDone);
@@ -1215,6 +1279,7 @@
       if (ev.type === 'job_progress' && ev.jobId && (!activeJobId || String(ev.jobId) === String(activeJobId))) {
         activeJobId = String(ev.jobId);
         const pct = Math.max(0, Math.min(99, parseInt(ev.progress, 10) || 0));
+        if (pct > 0) lastKnownPctMap[activeJobId] = Math.max(lastKnownPctMap[activeJobId] || 0, pct);
         const pctEl = document.getElementById('pit-pct');
         const fillEl = document.getElementById('master-fill');
         const spdEl = document.getElementById('tele-speed');

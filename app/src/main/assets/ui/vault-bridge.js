@@ -1248,7 +1248,7 @@
     };
     const defaultBack = page.startsWith('conversion_vault_t') ? 'conversion_vault_p1_home.html' : (backMap[page] || 'conversion_vault_p1_home.html');
 
-    ['btn-back-home', 'btn-back', 'btn-top-back', 'btn-foot-back', 'btn-back-files'].forEach(id => {
+    ['btn-back-home', 'btn-back', 'btn-top-back', 'btn-foot-back'].forEach(id => {
       const el = document.getElementById(id);
       if (el) {
         el.addEventListener('click', (e) => {
@@ -1262,6 +1262,7 @@
     document.querySelectorAll('.back-btn').forEach(btn => {
       btn.addEventListener('click', (e) => {
         e.preventDefault(); e.stopImmediatePropagation();
+        if (typeof window.onVaultSystemBack === 'function' && window.onVaultSystemBack() === true) return;
         if (defaultBack === 'conversion_vault_p1_home.html') { clearActiveSelection(); if (window.VaultPresets) window.VaultPresets.clearPendingPreset(); }
         navigateTo(defaultBack);
       }, true);
@@ -2289,9 +2290,13 @@
       const bMove = document.getElementById('btn-move-convert');
       if (bMove) bMove.addEventListener('click', (e) => {
         e.preventDefault(); e.stopImmediatePropagation();
+        const uiPsEl = document.getElementById('main-ps-name') || document.getElementById('fmt-status-pill');
+        const uiPsTxt = uiPsEl ? String(uiPsEl.textContent || '').trim() : '';
         if (singlePhotoCfg) {
+          if (!singlePhotoCfg.presetName && uiPsTxt) singlePhotoCfg.presetName = uiPsTxt;
           safeSet('cv_pending_convert_cfg', JSON.stringify({ mode: 'single_photo', photo: singlePhotoCfg }));
         } else if (singleAudioCfg) {
+          if (!singleAudioCfg.presetName && uiPsTxt) singleAudioCfg.presetName = uiPsTxt;
           safeSet('cv_pending_convert_cfg', JSON.stringify({ mode: 'single_audio', audio: singleAudioCfg }));
         } else {
           const vCfg = typeof window.getSingleVideoConfig === 'function' ? window.getSingleVideoConfig() : null;
@@ -2446,8 +2451,12 @@
               outDir = (activeWf.video && activeWf.video.outputDir) || '';
             }
 
+            const wfPresetName = (f.cfg && f.cfg.presetName) || f.presetName || (activeWf && activeWf.name ? ('Workflow: ' + activeWf.name) : '');
+            const wfPresetCfgStr = (f.cfg && typeof f.cfg === 'object') ? JSON.stringify(f.cfg) : '';
             jobSpecs.push({
               module: 'Vault_Core',
+              presetName: wfPresetName,
+              presetCfg: wfPresetCfgStr,
               outputDir: outDir,
               subBucket: outDir ? '' : bucket,
               mediaType: mType,
@@ -2579,11 +2588,15 @@
           const mType = c === 'a' ? 'Audio' : (c === 'i' ? 'Image' : 'Video');
           let ext = c === 'a' ? 'm4a' : (c === 'i' ? 'webp' : 'mp4');
           let args = '';
+          let usedPresetName = '';
+          let usedPresetCfg = null;
 
           if (c === 'i') {
             const batchItemCfg = pendingCfg.batch && pendingCfg.batch.byName && pendingCfg.batch.byName[f.name];
             const batchImgCfg = pendingCfg.batch && pendingCfg.batch.byCat && pendingCfg.batch.byCat.image;
             const pCfg = (pendingCfg.mode === 'single_photo' && pendingCfg.photo) || batchItemCfg || batchImgCfg || {};
+            usedPresetName = String(pCfg.presetName || '').trim();
+            usedPresetCfg = pCfg;
             ext = (pCfg.format || pCfg.fmt || 'webp').replace(/^\./, '').toLowerCase();
             const photoSpec = {
               format: ext,
@@ -2599,6 +2612,8 @@
             args = 'NATIVE_PHOTO:' + JSON.stringify(photoSpec);
           } else if (c === 'a') {
             const aCfg = (pendingCfg.mode === 'single_audio' && pendingCfg.audio) || (pendingCfg.batch && pendingCfg.batch.byName && pendingCfg.batch.byName[f.name]) || (pendingCfg.batch && pendingCfg.batch.byCat && pendingCfg.batch.byCat.audio) || {};
+            usedPresetName = String(aCfg.presetName || '').trim();
+            usedPresetCfg = aCfg;
             ext = (aCfg.fmt || 'm4a').replace(/^\./, '').toLowerCase();
             const br = aCfg.br || '192k';
             const arFlag = (aCfg.ar && aCfg.ar !== 'keep') ? (' -ar ' + aCfg.ar) : '';
@@ -2626,6 +2641,8 @@
             args = '-y' + ssFlag + toFlag + ' -i {INPUT} -vn ' + codecPart + arFlag + chFlag + afFlag + metaFlag + ' {OUTPUT}';
           } else {
             const vCfg = (pendingCfg.mode === 'single_video' && pendingCfg.video) || (pendingCfg.batch && pendingCfg.batch.byName && pendingCfg.batch.byName[f.name]) || (pendingCfg.batch && pendingCfg.batch.byCat && pendingCfg.batch.byCat.video) || {};
+            usedPresetName = String(vCfg.presetName || '').trim();
+            usedPresetCfg = vCfg;
             ext = (vCfg.container || 'mp4').replace(/^\./, '').toLowerCase();
             const vCodec = vCfg.codec || 'libx264';
             const crf = vCfg.crf != null ? vCfg.crf : 20;
@@ -2721,6 +2738,8 @@
 
           jobSpecs.push({
             module: 'Vault_Core',
+            presetName: usedPresetName,
+            presetCfg: (usedPresetCfg && typeof usedPresetCfg === 'object') ? JSON.stringify(usedPresetCfg) : '',
             outputDir: customOutDir,
             subBucket: customOutDir ? '' : finalSubBucket,
             mediaType: mType,

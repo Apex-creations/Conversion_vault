@@ -163,6 +163,9 @@
     }
     .btn-test:hover{border-color:var(--gold);color:var(--gold-text);}
 
+    .hidden{display:none!important;}
+    .rec-close-btn{padding:3px 8px;border-radius:6px;border:1px solid var(--border-strong);background:var(--card-elev);color:var(--muted);font-family:var(--mono);font-size:10px;font-weight:800;cursor:pointer;}
+    .rec-close-btn:hover{border-color:var(--crimson);color:var(--crimson);}
     .toast{position:fixed;bottom:28px;left:50%;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:8px 16px;border-radius:999px;font-size:12px;font-weight:700;opacity:0;pointer-events:none;transition:opacity 0.2s ease;z-index:120;max-width:90vw;text-align:center;}
     .toast.show{opacity:1;}
   </style>
@@ -199,7 +202,7 @@
           <span class="sec-note">Pick any 1 across all groups</span>
         </div>
         <div class="chip-wrap" id="grp-device">
-          <button type="button" id="chip-this-device" class="s-chip active" data-val="this_device">This Device (Detecting...)</button>
+          <button type="button" id="chip-this-device" class="s-chip" data-val="this_device">This Device (Detecting...)</button>
           <button type="button" class="s-chip" data-val="android">Android Phone (General)</button>
           <button type="button" class="s-chip" data-val="apple">iPhone / iPad</button>
           <button type="button" class="s-chip" data-val="pc">Mac / Windows PC</button>
@@ -246,10 +249,13 @@
       </section>
 
       <!-- 4 RANKED RECOMMENDATIONS (DROPS DIRECTLY BELOW CHOSEN OPTION GROUP) -->
-      <div class="rec-drawer" id="rec-drawer">
+      <div class="rec-drawer hidden" id="rec-drawer">
         <div class="rec-head-row">
           <span class="sec-lbl">Recommended Presets (4 Options)</span>
-          <span class="sec-note" id="combo-lbl"></span>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <span class="sec-note" id="combo-lbl"></span>
+            <button type="button" id="btn-rec-close" class="rec-close-btn" aria-label="Close Recommendations">✕</button>
+          </div>
         </div>
         <div class="bench-hint" id="bench-hint" role="note">
           <span>Run the Settings benchmark test to check which suggested codecs are supported on your device.</span>
@@ -261,7 +267,7 @@
   </div>
   <div class="toast" id="toast">Ready</div>
   <script>
-    let activeChoice = 'this_device';
+    let activeChoice = null;
     let deviceTel = null;
     let benchData = null;
     let benchFfmpegEncoders = null;
@@ -888,6 +894,12 @@
     }
 
     function render(animate) {
+      const drawerEl = document.getElementById('rec-drawer');
+      if (!activeChoice) {
+        if (drawerEl) drawerEl.classList.add('hidden');
+        return;
+      }
+      if (drawerEl) drawerEl.classList.remove('hidden');
       const activeEl = document.querySelector('.s-chip.active');
       const lbl = activeEl ? activeEl.textContent.trim() : 'This Device';
       document.getElementById('combo-lbl').textContent = 'Tailored for: ' + lbl;
@@ -922,11 +934,25 @@
 
     // Mutually exclusive single selection across ALL 3 groups (Device, Purpose, Priority)
     document.querySelector('main.content').addEventListener('click', (e) => {
+      const closeBtn = e.target.closest('#btn-rec-close');
+      if (closeBtn) {
+        document.querySelectorAll('.s-chip').forEach(x => x.classList.remove('active'));
+        activeChoice = null;
+        render(false);
+        return;
+      }
       const chip = e.target.closest('.s-chip');
       if (!chip) return;
+      const val = chip.getAttribute('data-val') || 'this_device';
+      if (chip.classList.contains('active') && activeChoice === val) {
+        chip.classList.remove('active');
+        activeChoice = null;
+        render(false);
+        return;
+      }
       document.querySelectorAll('.s-chip').forEach(x => x.classList.remove('active'));
       chip.classList.add('active');
-      activeChoice = chip.getAttribute('data-val') || 'this_device';
+      activeChoice = val;
       render(true);
     });
 

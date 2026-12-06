@@ -837,6 +837,15 @@
               </div>
             </div>
           </div>
+          <div style="padding:8px 10px; border-radius:9px; border:1px solid rgba(16,185,129,0.34); background:rgba(16,185,129,0.08); display:flex; flex-direction:column; gap:6px; margin-top:2px;">
+            <div style="font-size:10.5px; line-height:1.45; color:var(--text);">
+              <strong style="color:var(--emerald);">★ Quality Tip (Encode vs Decode):</strong> <strong>Encode</strong> decides final video quality &amp; sharpness — choose <strong>Software CPU Encode</strong> for maximum quality. <strong>Decode</strong> only reads input frames — <strong>Hardware Decode</strong> is faster &amp; cooler with identical quality.
+            </div>
+            <div style="display:flex; flex-wrap:wrap; gap:6px;">
+              <button type="button" id="btn-batch-max-quality" class="enc-seg-btn" style="flex:1; min-width:140px; border:1px solid rgba(16,185,129,0.45); background:rgba(16,185,129,0.12); color:var(--emerald); border-radius:7px; padding:6px 8px; font-size:10.5px;">★ Max Quality (HW Dec + SW Enc)</button>
+              <button type="button" id="btn-batch-max-speed" class="enc-seg-btn" style="flex:1; min-width:130px; border:1px solid var(--border); background:var(--card); color:var(--text); border-radius:7px; padding:6px 8px; font-size:10.5px;">⚡ Max Speed (HW + HW)</button>
+            </div>
+          </div>
           <div style="font-size:10px; line-height:1.4; color:var(--muted); margin-top:2px;">
             ℹ Auto-fallback: Every file is checked individually before conversion. Missing hardware codecs or incompatible files (VFR, 10-bit HDR, odd resolution, interlaced, damaged) automatically fall back to Software CPU with the exact reason shown.
           </div>
@@ -1183,6 +1192,19 @@
           b.classList.toggle('active', b.getAttribute('data-enc-mode') === BATCH_ENC_ENV.encPref);
         });
       }
+      const btnBMaxQ = document.getElementById('btn-batch-max-quality');
+      const btnBMaxS = document.getElementById('btn-batch-max-speed');
+      if (btnBMaxQ) {
+        const isMaxQ = (BATCH_ENC_ENV.decPref === 'hw' && BATCH_ENC_ENV.encPref === 'sw');
+        btnBMaxQ.textContent = isMaxQ ? '✓ Max Quality Active (HW Dec + SW Enc)' : '★ Max Quality (HW Dec + SW Enc)';
+        btnBMaxQ.style.background = isMaxQ ? 'rgba(16,185,129,0.24)' : 'rgba(16,185,129,0.10)';
+        btnBMaxQ.style.borderColor = isMaxQ ? 'var(--emerald)' : 'rgba(16,185,129,0.40)';
+      }
+      if (btnBMaxS) {
+        const isMaxS = (BATCH_ENC_ENV.decPref === 'hw' && BATCH_ENC_ENV.encPref === 'hw');
+        btnBMaxS.textContent = isMaxS ? '✓ Max Speed Active (HW + HW)' : '⚡ Max Speed (HW + HW)';
+        btnBMaxS.style.borderColor = isMaxS ? 'var(--crimson)' : 'var(--border)';
+      }
       let anyUsingHw = false;
       activeVids.forEach(f => {
         if (batchCfgUsesHardware(f.cfg)) anyUsingHw = true;
@@ -1321,7 +1343,8 @@
         const intraMult = cfg.gop === '1' ? 1.75 : 1.0;
         const cSize = cfg.codec === 'libx265' ? 0.46 : (cfg.codec === 'libsvtav1' ? 0.38 : (cfg.codec === 'libvpx-vp9' ? 0.50 : 0.68));
         const scaleRatio = Math.min(1.0, Math.sqrt(targetPx / Math.max(1, srcPx)));
-        const outMB = Math.max(0.1, srcMB * cSize * scaleRatio * intraMult * Math.pow(2, (20 - (cfg.crf || 20)) / 8));
+        const hwSizeMult = isHwEnc ? 1.18 : 1.0;
+        const outMB = Math.max(0.1, srcMB * cSize * hwSizeMult * scaleRatio * intraMult * Math.pow(2, (20 - (cfg.crf || 20)) / 8));
         const fpsStr = fps < 10 ? fps.toFixed(1) : String(Math.round(fps));
         return { sec, outMB, speedLbl: modePrefix + fpsStr + ' fps', isHw: isHwEnc };
       }
@@ -1731,7 +1754,17 @@
       const effBattRate = (BATCH_ENC_ENV.encPref === 'hw' && BATCH_ENC_ENV.decPref === 'hw') ? 10 : (BATCH_ENC_ENV.encPref === 'hw' ? 15 : (BATCH_ENC_ENV.decPref === 'hw' ? Math.max(14, swBattRate - 3) : swBattRate));
       const battPct = Math.max(0.1, (totalSec / 3600) * effBattRate);
       document.getElementById('perf-batt').textContent = '~' + battPct.toFixed(1) + '%';
-      document.getElementById('perf-ram').textContent = catStats.video.count > 0 ? '~920 MB' : '~240 MB';
+      const estBatchRam = (function() {
+        if (catStats.video.count === 0) return catStats.image.count > 0 ? 240 : 140;
+        const activeV = (state.files || []).filter(f => !f.skipped && f.cat === 'video');
+        const maxPx = activeV.reduce((mx, f) => Math.max(mx, (f.width > 0 && f.height > 0) ? (f.width * f.height) : (1920 * 1080)), 1920 * 1080);
+        const resScale = Math.max(0.75, Math.min(2.4, maxPx / (1920 * 1080)));
+        const hasHeavy = activeV.some(f => f.cfg && (f.cfg.codec === 'libx265' || f.cfg.codec === 'libsvtav1' || f.cfg.pixfmt === 'yuv420p10le'));
+        const baseRam = (BATCH_ENC_ENV.encPref === 'hw' && BATCH_ENC_ENV.decPref === 'hw') ? 210
+          : (BATCH_ENC_ENV.encPref === 'hw' ? 280 : (BATCH_ENC_ENV.decPref === 'hw' ? 380 : 450));
+        return Math.round((baseRam + resScale * (BATCH_ENC_ENV.encPref === 'hw' ? 110 : 210)) * (hasHeavy ? 1.25 : 1.0));
+      })();
+      document.getElementById('perf-ram').textContent = '~' + estBatchRam + ' MB';
       document.getElementById('perf-io').textContent = '~' + Math.max(0.02, totalOutMB / 2400).toFixed(2) + ' sec';
       document.getElementById('perf-thermal-note').textContent = totalSec > 180
         ? 'Extended batch (>3 mins) — switching to 6 Threads keeps device thermals cooler with minimal speed loss.'
@@ -2314,6 +2347,18 @@
     function showPage(p) {
       state.page = p;
       const isFolder = p === 'folder';
+      if (!isFolder) {
+        try {
+          if (window.AndroidBridge && typeof window.AndroidBridge.getSettings === 'function') {
+            const st = JSON.parse(window.AndroidBridge.getSettings() || '{}');
+            const defM = (st.hwPreference === 'sw_quality') ? 'sw' : 'hw';
+            BATCH_ENC_ENV.decPref = (st.decodePreference === 'sw' || st.decodePreference === 'hw') ? st.decodePreference : defM;
+            BATCH_ENC_ENV.encPref = (st.encodePreference === 'sw' || st.encodePreference === 'hw') ? st.encodePreference : defM;
+            BATCH_ENC_ENV.hwPref = BATCH_ENC_ENV.encPref === 'hw' ? 'hw_fast' : 'sw_quality';
+          }
+        } catch (_) {}
+        renderAll();
+      }
       document.getElementById('page-folder').classList.toggle('hidden', !isFolder);
       document.getElementById('page-perf').classList.toggle('hidden', isFolder);
       document.getElementById('footer-folder').classList.toggle('hidden', !isFolder);
@@ -2761,6 +2806,49 @@
         if (btn) setBatchDecodePreference(btn.getAttribute('data-dec-mode'));
       });
     }
+    const btnBatchMaxQ = document.getElementById('btn-batch-max-quality');
+    if (btnBatchMaxQ) {
+      btnBatchMaxQ.addEventListener('click', () => {
+        BATCH_ENC_ENV.decPref = 'hw';
+        BATCH_ENC_ENV.encPref = 'sw';
+        BATCH_ENC_ENV.hwPref = 'sw_quality';
+        try {
+          if (window.AndroidBridge && typeof window.AndroidBridge.saveSettings === 'function') {
+            window.AndroidBridge.saveSettings(JSON.stringify({ decodePreference: 'hw', encodePreference: 'sw', hwPreference: 'sw_quality' }));
+          }
+        } catch (_) {}
+        renderAll();
+        showToast('★ Max Quality set: HW Decode + Software CPU Encode');
+      });
+    }
+    const btnBatchMaxS = document.getElementById('btn-batch-max-speed');
+    if (btnBatchMaxS) {
+      btnBatchMaxS.addEventListener('click', () => {
+        BATCH_ENC_ENV.decPref = 'hw';
+        BATCH_ENC_ENV.encPref = 'hw';
+        BATCH_ENC_ENV.hwPref = 'hw_fast';
+        try {
+          if (window.AndroidBridge && typeof window.AndroidBridge.saveSettings === 'function') {
+            window.AndroidBridge.saveSettings(JSON.stringify({ decodePreference: 'hw', encodePreference: 'hw', hwPreference: 'hw_fast' }));
+          }
+        } catch (_) {}
+        renderAll();
+        showToast('⚡ Max Speed set: HW Decode + HW Encode');
+      });
+    }
+    window.onVaultSystemBack = function() {
+      const openModals = Array.from(document.querySelectorAll('.modal-backdrop')).filter(el => !el.classList.contains('hidden'));
+      if (openModals.length > 0) {
+        openModals.forEach(el => el.classList.add('hidden'));
+        if (state && state.modal) state.modal.open = false;
+        return true;
+      }
+      if (state && state.page === 'perf') {
+        showPage('folder');
+        return true;
+      }
+      return false;
+    };
     const btnBatchSwHw = document.getElementById('btn-batch-switch-hw');
     if (btnBatchSwHw) {
       btnBatchSwHw.addEventListener('click', () => {

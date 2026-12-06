@@ -332,6 +332,160 @@
     .q-pos-next {
       background: rgba(252, 209, 22, 0.14); border-color: rgba(252, 209, 22, 0.48); color: var(--gold-text);
     }
+
+    .q-dual-stack { display: flex; flex-direction: column; gap: 8px; }
+    .q-stage-box {
+      border-radius: 10px; padding: 9px 11px; display: flex; flex-direction: column; gap: 6px;
+    }
+    .q-stage-batch {
+      background: rgba(252, 209, 22, 0.08); border: 1px solid rgba(252, 209, 22, 0.42);
+    }
+    .q-stage-file {
+      background: rgba(219, 10, 64, 0.08); border: 1px solid rgba(219, 10, 64, 0.42);
+    }
+    .q-stage-head {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      font-family: var(--mono); font-size: 10px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase;
+    }
+    .prog-fill-gold {
+      height: 100%; background: linear-gradient(90deg, #f59e0b, var(--gold)); border-radius: 999px; transition: width 0.2s ease;
+    }
+    .job-card.is-missing {
+      border-color: rgba(148, 163, 184, 0.32);
+      background: linear-gradient(180deg, rgba(148, 163, 184, 0.06), var(--card));
+    }
+    .job-card.is-missing .job-title {
+      color: var(--muted);
+      text-decoration: line-through;
+      text-decoration-color: rgba(148, 163, 184, 0.55);
+    }
+    .sp-missing {
+      background: rgba(148, 163, 184, 0.14);
+      color: var(--muted);
+      border: 1px solid rgba(148, 163, 184, 0.36);
+    }
+    .missing-banner {
+      display: inline-flex; align-items: center; gap: 5px;
+      font-size: 11px; font-weight: 700; color: #f59e0b;
+      background: rgba(245, 158, 11, 0.10);
+      border: 1px solid rgba(245, 158, 11, 0.28);
+      border-radius: 7px; padding: 4px 8px;
+    }
+    .btn-refresh-bar {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 6px 11px; border-radius: 9px;
+      border: 1px solid var(--border); background: var(--card);
+      color: var(--text); font-size: 11.5px; font-weight: 700;
+      cursor: pointer; flex-shrink: 0; transition: border-color 0.15s ease, transform 0.15s ease;
+    }
+    .btn-refresh-bar:active { transform: scale(0.96); border-color: var(--crimson); }
+    .btn-refresh-bar.is-spinning svg { animation: qhSpin 0.55s linear; }
+    @keyframes qhSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+    .rename-input-row {
+      display: flex; align-items: center; gap: 6px;
+    }
+    .rename-input {
+      flex: 1; min-width: 0; padding: 10px 12px; border-radius: 9px;
+      border: 1px solid var(--border); background: var(--surface);
+      color: var(--text); font-size: 13px; font-weight: 600; outline: none;
+    }
+    .rename-input:focus { border-color: var(--crimson); }
+    .rename-ext-pill {
+      padding: 9px 10px; border-radius: 9px;
+      border: 1px solid var(--border); background: var(--card-elev);
+      color: var(--muted); font-family: var(--mono); font-size: 12px; font-weight: 800;
+      flex-shrink: 0;
+    }
+    .rename-err {
+      font-size: 11.5px; font-weight: 700; color: var(--crimson);
+      background: rgba(219, 10, 64, 0.10); border: 1px solid rgba(219, 10, 64, 0.32);
+      border-radius: 8px; padding: 7px 10px;
+    }
+    .preset-tag {
+      display: inline-flex; align-items: center; gap: 3px;
+      font-family: var(--mono); font-size: 9.5px; font-weight: 800;
+      padding: 2px 7px; border-radius: 6px;
+      color: var(--gold-text);
+      background: rgba(252, 209, 22, 0.12);
+      border: 1px solid rgba(252, 209, 22, 0.36);
+      max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .ps-check-status {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-family: var(--mono); font-size: 10.5px; font-weight: 800;
+      padding: 4px 10px; border-radius: 999px; letter-spacing: 0.03em;
+    }
+    .ps-st-saved {
+      background: rgba(16, 185, 129, 0.14); color: var(--emerald);
+      border: 1px solid rgba(16, 185, 129, 0.42);
+    }
+    .ps-st-unsaved {
+      background: rgba(245, 158, 11, 0.14); color: #f59e0b;
+      border: 1px solid rgba(245, 158, 11, 0.42);
+    }
+    .ps-save-box {
+      display: flex; flex-direction: column; gap: 8px;
+      padding: 11px 12px; border-radius: 10px;
+      border: 1px solid rgba(245, 158, 11, 0.38);
+      background: rgba(245, 158, 11, 0.07);
+    }
+    .ps-save-title {
+      font-size: 12px; font-weight: 800; color: var(--text);
+    }
+    .ps-save-sub {
+      font-size: 11px; color: var(--muted); line-height: 1.4;
+    }
+    .bp-cat-sec {
+      display: flex; flex-direction: column; gap: 7px;
+    }
+    .bp-cat-hdr {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      font-family: var(--mono); font-size: 10.5px; font-weight: 800; letter-spacing: 0.06em;
+      text-transform: uppercase; padding: 4px 2px 2px;
+    }
+    .bp-cat-video { color: var(--crimson); }
+    .bp-cat-audio { color: #38bdf8; }
+    .bp-cat-image { color: var(--gold-text); }
+    .bp-acc {
+      border-radius: 11px; border: 1px solid var(--border);
+      background: var(--card); overflow: hidden;
+      border-left: 3px solid var(--crimson);
+    }
+    .bp-acc.cat-audio { border-left-color: #38bdf8; }
+    .bp-acc.cat-image { border-left-color: var(--gold); }
+    .bp-acc-head {
+      width: 100%; border: none; background: transparent; color: var(--text);
+      padding: 11px 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      cursor: pointer; text-align: left;
+    }
+    .bp-acc-head:active { background: rgba(255,255,255,0.03); }
+    .bp-acc-title {
+      font-size: 12.5px; font-weight: 800; color: var(--text);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .bp-acc-sub {
+      font-size: 10.5px; color: var(--muted); margin-top: 2px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .bp-acc-chev {
+      font-size: 12px; color: var(--muted); flex-shrink: 0;
+      transition: transform 0.18s ease;
+    }
+    .bp-acc.is-open .bp-acc-chev { transform: rotate(180deg); color: var(--crimson); }
+    .bp-acc-body {
+      display: none; padding: 0 11px 11px; flex-direction: column; gap: 9px;
+      border-top: 1px solid var(--border);
+    }
+    .bp-acc.is-open .bp-acc-body { display: flex; padding-top: 10px; }
+    .bp-file-chips {
+      display: flex; flex-wrap: wrap; gap: 5px;
+    }
+    .bp-file-chip {
+      font-family: var(--mono); font-size: 10px; font-weight: 700;
+      color: var(--text); background: var(--surface);
+      border: 1px solid var(--border); border-radius: 6px;
+      padding: 3px 7px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
   </style>
   <script>
     (function(){
@@ -350,6 +504,10 @@
         <div class="page-title">Queue &amp; History</div>
         <div class="page-sub">ACTIVE ENGINE RUNS &amp; COMPLETED EXPORTS</div>
       </div>
+      <button type="button" id="btn-refresh-qh" class="btn-refresh-bar" aria-label="Refresh Queue and History">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+        <span>Refresh</span>
+      </button>
     </header>
 
     <main class="content">
@@ -488,6 +646,23 @@
     </div>
   </div>
 
+  <!-- Rename Output File Modal -->
+  <div class="modal-backdrop hidden" id="rename-file-modal" role="dialog" aria-modal="true" aria-label="Rename Output File">
+    <div class="confirm-sheet" style="max-width:420px;">
+      <div class="confirm-title">Rename Converted File</div>
+      <div class="confirm-desc" id="rename-file-sub" style="word-break:break-all;">Choose a new file name. The file extension stays preserved.</div>
+      <div class="rename-input-row">
+        <input type="text" id="inp-rename-stem" class="rename-input" placeholder="Enter new file name..." autocomplete="off" spellcheck="false">
+        <span id="lbl-rename-ext" class="rename-ext-pill">.mp4</span>
+      </div>
+      <div id="rename-err-box" class="rename-err hidden"></div>
+      <div class="confirm-actions">
+        <button type="button" id="btn-rename-cancel" class="btn-sm">Cancel</button>
+        <button type="button" id="btn-rename-save" class="btn-sm primary" style="padding:8px 14px;">Save Name</button>
+      </div>
+    </div>
+  </div>
+
   <div class="toast" id="toast">Ready</div>
 
   <script>
@@ -561,7 +736,7 @@
       return copy;
     }
 
-    function loadJobsFromNative() {
+    function loadJobsFromNative(showFeedback) {
       if (!window.AndroidBridge || typeof window.AndroidBridge.getJobs !== 'function') {
         render();
         return;
@@ -577,41 +752,59 @@
           const outPath = j.outputPath || '';
           const title = (outPath || j.inputPath || 'Media Job').split('/').pop();
           const st = String(j.status || '').toUpperCase();
-          const sizeBytes = Number(j.outputSizeBytes || j.inputSizeBytes || 0);
+          const inputExists = (typeof j.inputExists === 'boolean') ? j.inputExists : (Number(j.inputSizeBytes || 0) > 0);
+          const outputExists = (typeof j.outputExists === 'boolean') ? j.outputExists : (Number(j.outputSizeBytes || 0) > 0);
+          const liveOutBytes = Number(j.outputSizeBytes || 0);
+          const histOutBytes = Number(j.outSizeBytes || liveOutBytes || 0);
+          const sizeBytes = st === 'DONE' ? (outputExists ? (liveOutBytes || histOutBytes) : histOutBytes) : Number(j.outputSizeBytes || j.inputSizeBytes || 0);
           const createdAt = Number(j.createdAt || 0);
 
           if (st === 'RUNNING' || st === 'QUEUED' || st === 'PAUSED') {
             q.push({
               id: id,
+              presetName: String(j.presetName || '').trim(),
+              presetCfgRaw: String(j.presetCfg || '').trim(),
+              commandArgs: String(j.commandArgs || ''),
               title: title,
               sub: modLabel + ' · ' + (j.mediaType || 'Media') + (sizeBytes > 0 ? (' · ' + fmtSize(sizeBytes)) : ''),
               dest: outPath,
+              inputPath: j.inputPath || '',
+              inputExists: inputExists,
+              outputExists: outputExists,
               status: st === 'RUNNING' ? 'running' : (st === 'PAUSED' ? 'paused' : 'queued'),
               pct: j.progressPct || 0,
               sizeBytes: sizeBytes,
-              inSizeBytes: Number(j.inSizeBytes) || 0,
-              outSizeBytes: Number(j.outSizeBytes) || sizeBytes || 0,
+              inSizeBytes: Number(j.inSizeBytes || j.inputSizeBytes || 0),
+              outSizeBytes: histOutBytes,
               createdAt: createdAt,
               speed: st === 'RUNNING' ? ((j.fps ? Math.round(j.fps) + ' fps · ' : '') + (j.speed || 'Encoding...'))
-                   : (st === 'PAUSED' ? 'Paused — tap Resume' : 'Waiting in queue')
+                   : (!inputExists ? 'Source file missing on storage' : (st === 'PAUSED' ? 'Paused — tap Resume' : 'Waiting in queue'))
             });
           } else {
             h.push({
               id: id,
               mod: modKey,
               modLabel: modLabel,
+              presetName: String(j.presetName || '').trim(),
+              presetCfgRaw: String(j.presetCfg || '').trim(),
+              commandArgs: String(j.commandArgs || ''),
               cat: cat.includes('aud') ? 'audio' : (cat.includes('img') || cat.includes('ima') ? 'image' : 'video'),
               status: st === 'DONE' ? 'done' : (st === 'CANCELLED' ? 'cancelled' : 'failed'),
               open: state.openIds.has(id),
               title: title,
               when: fmtWhen(createdAt),
               sizeBytes: sizeBytes,
+              inSizeBytes: Number(j.inSizeBytes || j.inputSizeBytes || 0),
+              outSizeBytes: histOutBytes,
+              inputExists: inputExists,
+              outputExists: outputExists,
               createdAt: createdAt,
               preset: modLabel + ' · ' + (j.mediaType || 'Media') + (sizeBytes > 0 ? (' · ' + fmtSize(sizeBytes)) : ''),
               delta: (function() {
                 if (st !== 'DONE') return st === 'CANCELLED' ? 'Cancelled by user' : 'Failed — tap Details ▾';
+                if (!outputExists) return 'Output file deleted or moved from storage';
                 const inB = Number(j.inSizeBytes) || 0;
-                const outB = Number(j.outSizeBytes) || sizeBytes || 0;
+                const outB = liveOutBytes || Number(j.outSizeBytes) || sizeBytes || 0;
                 if (inB > 0 && outB > 0) {
                   const diff = inB - outB;
                   const pct = Math.abs((diff / inB) * 100).toFixed(1);
@@ -619,7 +812,7 @@
                   if (diff < 0) return fmtSize(inB) + ' → ' + fmtSize(outB) + ' · +' + fmtSize(-diff) + ' (+' + pct + '%)';
                   return fmtSize(inB) + ' → ' + fmtSize(outB) + ' · Same size';
                 }
-                return 'Saved cleanly · ' + fmtSize(sizeBytes);
+                return 'Saved cleanly · ' + fmtSize(outB || sizeBytes);
               })(),
               dest: outPath,
               inputPath: j.inputPath || '',
@@ -644,7 +837,7 @@
     function matchesQuery(item) {
       const q = String(state.query || '').trim().toLowerCase();
       if (!q) return true;
-      const hay = [item.title, item.sub, item.preset, item.dest, item.status, item.modLabel, item.cat].join(' ').toLowerCase();
+      const hay = [item.title, item.sub, item.preset, item.presetName, item.dest, item.status, item.modLabel, item.cat].join(' ').toLowerCase();
       return hay.includes(q);
     }
 
@@ -709,21 +902,32 @@
       } else {
         const qById = {};
         visibleQueue.forEach(q => { qById[q.id] = q; });
+        const hById = {};
+        (state.history || []).forEach(h => { hById[h.id] = h; });
         const batchedQueueIds = new Set();
         const entries = [];
 
         (state.batchesMeta || []).forEach(b => {
           if (!b || !Array.isArray(b.jobIds) || b.jobIds.length < 2) return;
           const members = b.jobIds.map(id => qById[String(id)]).filter(Boolean);
-          if (members.length >= 2) {
+          const finishedMembers = b.jobIds.map(id => hById[String(id)]).filter(Boolean);
+          if (members.length >= 2 || (members.length === 1 && finishedMembers.length > 0)) {
             members.forEach(m => batchedQueueIds.add(m.id));
             const sortedMembers = members.slice().sort((a, c) => (a.createdAt || 0) - (c.createdAt || 0));
             const runningItem = sortedMembers.find(x => x.status === 'running') || null;
             const minTime = sortedMembers.reduce((mn, m) => Math.min(mn, m.createdAt || Date.now()), Infinity);
+            const totalInBatch = members.length + finishedMembers.length;
+            const doneInBatch = finishedMembers.length;
+            const curFrac = runningItem ? (Math.max(0, Math.min(99, runningItem.pct || 0)) / 100) : 0;
+            const overallBatchPct = totalInBatch > 0 ? Math.max(0, Math.min(99, Math.round(((doneInBatch + curFrac) / totalInBatch) * 100))) : 0;
             entries.push({
               type: 'batch',
               batchId: b.batchId,
+              allJobIds: b.jobIds.map(String),
               members: sortedMembers,
+              totalCount: totalInBatch,
+              doneCount: doneInBatch,
+              overallBatchPct: overallBatchPct,
               runningItem: runningItem,
               isRunning: !!runningItem,
               orderTime: minTime
@@ -765,32 +969,65 @@
             const showFiles = state.openBatchIds.has(bKey) || state.bundleOpen || state.selectMode || hasSearch;
             const idsAttr = esc(JSON.stringify(b.members.map(m => m.id)));
             const cardCls = b.isRunning ? 'job-card q-now-hero is-batch-card' : 'job-card q-queued-card is-batch-card';
+            const totalCnt = b.totalCount || b.members.length;
+            const doneCnt = b.doneCount || 0;
+            const ovPct = b.overallBatchPct || 0;
+            const curPos = Math.min(totalCnt, doneCnt + 1);
+            const allIdsAttr = esc(JSON.stringify(b.allJobIds || b.members.map(m => m.id)));
             const heroBanner = b.isRunning ? `
               <div class="q-hero-strip">
-                <span class="q-hero-left"><span class="q-live-dot"></span><span>NOW CONVERTING · BATCH (${b.members.length} FILES)</span></span>
-                <span class="q-hero-pct">${runningItem.pct || 0}%</span>
+                <span class="q-hero-left"><span class="q-live-dot"></span><span>NOW CONVERTING · BATCH (${doneCnt}/${totalCnt} DONE)</span></span>
+                <span class="q-hero-pct">${ovPct}%</span>
               </div>
             ` : '';
-            return `
-              <div class="${cardCls}" data-batch-ids="${idsAttr}">
-                ${heroBanner}
-                <div class="job-main">
-                  <div class="job-top">
-                    <div style="min-width:0;">
-                      <div style="display:flex; align-items:center; flex-wrap:wrap; gap:5px; margin-bottom:2px;">
-                        ${!b.isRunning ? `<span class="${posCls}">${posLabel}</span>` : ''}
-                        <span class="mod-tag">BATCH · ${b.members.length} FILES</span>
-                      </div>
-                      <div class="job-title">${runningItem ? esc(runningItem.title) : ('Batch Conversion · ' + b.members.length + ' Files')}</div>
-                      <div class="job-sub">${runningItem ? ('Active file in batch · ' + b.members.length + ' remaining') : (isBatchPaused ? 'Batch paused — tap Restart Batch to continue' : (queuedCnt + ' files waiting in order'))}</div>
-                    </div>
-                    ${!b.isRunning ? `<span class="status-pill sp-wait">${isBatchPaused ? 'PAUSED' : 'QUEUED'}</span>` : ''}
+            const runningDualHtml = runningItem ? `
+              <div class="q-dual-stack">
+                <div class="q-stage-box q-stage-batch">
+                  <div class="q-stage-head">
+                    <span style="color:var(--gold-text);">Overall Batch Progress · File ${curPos} of ${totalCnt}</span>
+                    <span style="color:var(--gold-text); font-size:11.5px;">${ovPct}%</span>
                   </div>
-                  ${runningItem ? `<div class="prog-track" style="height:8px;"><div class="prog-fill" style="width:${activePct}%;"></div></div>` : ''}
-                  <div class="job-metrics">
-                    <span>${runningItem ? esc(runningItem.speed) : (pausedCnt ? (pausedCnt + ' paused · ' + queuedCnt + ' queued') : 'Waiting for current conversion to finish')}</span>
+                  <div class="prog-track" style="height:7px;"><div class="prog-fill-gold" style="width:${Math.max(3, ovPct)}%;"></div></div>
+                  <div class="job-metrics" style="font-size:10px;">
+                    <span>${doneCnt} completed · ${queuedCnt} queued in batch</span>
                     <span>${b.members.length} remaining</span>
                   </div>
+                </div>
+                <div class="q-stage-box q-stage-file">
+                  <div class="q-stage-head">
+                    <span style="color:var(--crimson);">Current File (#${curPos})</span>
+                    <span style="color:var(--text); font-size:11.5px;">${runningItem.pct || 0}%</span>
+                  </div>
+                  <div class="job-title" style="font-size:12px;">${esc(runningItem.title)}</div>
+                  <div class="prog-track" style="height:7px;"><div class="prog-fill" style="width:${activePct}%;"></div></div>
+                  <div class="job-metrics" style="font-size:10px;">
+                    <span>${esc(runningItem.speed)}</span>
+                    <span>${esc(runningItem.sub)}</span>
+                  </div>
+                </div>
+              </div>
+            ` : `
+              <div class="job-top">
+                <div style="min-width:0;">
+                  <div style="display:flex; align-items:center; flex-wrap:wrap; gap:5px; margin-bottom:2px;">
+                    <span class="${posCls}">${posLabel}</span>
+                    <span class="mod-tag">BATCH · ${totalCnt} FILES</span>
+                  </div>
+                  <div class="job-title">Batch Conversion · ${totalCnt} Files</div>
+                  <div class="job-sub">${isBatchPaused ? 'Batch paused — tap Restart Batch to continue' : (queuedCnt + ' files waiting in order')}</div>
+                </div>
+                <span class="status-pill sp-wait">${isBatchPaused ? 'PAUSED' : 'QUEUED'}</span>
+              </div>
+              <div class="job-metrics">
+                <span>${pausedCnt ? (pausedCnt + ' paused · ' + queuedCnt + ' queued') : 'Waiting for current conversion to finish'}</span>
+                <span>${b.members.length} remaining</span>
+              </div>
+            `;
+            return `
+              <div class="${cardCls}" data-batch-ids="${allIdsAttr}">
+                ${heroBanner}
+                <div class="job-main">
+                  ${runningDualHtml}
                   <div class="job-actions">
                     <button type="button" class="btn-sm primary" data-qact="open-batch" data-id="${esc(targetOpenId)}" data-ids="${idsAttr}">Open Engine ↗</button>
                     <button type="button" class="btn-sm" data-qact="folder" data-id="${esc(targetOpenId)}">File Manager ↗</button>
@@ -806,8 +1043,8 @@
                         <div style="display:flex; align-items:center; gap:8px; min-width:0;">
                           ${state.selectMode ? `<input type="checkbox" data-sel-id="${esc(q.id)}" ${state.selectedIds.has(q.id) ? 'checked' : ''} style="width:16px; height:16px; accent-color:var(--crimson);">` : ''}
                           <div style="min-width:0;">
-                            <div style="font-size:12px; font-weight:700; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">#${idx + 1} · ${esc(q.title)}</div>
-                            <div style="font-size:10.5px; color:${q.status === 'running' ? 'var(--crimson)' : 'var(--muted)'};">${esc(q.sub)} · ${q.status === 'running' ? ('RUNNING ' + (q.pct || 0) + '%') : q.status.toUpperCase()}</div>
+                            <div style="font-size:12px; font-weight:700; color:${q.inputExists === false ? 'var(--muted)' : 'var(--text)'}; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">#${idx + 1} · ${esc(q.title)}</div>
+                            <div style="font-size:10.5px; color:${q.inputExists === false ? '#f59e0b' : (q.status === 'running' ? 'var(--crimson)' : 'var(--muted)')};">${q.inputExists === false ? 'Source file deleted from storage' : (esc(q.sub) + ' · ' + (q.status === 'running' ? ('RUNNING ' + (q.pct || 0) + '%') : q.status.toUpperCase()))}</div>
                           </div>
                         </div>
                         <div style="display:flex; gap:6px; flex-shrink:0;">
@@ -840,23 +1077,24 @@
                   <div style="display:flex; align-items:center; gap:8px; min-width:0;">
                     ${state.selectMode ? `<input type="checkbox" data-sel-id="${esc(q.id)}" ${state.selectedIds.has(q.id) ? 'checked' : ''} style="width:16px; height:16px; accent-color:var(--crimson);">` : ''}
                     <div style="min-width:0;">
-                      ${!isRun ? `<div style="display:flex; align-items:center; gap:5px; margin-bottom:2px;"><span class="${posCls}">${posLabel}</span><span class="mod-tag">SINGLE</span></div>` : ''}
+                      <div style="display:flex; align-items:center; flex-wrap:wrap; gap:5px; margin-bottom:2px;">${!isRun ? `<span class="${posCls}">${posLabel}</span><span class="mod-tag">SINGLE</span>` : ''}</div>
                       <div class="job-title">${esc(q.title)}</div>
                       <div class="job-sub">${esc(q.sub)}</div>
                     </div>
                   </div>
-                  ${!isRun ? `<span class="status-pill sp-wait">${isPaused ? 'PAUSED' : 'QUEUED'}</span>` : ''}
+                  ${!isRun ? `<span class="status-pill ${q.inputExists === false ? 'sp-missing' : 'sp-wait'}">${q.inputExists === false ? 'SOURCE MISSING' : (isPaused ? 'PAUSED' : 'QUEUED')}</span>` : ''}
                 </div>
                 ${isRun ? `<div class="prog-track" style="height:8px;"><div class="prog-fill" style="width:${Math.max(4, q.pct)}%;"></div></div>` : ''}
+                ${(!isRun && q.inputExists === false) ? `<div class="missing-banner">⚠ Source file was deleted or moved from storage</div>` : ''}
                 <div class="job-metrics">
                   <span>${esc(q.speed)}</span>
                   <span style="word-break:break-all;">→ ${esc(q.dest)}</span>
                 </div>
                 <div class="job-actions">
-                  <button type="button" class="btn-sm primary" data-qact="open" data-id="${esc(q.id)}">Open Engine ↗</button>
+                  ${(isRun || q.inputExists !== false) ? `<button type="button" class="btn-sm primary" data-qact="open" data-id="${esc(q.id)}">Open Engine ↗</button>` : ''}
                   <button type="button" class="btn-sm" data-qact="folder" data-id="${esc(q.id)}">File Manager ↗</button>
-                  ${isPaused ? `<button type="button" class="btn-sm primary" data-qact="resume" data-id="${esc(q.id)}">▶ Restart</button>` : ''}
-                  <button type="button" class="btn-sm" style="border-color:rgba(219,10,64,0.45); color:var(--crimson);" data-qact="cancel" data-id="${esc(q.id)}">■ Stop</button>
+                  ${(isPaused && q.inputExists !== false) ? `<button type="button" class="btn-sm primary" data-qact="resume" data-id="${esc(q.id)}">▶ Restart</button>` : ''}
+                  <button type="button" class="btn-sm" style="border-color:rgba(219,10,64,0.45); color:var(--crimson);" data-qact="${(!isRun && q.inputExists === false) ? 'remove-missing' : 'cancel'}" data-id="${esc(q.id)}">${(!isRun && q.inputExists === false) ? 'Remove' : '■ Stop'}</button>
                 </div>
               </div>
             </div>
@@ -886,8 +1124,10 @@
 
       // Helper to render one History file card (identical theme outside & inside a batch!)
       function renderHistoryFileCard(h) {
-        const cardCls = h.status === 'done' ? 'is-done' : (h.status === 'cancelled' ? 'is-cancelled' : 'is-err');
-        const pillCls = h.status === 'done' ? 'sp-done' : (h.status === 'cancelled' ? 'sp-cancel' : 'sp-err');
+        const fileMissing = (h.status === 'done' && h.outputExists === false);
+        const cardCls = fileMissing ? 'is-missing' : (h.status === 'done' ? 'is-done' : (h.status === 'cancelled' ? 'is-cancelled' : 'is-err'));
+        const pillCls = fileMissing ? 'sp-missing' : (h.status === 'done' ? 'sp-done' : (h.status === 'cancelled' ? 'sp-cancel' : 'sp-err'));
+        const pillText = fileMissing ? 'FILE DELETED' : h.status.toUpperCase();
         const singleIcon = '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>';
         return `
           <div class="job-card is-single-card ${cardCls}" data-job-id="${esc(h.id)}">
@@ -904,29 +1144,35 @@
                     <div class="job-sub">${esc(h.preset)} · ${esc(h.when)}</div>
                   </div>
                 </div>
-                <span class="status-pill ${pillCls}">${h.status.toUpperCase()}</span>
+                <span class="status-pill ${pillCls}">${pillText}</span>
               </div>
+              ${fileMissing ? `<div class="missing-banner">⚠ File no longer exists at saved location</div>` : `
               <div class="job-metrics">
                 <span class="${h.status === 'done' ? 'c-emerald' : 'c-gold'}">${esc(h.delta)}</span>
-              </div>
+              </div>`}
               <div class="job-actions">
-                ${h.status === 'done' ? `<button type="button" class="btn-sm primary" data-hact="open" data-id="${esc(h.id)}">Open ▶</button>` : ''}
+                ${(h.status === 'done' && !fileMissing) ? `<button type="button" class="btn-sm primary" data-hact="open" data-id="${esc(h.id)}">Open ▶</button>` : ''}
+                ${(h.status === 'done' && !fileMissing) ? `<button type="button" class="btn-sm" style="border-color:rgba(16,185,129,0.45); color:#34d399;" data-hact="rename" data-id="${esc(h.id)}">Rename ✎</button>` : ''}
                 ${h.status === 'done' ? `<button type="button" class="btn-sm" style="border-color:rgba(252,209,22,0.45); color:var(--gold-text);" data-hact="compare" data-id="${esc(h.id)}">Compare ⇄</button>` : ''}
                 ${h.status === 'done' ? `<button type="button" class="btn-sm" style="border-color:rgba(56,189,248,0.45); color:#38bdf8;" data-hact="runinfo" data-id="${esc(h.id)}">Conversion Info ℹ</button>` : ''}
-                ${h.status === 'done' ? `<button type="button" class="btn-sm" data-hact="share" data-id="${esc(h.id)}">Share ↗</button>` : ''}
+                <button type="button" class="btn-sm" style="border-color:rgba(168,85,247,0.48); color:#c084fc;" data-hact="check-preset" data-id="${esc(h.id)}">Check Preset ✦</button>
+                ${(h.status === 'done' && !fileMissing) ? `<button type="button" class="btn-sm" data-hact="share" data-id="${esc(h.id)}">Share ↗</button>` : ''}
                 ${h.status === 'done' ? `<button type="button" class="btn-sm" data-hact="folder" data-id="${esc(h.id)}">File Manager ↗</button>` : ''}
-                ${h.status !== 'done' ? `<button type="button" class="btn-sm primary" data-qact="resume" data-id="${esc(h.id)}">▶ Resume</button>` : ''}
+                ${(fileMissing && h.inputExists) ? `<button type="button" class="btn-sm primary" data-qact="resume" data-id="${esc(h.id)}">▶ Convert Again</button>` : ''}
+                ${fileMissing ? `<button type="button" class="btn-sm" style="border-color:rgba(219,10,64,0.5); color:var(--crimson);" data-hact="delete" data-id="${esc(h.id)}">Remove Log</button>` : ''}
+                ${(h.status !== 'done' && h.inputExists !== false) ? `<button type="button" class="btn-sm primary" data-qact="resume" data-id="${esc(h.id)}">▶ Resume</button>` : ''}
                 ${h.status !== 'done' ? `<button type="button" class="btn-sm" style="border-color:rgba(219,10,64,0.5); color:var(--crimson);" data-hact="delete" data-id="${esc(h.id)}">Delete</button>` : ''}
                 <button type="button" class="btn-sm" data-hact="toggle" data-id="${esc(h.id)}">${h.open ? 'Hide ▴' : 'Details ▾'}</button>
               </div>
             </div>
             ${h.open ? `
               <div class="hist-drawer">
-                <div style="word-break:break-all;"><strong>Saved To:</strong> ${esc(h.dest)}</div>
+                ${h.presetName ? `<div><strong>Preset Used:</strong> ${esc(h.presetName)}</div>` : ''}
+                <div style="word-break:break-all;"><strong>${fileMissing ? 'Last Saved Path (Missing):' : 'Saved To:'}</strong> ${esc(h.dest)}</div>
                 <div class="cmd-box" style="word-break:break-word;">${esc(h.cmd)}</div>
                 <div style="display:flex; justify-content:flex-end; gap:8px;">
                   <button type="button" class="btn-sm" data-hact="delete" data-id="${esc(h.id)}">Remove Log</button>
-                  ${h.status === 'done' ? `<button type="button" class="btn-sm" style="border-color:rgba(219,10,64,0.5); color:var(--crimson);" data-hact="delfile" data-id="${esc(h.id)}">Delete File</button>` : ''}
+                  ${(h.status === 'done' && !fileMissing) ? `<button type="button" class="btn-sm" style="border-color:rgba(219,10,64,0.5); color:var(--crimson);" data-hact="delfile" data-id="${esc(h.id)}">Delete File</button>` : ''}
                 </div>
               </div>
             ` : ''}
@@ -948,17 +1194,24 @@
           members.forEach(m => groupedIds.add(m.id));
           const batchNum = Math.max(1, totalMetaBatches - bIdx);
           const doneCnt = members.filter(m => m.status === 'done').length;
+          const missingCnt = members.filter(m => m.status === 'done' && m.outputExists === false).length;
           const failCnt = members.filter(m => m.status === 'failed').length;
           const cancelCnt = members.filter(m => m.status === 'cancelled').length;
           const modName = (members[0] && members[0].modLabel) || 'Conversion Engine';
+          const uniquePresets = Array.from(new Set(members.map(m => m.presetName).filter(Boolean)));
+          const batchPresetLabel = uniquePresets.length === 1 ? uniquePresets[0]
+            : (uniquePresets.length === 2 ? (uniquePresets[0] + ' · ' + uniquePresets[1])
+            : (uniquePresets.length > 2 ? (uniquePresets[0] + ' +' + (uniquePresets.length - 1) + ' presets') : ''));
           const totIn = members.reduce((acc, m) => acc + (m.inSizeBytes || 0), 0);
           const totOut = members.reduce((acc, m) => acc + (m.outSizeBytes || m.sizeBytes || 0), 0);
           historyBatches.push({
             batchId: b.batchId,
             batchNum: batchNum,
             modName: modName,
+            presetLabel: batchPresetLabel,
             createdAt: b.createdAt || (members[0] && members[0].createdAt) || 0,
             doneCnt: doneCnt,
+            missingCnt: missingCnt,
             failCnt: failCnt,
             cancelCnt: cancelCnt,
             totIn: totIn,
@@ -987,11 +1240,14 @@
                   <span class="status-pill ${openedBatch.doneCnt === openedBatch.members.length ? 'sp-done' : (openedBatch.doneCnt > 0 ? 'sp-wait' : 'sp-fail')}">${openedBatch.doneCnt}/${openedBatch.members.length} DONE</span>
                 </div>
                 <div style="margin-top:4px;">
-                  <span class="mod-tag">${esc(openedBatch.modName)} · BATCH #${openedBatch.batchNum}</span>
+                  <div style="display:flex; align-items:center; flex-wrap:wrap; gap:4px; margin-bottom:2px;"><span class="mod-tag">${esc(openedBatch.modName)} · BATCH #${openedBatch.batchNum}</span></div>
                   <div class="job-title">Batch Conversion #${openedBatch.batchNum} · ${openedBatch.members.length} Files</div>
-                  <div class="job-sub">${fmtWhen(openedBatch.createdAt)}${openedBatch.failCnt ? (' · ' + openedBatch.failCnt + ' failed') : ''}${openedBatch.cancelCnt ? (' · ' + openedBatch.cancelCnt + ' cancelled') : ''}</div>
+                  <div class="job-sub">${fmtWhen(openedBatch.createdAt)}${openedBatch.missingCnt ? (' · ' + openedBatch.missingCnt + ' deleted from storage') : ''}${openedBatch.failCnt ? (' · ' + openedBatch.failCnt + ' failed') : ''}${openedBatch.cancelCnt ? (' · ' + openedBatch.cancelCnt + ' cancelled') : ''}</div>
                 </div>
                 <div class="job-metrics"><span class="c-emerald">${esc(savingsLine)}</span></div>
+                <div class="job-actions">
+                  <button type="button" class="btn-sm" style="border-color:rgba(168,85,247,0.48); color:#c084fc;" data-hact="check-batch-presets" data-bid="${esc(openedBatch.batchId)}">Check Batch Presets ✦</button>
+                </div>
               </div>
             </div>
           `;
@@ -1030,16 +1286,17 @@
                       <span class="mod-tag">${esc(b.modName)}</span>
                     </div>
                     <div class="job-title">${allCancelled ? ('Cancelled Batch #' + b.batchNum) : ('Batch Conversion #' + b.batchNum)}</div>
-                    <div class="job-sub">${fmtWhen(b.createdAt)}${b.totOut > 0 ? (' · ' + fmtSize(b.totOut)) : ''}</div>
+                    <div class="job-sub">${fmtWhen(b.createdAt)}${b.totOut > 0 ? (' · ' + fmtSize(b.totOut)) : ''}${b.missingCnt ? (' · ' + b.missingCnt + ' deleted') : ''}</div>
                   </div>
                 </div>
-                <span class="status-pill ${batchPillCls}">${allDone ? 'DONE' : (allCancelled ? 'CANCELLED' : (b.doneCnt + '/' + b.members.length))}</span>
+                <span class="status-pill ${(b.doneCnt > 0 && b.missingCnt === b.doneCnt) ? 'sp-missing' : batchPillCls}">${(b.doneCnt > 0 && b.missingCnt === b.doneCnt) ? 'FILES DELETED' : (allDone ? (b.missingCnt ? ((b.doneCnt - b.missingCnt) + '/' + b.doneCnt + ' PRESENT') : 'DONE') : (allCancelled ? 'CANCELLED' : (b.doneCnt + '/' + b.members.length)))}</span>
               </div>
               <div class="job-metrics">
                 <span class="${b.doneCnt > 0 ? 'c-emerald' : 'c-gold'}">${esc(metricLine)}</span>
               </div>
               <div class="job-actions">
                 <button type="button" class="btn-sm primary" data-hact="open-hist-batch" data-bid="${esc(b.batchId)}">Open Batch (${b.members.length}) ↗</button>
+                <button type="button" class="btn-sm" style="border-color:rgba(168,85,247,0.48); color:#c084fc;" data-hact="check-batch-presets" data-bid="${esc(b.batchId)}">Check Presets ✦</button>
                 ${(allCancelled || b.cancelCnt > 0 || b.failCnt > 0) ? `<button type="button" class="btn-sm" data-qact="resume-cancelled-batch" data-ids="${idsAttr}">▶ Resume Unfinished</button>` : ''}
                 ${allCancelled ? `<button type="button" class="btn-sm" style="border-color:rgba(219,10,64,0.5); color:var(--crimson);" data-hact="delete-batch" data-ids="${idsAttr}">Delete</button>` : (b.cancelCnt > 0 ? `<button type="button" class="btn-sm" style="border-color:rgba(219,10,64,0.5); color:var(--crimson);" data-hact="delete-batch" data-ids="${esc(JSON.stringify(b.members.filter(m => m.status === 'cancelled').map(m => m.id)))}">Delete Cancelled (${b.cancelCnt})</button>` : '')}
               </div>
@@ -1295,6 +1552,8 @@
         rows.push('<tr><td class="cmp-k" style="width:42%;">' + esc(label) + '</td><td class="cmp-new ' + (accentCls || '') + '" style="width:58%;">' + esc(val) + '</td></tr>');
       }
 
+      const histEntry = state.history.find(x => x.id === String(jobId));
+      if (histEntry && histEntry.presetName) addInfoRow('Preset Used', histEntry.presetName, 'changed');
       addInfoRow('Decode Engine', ri.decodeMode || 'Software (CPU)', (ri.decodeMode || '').includes('Hardware') ? 'changed' : '');
       addInfoRow('Encode Engine', ri.encodeMode || 'Software (CPU)', (ri.encodeMode || '').includes('Hardware') ? 'changed' : '');
       if (ri.fallbackReason) addInfoRow('Auto-Adjusted', ri.fallbackReason, 'changed');
@@ -1605,6 +1864,12 @@
           }, 200);
           return;
         }
+        if (act === 'remove-missing' && window.AndroidBridge && window.AndroidBridge.deleteJob) {
+          window.AndroidBridge.deleteJob(id, false);
+          showToast('Removed missing queue item');
+          loadJobsFromNative();
+          return;
+        }
         if (act === 'cancel' && window.AndroidBridge && window.AndroidBridge.cancelJob) {
           window.AndroidBridge.cancelJob(id);
           showToast('Stopped job');
@@ -1621,6 +1886,11 @@
           state.activeHistoryBatchId = ha.getAttribute('data-bid') || null;
           render();
           window.scrollTo({ top: 0, behavior: 'smooth' });
+          return;
+        }
+        if (act === 'check-batch-presets') {
+          const bid = ha.getAttribute('data-bid') || '';
+          openCheckBatchPresetsModal(bid);
           return;
         }
         if (act === 'close-hist-batch') {
@@ -1653,9 +1923,23 @@
           openCompareModal(id);
         } else if (act === 'runinfo') {
           openConversionInfoModal(id);
+        } else if (act === 'check-preset') {
+          openCheckPresetModal(item);
+        } else if (act === 'rename') {
+          openRenameModal(item);
         } else if (act === 'open' && window.AndroidBridge && window.AndroidBridge.openFile) {
+          if (typeof window.AndroidBridge.checkFileExists === 'function' && !window.AndroidBridge.checkFileExists(item.dest)) {
+            showToast('File was deleted or moved from storage');
+            loadJobsFromNative();
+            return;
+          }
           window.AndroidBridge.openFile(item.dest);
         } else if (act === 'share' && window.AndroidBridge && window.AndroidBridge.shareFile) {
+          if (typeof window.AndroidBridge.checkFileExists === 'function' && !window.AndroidBridge.checkFileExists(item.dest)) {
+            showToast('File was deleted or moved from storage');
+            loadJobsFromNative();
+            return;
+          }
           window.AndroidBridge.shareFile(item.dest);
         } else if (act === 'folder' && window.AndroidBridge && window.AndroidBridge.openFolder) {
           const dir = item.dest.lastIndexOf('/') > 0 ? item.dest.substring(0, item.dest.lastIndexOf('/')) : '';
@@ -1709,6 +1993,641 @@
         showToast((delFiles ? 'Deleted ' : 'Removed ') + p.ids.length + ' item(s)');
       }
       loadJobsFromNative();
+    });
+
+    // Check Preset Modal (Inspect Saved vs Custom/Unsaved + Save Directly to Presets Hub)
+    function parseCfgFromCommandArgs(item) {
+      const args = String(item.commandArgs || '').trim();
+      const outPath = String(item.dest || '');
+      const extMatch = outPath.match(/\.([a-zA-Z0-9]+)$/);
+      const ext = extMatch ? extMatch[1].toLowerCase() : (item.cat === 'audio' ? 'm4a' : (item.cat === 'image' ? 'webp' : 'mp4'));
+
+      if (args.startsWith('NATIVE_PHOTO:')) {
+        try {
+          const obj = JSON.parse(args.slice('NATIVE_PHOTO:'.length));
+          return {
+            fmt: obj.format || ext,
+            qual: obj.quality || 88,
+            scale: obj.scale || 'original',
+            orient: obj.orient || 'auto',
+            colorSpace: obj.colorSpace || 'srgb_444',
+            crop: obj.crop || 'original',
+            filter: obj.filter || 'none',
+            brightness: obj.brightness || 0,
+            meta: obj.meta || 'wipe'
+          };
+        } catch (_) {}
+      }
+
+      const pick = (re) => { const m = args.match(re); return m ? m[1] : ''; };
+      const hasMetaDeep = args.includes('-fflags +bitexact');
+      const hasMetaWipe = args.includes('-map_metadata -1');
+      const hasMetaGps = args.includes('-metadata location=');
+      const metaPolicy = hasMetaDeep ? 'deep' : (hasMetaWipe ? 'wipe' : (hasMetaGps ? 'gps' : 'keep'));
+
+      if (item.cat === 'audio') {
+        const br = pick(/-b:a\s+(\S+)/) || (ext === 'flac' || ext === 'wav' ? 'lossless' : '192k');
+        const ar = pick(/-ar\s+(\d+)/) || 'keep';
+        const ac = pick(/-ac\s+(\d+)/);
+        const channels = ac === '1' ? 'mono' : (ac === '2' ? 'stereo' : 'keep');
+        const af = args.includes('loudnorm') ? 'loudnorm' : (args.includes('bass=') ? 'bass' : (args.includes('silenceremove') ? 'trim_silence' : 'none'));
+        return { fmt: ext, br: br, ar: ar, channels: channels, af: af, meta: metaPolicy };
+      }
+
+      if (item.cat === 'image') {
+        return { fmt: ext, qual: 85, scale: 'original', orient: 'auto', colorSpace: 'srgb_444', meta: metaPolicy };
+      }
+
+      const vCodec = pick(/-c:v\s+(\S+)/) || 'libx264';
+      const crfRaw = pick(/-crf\s+(\d+)/);
+      const maxrateRaw = pick(/-maxrate\s+(\d+)M/i);
+      const preset = pick(/-preset\s+(\S+)/) || 'fast';
+      const pixfmt = pick(/-pix_fmt\s+(\S+)/) || 'yuv420p';
+      const gop = pick(/-g\s+(\S+)/) || 'auto';
+      const bframes = pick(/-bf\s+(\d+)/);
+      const fps = pick(/-r\s+(\S+)/) || 'original';
+      const aCodec = args.includes('-an') ? 'none' : (pick(/-c:a\s+(\S+)/) || 'aac');
+      const aBr = pick(/-b:a\s+(\S+)/) || (aCodec === 'flac' ? 'lossless' : (aCodec === 'copy' ? 'copy' : '192k'));
+      const faststart = args.includes('+faststart') ? 'faststart' : 'standard';
+      return {
+        container: ext,
+        codec: vCodec,
+        rcMode: maxrateRaw ? 'crf_cap' : 'crf_only',
+        crf: crfRaw ? Number(crfRaw) : 20,
+        maxrate: maxrateRaw ? Number(maxrateRaw) : 12,
+        preset: preset,
+        pixfmt: pixfmt,
+        gop: gop,
+        bframes: bframes !== '' ? Number(bframes) : 2,
+        fps: fps,
+        scale: 'original',
+        audioCodec: aCodec,
+        audioBr: aBr,
+        meta: metaPolicy,
+        faststart: faststart
+      };
+    }
+
+    function buildPresetSpecsSummary(cat, cfg) {
+      if (cat === 'image') {
+        return ['.' + (cfg.fmt || cfg.format || 'webp'), 'Q' + (cfg.qual || cfg.quality || 85), cfg.scale && cfg.scale !== 'original' ? cfg.scale : null, cfg.orient && cfg.orient !== 'keep' ? ('Orient: ' + cfg.orient) : null, cfg.meta ? ('Meta: ' + cfg.meta) : null].filter(Boolean).join(' · ');
+      }
+      if (cat === 'audio') {
+        return ['.' + (cfg.fmt || 'm4a'), cfg.br || '192k', cfg.ar && cfg.ar !== 'keep' ? (cfg.ar + ' Hz') : null, cfg.af && cfg.af !== 'none' ? cfg.af : null].filter(Boolean).join(' · ');
+      }
+      return ['.' + (cfg.container || 'mp4'), cfg.codec || 'libx264', cfg.codec === 'copy' ? 'Stream Copy' : ('CRF ' + (cfg.crf != null ? cfg.crf : 20)), cfg.rcMode === 'crf_cap' && cfg.maxrate ? (cfg.maxrate + 'M cap') : null, cfg.pixfmt && cfg.pixfmt.includes('10') ? '10-bit' : null, cfg.audioCodec ? (cfg.audioCodec + (cfg.audioBr && cfg.audioCodec !== 'none' && cfg.audioCodec !== 'copy' ? (' ' + cfg.audioBr) : '')) : null].filter(Boolean).join(' · ');
+    }
+
+    function suggestPresetName(cat, cfg) {
+      if (cat === 'image') return String(cfg.fmt || cfg.format || 'WEBP').toUpperCase() + ' Q' + (cfg.qual || cfg.quality || 85);
+      if (cat === 'audio') return String(cfg.fmt || 'M4A').toUpperCase() + ' ' + (cfg.br || '192k');
+      const codecMap = { libx264: 'H.264', libx265: 'HEVC', libsvtav1: 'AV1', libvpx: 'VP9', 'libvpx-vp9': 'VP9', copy: 'Remux' };
+      const cLbl = codecMap[cfg.codec] || (cfg.codec || 'Video');
+      return cLbl + ' ' + String(cfg.container || 'mp4').toUpperCase() + (cfg.codec === 'copy' ? '' : (' CRF ' + (cfg.crf != null ? cfg.crf : 20)));
+    }
+
+    function openCheckPresetModal(item) {
+      const modal = document.getElementById('compare-modal');
+      const body = document.getElementById('cmp-body');
+      const titleEl = document.getElementById('cmp-title');
+      if (!modal || !body || !item) return;
+
+      let cfg = null;
+      let isReconstructed = false;
+      if (item.presetCfgRaw) {
+        try { cfg = JSON.parse(item.presetCfgRaw); } catch (_) {}
+      }
+      if (!cfg || typeof cfg !== 'object' || Object.keys(cfg).length === 0) {
+        cfg = parseCfgFromCommandArgs(item);
+        isReconstructed = true;
+      }
+
+      const rawName = String(item.presetName || cfg.presetName || '').trim();
+      const lowerRaw = rawName.toLowerCase();
+      const isGenericCustom = !rawName || lowerRaw === 'custom' || lowerRaw === 'custom tuned' || lowerRaw === 'unsaved' || lowerRaw.startsWith('workflow:');
+
+      let savedPresets = [];
+      if (window.AndroidBridge && typeof window.AndroidBridge.getPresets === 'function') {
+        try { savedPresets = JSON.parse(window.AndroidBridge.getPresets(false) || '[]'); } catch (_) {}
+      }
+      const matchedPreset = !isGenericCustom
+        ? savedPresets.find(p => p && !p.isDeleted && String(p.name || '').trim().toLowerCase() === lowerRaw)
+        : null;
+
+      let statusCls = 'ps-st-unsaved';
+      let statusLabel = '✎ CUSTOM / NOT SAVED YET';
+      let statusNote = 'This conversion used custom or unsaved settings. You can inspect every parameter below and save it to Presets Hub.';
+      if (matchedPreset) {
+        statusCls = 'ps-st-saved';
+        statusLabel = matchedPreset.isBuiltIn ? '✓ SAVED PRESET · BUILT-IN' : '✓ SAVED PRESET · MY PRESETS';
+        statusNote = 'Matched with "' + matchedPreset.name + '" in your Presets Hub.';
+      } else if (rawName && !isGenericCustom) {
+        statusLabel = '⚠ PRESET NOT IN HUB (DELETED OR UNSAVED)';
+        statusNote = 'Created with "' + rawName + '", which is no longer saved in Presets Hub. You can re-save it below.';
+      }
+
+      if (titleEl) titleEl.textContent = 'Check Preset · ' + (item.title || 'File');
+
+      const rows = [];
+      const addRow = (k, v, accent) => {
+        if (v === undefined || v === null || v === '' || v === 'undefined') return;
+        rows.push('<tr><td class="cmp-k" style="width:44%;">' + esc(k) + '</td><td class="cmp-new ' + (accent ? 'changed' : '') + '" style="width:56%;">' + esc(String(v)) + '</td></tr>');
+      };
+
+      const metaMap = { wipe: 'Wipe EXIF / Tags', deep: 'Deep Forensic Wipe', gps: 'Strip GPS Only', keep: 'Keep Original Metadata' };
+      addRow('Preset Name', rawName || 'Custom / Unsaved', true);
+      addRow('Preset Status', matchedPreset ? (matchedPreset.isBuiltIn ? 'Built-in Preset' : 'Saved User Preset') : 'Not Saved in Presets Hub', !matchedPreset);
+      addRow('Media Category', item.cat === 'audio' ? 'Audio' : (item.cat === 'image' ? 'Image' : 'Video'), false);
+
+      if (item.cat === 'image') {
+        addRow('Output Format', '.' + String(cfg.fmt || cfg.format || 'webp').toUpperCase(), true);
+        addRow('Quality', (cfg.qual || cfg.quality || 85) + '%', false);
+        addRow('Scale / Resize', cfg.scale || 'original', false);
+        addRow('Orientation', cfg.orient || 'auto', false);
+        addRow('Color Space', cfg.colorSpace || 'srgb_444', false);
+        if (cfg.crop && cfg.crop !== 'original') addRow('Crop', cfg.crop, false);
+        if (cfg.filter && cfg.filter !== 'none') addRow('Filter', cfg.filter, false);
+        if (cfg.brightness && Number(cfg.brightness) !== 0) addRow('Brightness', cfg.brightness, false);
+        addRow('Metadata Policy', metaMap[cfg.meta] || cfg.meta || 'wipe', false);
+      } else if (item.cat === 'audio') {
+        addRow('Output Format', '.' + String(cfg.fmt || 'm4a').toUpperCase(), true);
+        addRow('Bitrate', cfg.br || '192k', false);
+        addRow('Sample Rate', cfg.ar && cfg.ar !== 'keep' ? (cfg.ar + ' Hz') : 'Original', false);
+        addRow('Channels', cfg.channels || cfg.ch || 'Original', false);
+        if ((cfg.af && cfg.af !== 'none') || (cfg.filter && cfg.filter !== 'none')) addRow('Audio Filter', cfg.af || cfg.filter, false);
+        if (cfg.gain && cfg.gain !== '0dB') addRow('Volume Gain', cfg.gain, false);
+        if (cfg.speed && cfg.speed !== '1.0') addRow('Playback Speed', cfg.speed + 'x', false);
+        addRow('Metadata Policy', metaMap[cfg.meta] || cfg.meta || 'wipe', false);
+      } else {
+        addRow('Container', '.' + String(cfg.container || 'mp4').toUpperCase(), true);
+        addRow('Video Codec', cfg.codec || 'libx264', true);
+        if (cfg.codec !== 'copy') {
+          addRow('Quality (CRF)', 'CRF ' + (cfg.crf != null ? cfg.crf : 20) + (cfg.rcMode === 'crf_cap' && cfg.maxrate ? (' · Cap ' + cfg.maxrate + ' Mbps') : ''), false);
+          addRow('Encoder Preset', cfg.preset || 'fast', false);
+          addRow('Pixel Format', cfg.pixfmt || 'yuv420p', false);
+          addRow('Resolution / Scale', cfg.scale || 'original', false);
+          addRow('Frame Rate', cfg.fps && cfg.fps !== 'original' ? (cfg.fps + ' fps') : 'Original', false);
+          addRow('GOP / Keyframes', cfg.gop || 'auto', false);
+          if (cfg.bframes != null) addRow('B-Frames', cfg.bframes, false);
+          if (cfg.tune && cfg.tune !== 'none') addRow('Tune', cfg.tune, false);
+          if (cfg.vfilter && cfg.vfilter !== 'none') addRow('Video Filter', cfg.vfilter, false);
+        }
+        addRow('Audio Track', (cfg.audioCodec || 'aac') + (cfg.audioBr && cfg.audioCodec !== 'none' && cfg.audioCodec !== 'copy' ? (' · ' + cfg.audioBr) : ''), false);
+        if (cfg.audioNorm && cfg.audioNorm !== 'none') addRow('Audio Norm', cfg.audioNorm, false);
+        addRow('Metadata Policy', metaMap[cfg.meta] || cfg.meta || 'wipe', false);
+        if (cfg.faststart) addRow('MP4 Faststart', cfg.faststart === 'faststart' ? 'Enabled (+faststart)' : 'Standard', false);
+      }
+
+      const suggestedName = (!isGenericCustom && rawName) ? rawName : suggestPresetName(item.cat, cfg);
+      const specsSummary = buildPresetSpecsSummary(item.cat, cfg);
+
+      const saveSectionHtml = !matchedPreset ? `
+        <div class="ps-save-box" id="ps-save-box">
+          <div class="ps-save-title">★ Save These Settings as a Preset</div>
+          <div class="ps-save-sub">Save directly to Presets Hub so you can reuse these exact settings on future conversions.</div>
+          <input type="text" id="inp-save-ps-name" class="rename-input" value="${esc(suggestedName)}" placeholder="Preset name..." autocomplete="off">
+          <input type="text" id="inp-save-ps-desc" class="rename-input" style="font-size:12px; font-weight:500;" value="${esc(specsSummary)}" placeholder="Short description (optional)..." autocomplete="off">
+          <div id="ps-save-err" class="rename-err hidden"></div>
+          <div style="display:flex; justify-content:flex-end; gap:8px;">
+            <button type="button" id="btn-save-checked-preset" class="btn-sm primary" style="padding:8px 14px;">★ Save Preset to Hub</button>
+          </div>
+        </div>
+      ` : '';
+
+      body.innerHTML =
+        '<div class="cmp-hero" style="align-items:flex-start; text-align:left; gap:6px;">' +
+          '<span class="ps-check-status ' + statusCls + '">' + esc(statusLabel) + '</span>' +
+          '<div style="font-size:11.5px; color:var(--muted); line-height:1.45;">' + esc(statusNote) + '</div>' +
+        '</div>' +
+        '<div style="background:var(--card); border:1px solid var(--border); border-radius:10px; overflow:hidden;">' +
+          '<table class="cmp-table"><thead><tr><th>Setting</th><th>Value Used</th></tr></thead><tbody>' + rows.join('') + '</tbody></table>' +
+        '</div>' +
+        saveSectionHtml +
+        (isReconstructed ? '<div style="font-size:10px; font-family:var(--mono); color:var(--muted);">Settings extracted from this job\'s recorded conversion command.</div>' : '');
+
+      const btnSavePs = document.getElementById('btn-save-checked-preset');
+      if (btnSavePs) {
+        btnSavePs.addEventListener('click', () => {
+          const nameEl = document.getElementById('inp-save-ps-name');
+          const descEl = document.getElementById('inp-save-ps-desc');
+          const errEl = document.getElementById('ps-save-err');
+          const newName = String((nameEl && nameEl.value) || '').trim();
+          const newDesc = String((descEl && descEl.value) || '').trim() || specsSummary;
+          if (!newName) {
+            if (errEl) { errEl.textContent = 'Please enter a preset name.'; errEl.classList.remove('hidden'); }
+            return;
+          }
+          if (!window.AndroidBridge || typeof window.AndroidBridge.savePreset !== 'function') {
+            showToast('Saving presets requires Android app');
+            return;
+          }
+          const catTitle = item.cat === 'audio' ? 'Audio' : (item.cat === 'image' ? 'Image' : 'Video');
+          const savedCfg = Object.assign({}, cfg, { presetName: newName });
+          const payload = {
+            name: newName,
+            category: catTitle,
+            codec: item.cat === 'image' ? (savedCfg.fmt || savedCfg.format || 'webp') : (item.cat === 'audio' ? (savedCfg.fmt || 'm4a') : (savedCfg.codec || 'libx264')),
+            container: item.cat === 'image' ? (savedCfg.fmt || savedCfg.format || 'webp') : (item.cat === 'audio' ? (savedCfg.fmt || 'm4a') : (savedCfg.container || 'mp4')),
+            crfOrBitrate: item.cat === 'image' ? ('Q' + (savedCfg.qual || savedCfg.quality || 85)) : (item.cat === 'audio' ? (savedCfg.br || '192k') : String(savedCfg.crf != null ? savedCfg.crf : 20)),
+            extraFlags: JSON.stringify({ desc: newDesc, specs: specsSummary, cfg: savedCfg }),
+            isBuiltIn: false
+          };
+          try {
+            const res = JSON.parse(window.AndroidBridge.savePreset(JSON.stringify(payload)) || '{}');
+            if (res && res.ok) {
+              if (typeof window.AndroidBridge.updateJobPresetMeta === 'function') {
+                window.AndroidBridge.updateJobPresetMeta(item.id, newName, JSON.stringify(savedCfg));
+              }
+              item.presetName = newName;
+              item.presetCfgRaw = JSON.stringify(savedCfg);
+              showToast('★ Saved "' + newName + '" to Presets Hub');
+              loadJobsFromNative();
+              openCheckPresetModal(item);
+            } else if (errEl) {
+              errEl.textContent = (res && res.error) || 'Failed to save preset.';
+              errEl.classList.remove('hidden');
+            }
+          } catch (_) {
+            if (errEl) { errEl.textContent = 'Failed to save preset.'; errEl.classList.remove('hidden'); }
+          }
+        });
+      }
+
+      modal.classList.remove('hidden');
+    }
+
+    function buildPresetSpecRows(cat, cfg, rawName, matchedPreset) {
+      const rows = [];
+      const addRow = (k, v, accent) => {
+        if (v === undefined || v === null || v === '' || v === 'undefined') return;
+        rows.push('<tr><td class="cmp-k" style="width:44%;">' + esc(k) + '</td><td class="cmp-new ' + (accent ? 'changed' : '') + '" style="width:56%;">' + esc(String(v)) + '</td></tr>');
+      };
+      const metaMap = { wipe: 'Wipe EXIF / Tags', deep: 'Deep Forensic Wipe', gps: 'Strip GPS Only', keep: 'Keep Original Metadata' };
+      addRow('Preset Name', rawName || 'Custom / Unsaved', true);
+      addRow('Preset Status', matchedPreset ? (matchedPreset.isBuiltIn ? 'Built-in Preset' : 'Saved User Preset') : 'Not Saved in Presets Hub', !matchedPreset);
+
+      if (cat === 'image') {
+        addRow('Output Format', '.' + String(cfg.fmt || cfg.format || 'webp').toUpperCase(), true);
+        addRow('Quality', (cfg.qual || cfg.quality || 85) + '%', false);
+        addRow('Scale / Resize', cfg.scale || 'original', false);
+        addRow('Orientation', cfg.orient || 'auto', false);
+        addRow('Color Space', cfg.colorSpace || 'srgb_444', false);
+        if (cfg.crop && cfg.crop !== 'original') addRow('Crop', cfg.crop, false);
+        if (cfg.filter && cfg.filter !== 'none') addRow('Filter', cfg.filter, false);
+        if (cfg.brightness && Number(cfg.brightness) !== 0) addRow('Brightness', cfg.brightness, false);
+        addRow('Metadata Policy', metaMap[cfg.meta] || cfg.meta || 'wipe', false);
+      } else if (cat === 'audio') {
+        addRow('Output Format', '.' + String(cfg.fmt || 'm4a').toUpperCase(), true);
+        addRow('Bitrate', cfg.br || '192k', false);
+        addRow('Sample Rate', cfg.ar && cfg.ar !== 'keep' ? (cfg.ar + ' Hz') : 'Original', false);
+        addRow('Channels', cfg.channels || cfg.ch || 'Original', false);
+        if ((cfg.af && cfg.af !== 'none') || (cfg.filter && cfg.filter !== 'none')) addRow('Audio Filter', cfg.af || cfg.filter, false);
+        if (cfg.gain && cfg.gain !== '0dB') addRow('Volume Gain', cfg.gain, false);
+        if (cfg.speed && cfg.speed !== '1.0') addRow('Playback Speed', cfg.speed + 'x', false);
+        addRow('Metadata Policy', metaMap[cfg.meta] || cfg.meta || 'wipe', false);
+      } else {
+        addRow('Container', '.' + String(cfg.container || 'mp4').toUpperCase(), true);
+        addRow('Video Codec', cfg.codec || 'libx264', true);
+        if (cfg.codec !== 'copy') {
+          addRow('Quality (CRF)', 'CRF ' + (cfg.crf != null ? cfg.crf : 20) + (cfg.rcMode === 'crf_cap' && cfg.maxrate ? (' · Cap ' + cfg.maxrate + ' Mbps') : ''), false);
+          addRow('Encoder Preset', cfg.preset || 'fast', false);
+          addRow('Pixel Format', cfg.pixfmt || 'yuv420p', false);
+          addRow('Resolution / Scale', cfg.scale || 'original', false);
+          addRow('Frame Rate', cfg.fps && cfg.fps !== 'original' ? (cfg.fps + ' fps') : 'Original', false);
+          addRow('GOP / Keyframes', cfg.gop || 'auto', false);
+          if (cfg.bframes != null) addRow('B-Frames', cfg.bframes, false);
+          if (cfg.tune && cfg.tune !== 'none') addRow('Tune', cfg.tune, false);
+          if (cfg.vfilter && cfg.vfilter !== 'none') addRow('Video Filter', cfg.vfilter, false);
+        }
+        addRow('Audio Track', (cfg.audioCodec || 'aac') + (cfg.audioBr && cfg.audioCodec !== 'none' && cfg.audioCodec !== 'copy' ? (' · ' + cfg.audioBr) : ''), false);
+        if (cfg.audioNorm && cfg.audioNorm !== 'none') addRow('Audio Norm', cfg.audioNorm, false);
+        addRow('Metadata Policy', metaMap[cfg.meta] || cfg.meta || 'wipe', false);
+        if (cfg.faststart) addRow('MP4 Faststart', cfg.faststart === 'faststart' ? 'Enabled (+faststart)' : 'Standard', false);
+      }
+      return rows.join('');
+    }
+
+    function openCheckBatchPresetsModal(batchId) {
+      const modal = document.getElementById('compare-modal');
+      const body = document.getElementById('cmp-body');
+      const titleEl = document.getElementById('cmp-title');
+      if (!modal || !body || !batchId) return;
+
+      const meta = (state.batchesMeta || []).find(b => b && b.batchId === batchId);
+      if (!meta || !Array.isArray(meta.jobIds)) {
+        showToast('Batch details not found');
+        return;
+      }
+      const histById = {};
+      state.history.forEach(h => { histById[h.id] = h; });
+      const members = meta.jobIds.map(id => histById[String(id)]).filter(Boolean);
+      if (!members.length) {
+        showToast('No files found in this batch');
+        return;
+      }
+
+      let savedPresets = [];
+      if (window.AndroidBridge && typeof window.AndroidBridge.getPresets === 'function') {
+        try { savedPresets = JSON.parse(window.AndroidBridge.getPresets(false) || '[]'); } catch (_) {}
+      }
+
+      // Group members by media category (video / audio / image), then by distinct preset+settings signature
+      const categories = [
+        { key: 'video', label: 'Videos', cls: 'bp-cat-video', accCls: 'cat-video' },
+        { key: 'audio', label: 'Audios', cls: 'bp-cat-audio', accCls: 'cat-audio' },
+        { key: 'image', label: 'Photos / Images', cls: 'bp-cat-image', accCls: 'cat-image' }
+      ];
+
+      const groupRegistry = {};
+      let groupSeq = 0;
+      let totalDistinctGroups = 0;
+      const sectionsHtml = [];
+
+      categories.forEach(catDef => {
+        const catMembers = members.filter(m => m.cat === catDef.key);
+        if (!catMembers.length) return;
+
+        const bySig = new Map();
+        catMembers.forEach(m => {
+          let cfg = null;
+          if (m.presetCfgRaw) {
+            try { cfg = JSON.parse(m.presetCfgRaw); } catch (_) {}
+          }
+          if (!cfg || typeof cfg !== 'object' || Object.keys(cfg).length === 0) {
+            cfg = parseCfgFromCommandArgs(m);
+          }
+          const rawName = String(m.presetName || cfg.presetName || '').trim();
+          const specs = buildPresetSpecsSummary(catDef.key, cfg);
+          const sig = rawName.toLowerCase() + '||' + specs.toLowerCase();
+          if (!bySig.has(sig)) {
+            bySig.set(sig, { cat: catDef.key, rawName: rawName, cfg: cfg, specs: specs, items: [] });
+          }
+          bySig.get(sig).items.push(m);
+        });
+
+        const groups = Array.from(bySig.values());
+        totalDistinctGroups += groups.length;
+
+        const accCards = groups.map(g => {
+          const gKey = 'bpg_' + (++groupSeq);
+          const lowerRaw = g.rawName.toLowerCase();
+          const isGenericCustom = !g.rawName || lowerRaw === 'custom' || lowerRaw === 'custom tuned' || lowerRaw === 'unsaved' || lowerRaw.startsWith('workflow:');
+          const matchedPreset = !isGenericCustom
+            ? savedPresets.find(p => p && !p.isDeleted && String(p.name || '').trim().toLowerCase() === lowerRaw)
+            : null;
+          const displayName = g.rawName || 'Custom / Unsaved';
+          const cntLabel = g.items.length + (g.items.length === 1 ? ' file' : ' files');
+          const stPillCls = matchedPreset ? 'ps-st-saved' : 'ps-st-unsaved';
+          const stPillTxt = matchedPreset ? (matchedPreset.isBuiltIn ? '✓ BUILT-IN' : '✓ SAVED') : '✎ UNSAVED';
+          const suggestedName = (!isGenericCustom && g.rawName) ? g.rawName : suggestPresetName(g.cat, g.cfg);
+
+          groupRegistry[gKey] = { group: g, matchedPreset: matchedPreset, batchId: batchId };
+
+          const fileChips = g.items.map(it => '<span class="bp-file-chip">' + esc(it.title) + '</span>').join('');
+          const specRows = buildPresetSpecRows(g.cat, g.cfg, g.rawName, matchedPreset);
+          const saveBox = !matchedPreset ? `
+            <div class="ps-save-box">
+              <div class="ps-save-title">★ Save This Preset (${esc(cntLabel)})</div>
+              <div class="ps-save-sub">Save these exact settings to Presets Hub for reuse.</div>
+              <input type="text" class="rename-input bp-save-name" data-gkey="${gKey}" value="${esc(suggestedName)}" placeholder="Preset name..." autocomplete="off">
+              <input type="text" class="rename-input bp-save-desc" data-gkey="${gKey}" style="font-size:12px; font-weight:500;" value="${esc(g.specs)}" placeholder="Short description (optional)..." autocomplete="off">
+              <div class="rename-err hidden bp-save-err" data-gkey="${gKey}"></div>
+              <div style="display:flex; justify-content:flex-end;">
+                <button type="button" class="btn-sm primary bp-save-btn" data-gkey="${gKey}" style="padding:7px 13px;">★ Save Preset to Hub</button>
+              </div>
+            </div>
+          ` : '';
+
+          return `
+            <div class="bp-acc ${catDef.accCls}" data-bp-acc="${gKey}">
+              <button type="button" class="bp-acc-head" data-bp-toggle="${gKey}">
+                <div style="min-width:0; flex:1;">
+                  <div style="display:flex; align-items:center; flex-wrap:wrap; gap:5px; margin-bottom:2px;">
+                    <span class="mod-tag">${esc(cntLabel)}</span>
+                    <span class="ps-check-status ${stPillCls}" style="padding:2px 7px; font-size:9.5px;">${esc(stPillTxt)}</span>
+                  </div>
+                  <div class="bp-acc-title">${esc(displayName)}</div>
+                  <div class="bp-acc-sub">${esc(g.specs)}</div>
+                </div>
+                <span class="bp-acc-chev">▾</span>
+              </button>
+              <div class="bp-acc-body">
+                <div>
+                  <div style="font-family:var(--mono); font-size:9.5px; font-weight:800; color:var(--muted); text-transform:uppercase; margin-bottom:5px;">Applied To (${esc(cntLabel)})</div>
+                  <div class="bp-file-chips">${fileChips}</div>
+                </div>
+                <div style="background:var(--surface); border:1px solid var(--border); border-radius:9px; overflow:hidden;">
+                  <table class="cmp-table"><thead><tr><th>Setting</th><th>Value Used</th></tr></thead><tbody>${specRows}</tbody></table>
+                </div>
+                ${saveBox}
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        sectionsHtml.push(`
+          <div class="bp-cat-sec">
+            <div class="bp-cat-hdr">
+              <span class="${catDef.cls}">${esc(catDef.label)} · ${catMembers.length} ${catMembers.length === 1 ? 'file' : 'files'}</span>
+              <span style="color:var(--muted);">${groups.length} ${groups.length === 1 ? 'preset' : 'presets'}</span>
+            </div>
+            ${accCards}
+          </div>
+        `);
+      });
+
+      if (titleEl) titleEl.textContent = 'Batch Presets · ' + members.length + ' Files';
+      body.innerHTML =
+        '<div class="cmp-hero" style="align-items:flex-start; text-align:left; gap:4px;">' +
+          '<div style="font-size:12.5px; font-weight:800; color:var(--text);">' + totalDistinctGroups + ' Distinct ' + (totalDistinctGroups === 1 ? 'Preset' : 'Presets') + ' Used Across ' + members.length + ' Files</div>' +
+          '<div style="font-size:11px; color:var(--muted); line-height:1.4;">Tap any preset group below to inspect its exact settings, see which files used it, or save unsaved custom presets to Presets Hub.</div>' +
+        '</div>' +
+        sectionsHtml.join('');
+
+      body.querySelectorAll('[data-bp-toggle]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const gk = btn.getAttribute('data-bp-toggle');
+          const acc = body.querySelector('[data-bp-acc="' + gk + '"]');
+          if (acc) acc.classList.toggle('is-open');
+        });
+      });
+
+      body.querySelectorAll('.bp-save-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const gk = btn.getAttribute('data-gkey');
+          const entry = groupRegistry[gk];
+          if (!entry) return;
+          const g = entry.group;
+          const nameEl = body.querySelector('.bp-save-name[data-gkey="' + gk + '"]');
+          const descEl = body.querySelector('.bp-save-desc[data-gkey="' + gk + '"]');
+          const errEl = body.querySelector('.bp-save-err[data-gkey="' + gk + '"]');
+          const newName = String((nameEl && nameEl.value) || '').trim();
+          const newDesc = String((descEl && descEl.value) || '').trim() || g.specs;
+          if (!newName) {
+            if (errEl) { errEl.textContent = 'Please enter a preset name.'; errEl.classList.remove('hidden'); }
+            return;
+          }
+          if (!window.AndroidBridge || typeof window.AndroidBridge.savePreset !== 'function') {
+            showToast('Saving presets requires Android app');
+            return;
+          }
+          const catTitle = g.cat === 'audio' ? 'Audio' : (g.cat === 'image' ? 'Image' : 'Video');
+          const savedCfg = Object.assign({}, g.cfg, { presetName: newName });
+          const payload = {
+            name: newName,
+            category: catTitle,
+            codec: g.cat === 'image' ? (savedCfg.fmt || savedCfg.format || 'webp') : (g.cat === 'audio' ? (savedCfg.fmt || 'm4a') : (savedCfg.codec || 'libx264')),
+            container: g.cat === 'image' ? (savedCfg.fmt || savedCfg.format || 'webp') : (g.cat === 'audio' ? (savedCfg.fmt || 'm4a') : (savedCfg.container || 'mp4')),
+            crfOrBitrate: g.cat === 'image' ? ('Q' + (savedCfg.qual || savedCfg.quality || 85)) : (g.cat === 'audio' ? (savedCfg.br || '192k') : String(savedCfg.crf != null ? savedCfg.crf : 20)),
+            extraFlags: JSON.stringify({ desc: newDesc, specs: g.specs, cfg: savedCfg }),
+            isBuiltIn: false
+          };
+          try {
+            const res = JSON.parse(window.AndroidBridge.savePreset(JSON.stringify(payload)) || '{}');
+            if (res && res.ok) {
+              const cfgStr = JSON.stringify(savedCfg);
+              g.items.forEach(it => {
+                if (typeof window.AndroidBridge.updateJobPresetMeta === 'function') {
+                  window.AndroidBridge.updateJobPresetMeta(it.id, newName, cfgStr);
+                }
+                it.presetName = newName;
+                it.presetCfgRaw = cfgStr;
+              });
+              showToast('★ Saved "' + newName + '" to Presets Hub');
+              loadJobsFromNative();
+              openCheckBatchPresetsModal(entry.batchId);
+            } else if (errEl) {
+              errEl.textContent = (res && res.error) || 'Failed to save preset.';
+              errEl.classList.remove('hidden');
+            }
+          } catch (_) {
+            if (errEl) { errEl.textContent = 'Failed to save preset.'; errEl.classList.remove('hidden'); }
+          }
+        });
+      });
+
+      modal.classList.remove('hidden');
+    }
+
+    // Rename Modal Logic
+    let pendingRenameJobId = null;
+    const renameModal = document.getElementById('rename-file-modal');
+    const renameInput = document.getElementById('inp-rename-stem');
+    const renameExtPill = document.getElementById('lbl-rename-ext');
+    const renameSub = document.getElementById('rename-file-sub');
+    const renameErr = document.getElementById('rename-err-box');
+
+    function openRenameModal(item) {
+      if (!item) return;
+      if (window.AndroidBridge && typeof window.AndroidBridge.checkFileExists === 'function' && !window.AndroidBridge.checkFileExists(item.dest)) {
+        showToast('File was deleted or moved from storage');
+        loadJobsFromNative();
+        return;
+      }
+      pendingRenameJobId = item.id;
+      const fullName = String(item.title || '');
+      const dotIdx = fullName.lastIndexOf('.');
+      const stem = dotIdx > 0 ? fullName.slice(0, dotIdx) : fullName;
+      const ext = dotIdx > 0 ? fullName.slice(dotIdx) : '';
+      renameInput.value = stem;
+      renameExtPill.textContent = ext || '(no ext)';
+      renameExtPill.classList.toggle('hidden', !ext);
+      renameSub.textContent = 'Current file: ' + fullName;
+      renameErr.textContent = '';
+      renameErr.classList.add('hidden');
+      renameModal.classList.remove('hidden');
+      setTimeout(() => { try { renameInput.focus(); renameInput.select(); } catch (_) {} }, 40);
+    }
+
+    function closeRenameModal() {
+      pendingRenameJobId = null;
+      renameModal.classList.add('hidden');
+    }
+
+    function submitRename() {
+      if (!pendingRenameJobId) return;
+      const val = String(renameInput.value || '').trim();
+      if (!val) {
+        renameErr.textContent = 'Please enter a file name.';
+        renameErr.classList.remove('hidden');
+        return;
+      }
+      if (!window.AndroidBridge || typeof window.AndroidBridge.renameJobOutputFile !== 'function') {
+        closeRenameModal();
+        showToast('Rename requires Android device storage access');
+        return;
+      }
+      try {
+        const res = JSON.parse(window.AndroidBridge.renameJobOutputFile(pendingRenameJobId, val) || '{}');
+        if (res.ok) {
+          closeRenameModal();
+          showToast(res.unchanged ? 'File name unchanged' : ('Renamed to ' + (res.newName || val)));
+          loadJobsFromNative();
+        } else {
+          renameErr.textContent = res.error || 'Could not rename file.';
+          renameErr.classList.remove('hidden');
+          if (res.missing) {
+            setTimeout(() => { closeRenameModal(); loadJobsFromNative(); }, 900);
+          }
+        }
+      } catch (err) {
+        renameErr.textContent = 'Rename failed. Please try again.';
+        renameErr.classList.remove('hidden');
+      }
+    }
+
+    document.getElementById('btn-rename-cancel').addEventListener('click', closeRenameModal);
+    document.getElementById('btn-rename-save').addEventListener('click', submitRename);
+    renameInput.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter') { ev.preventDefault(); submitRename(); }
+      else if (ev.key === 'Escape') { ev.preventDefault(); closeRenameModal(); }
+    });
+    renameModal.addEventListener('click', (ev) => {
+      if (ev.target === renameModal) closeRenameModal();
+    });
+
+    // Manual Refresh Button & Automatic Storage Re-sync on Open / Resume / Focus
+    let _lastRefreshTs = 0;
+    function refreshFromStorage(manual) {
+      const now = Date.now();
+      if (!manual && now - _lastRefreshTs < 250) return;
+      _lastRefreshTs = now;
+      loadJobsFromNative();
+      if (manual) {
+        const btn = document.getElementById('btn-refresh-qh');
+        if (btn) {
+          btn.classList.remove('is-spinning');
+          void btn.offsetWidth;
+          btn.classList.add('is-spinning');
+          setTimeout(() => btn.classList.remove('is-spinning'), 600);
+        }
+        showToast('Synced with device storage');
+      }
+    }
+
+    const btnRefreshQh = document.getElementById('btn-refresh-qh');
+    if (btnRefreshQh) {
+      btnRefreshQh.addEventListener('click', () => refreshFromStorage(true));
+    }
+
+    window.onVaultAppResumed = function() { refreshFromStorage(false); };
+    window.onVaultSystemBack = function() {
+      const openModals = Array.from(document.querySelectorAll('.modal-backdrop')).filter(el => !el.classList.contains('hidden'));
+      if (openModals.length > 0) {
+        openModals.forEach(el => el.classList.add('hidden'));
+        return true;
+      }
+      if (state.activeHistoryBatchId) {
+        state.activeHistoryBatchId = null;
+        render();
+        return true;
+      }
+      return false;
+    };
+    window.addEventListener('pageshow', () => refreshFromStorage(false));
+    window.addEventListener('focus', () => refreshFromStorage(false));
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) refreshFromStorage(false);
     });
 
     loadJobsFromNative();

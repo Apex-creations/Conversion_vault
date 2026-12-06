@@ -307,6 +307,57 @@
     }
     .btn-ig-primary:active { transform: scale(0.98); opacity: 0.92; }
 
+
+    /* Smart Format Suggestor-Themed Collapsible Topic Accordions */
+    @keyframes setDrawerDrop {
+      0% { opacity: 0; transform: translateY(-10px) scaleY(0.97); }
+      100% { opacity: 1; transform: translateY(0) scaleY(1); }
+    }
+    .sec-lbl.acc-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 12px 14px; border-radius: var(--radius);
+      background: var(--surface); border: 1px solid var(--border-strong);
+      color: var(--text); font-size: 12.5px; font-weight: 800; letter-spacing: 0.02em;
+      cursor: pointer; transition: border-color 0.16s ease, background 0.16s ease;
+      margin-top: 2px;
+    }
+    .sec-lbl.acc-head:hover { border-color: var(--gold); }
+    .sec-lbl.acc-head.is-open {
+      border-color: var(--crimson);
+      background: var(--crimson-soft);
+      color: var(--text);
+    }
+    .sec-lbl.acc-head .acc-left {
+      display: inline-flex; align-items: center; gap: 9px; min-width: 0;
+    }
+    .sec-lbl.acc-head .acc-left svg { color: var(--crimson); flex-shrink: 0; }
+    .sec-lbl.acc-head .acc-chev {
+      font-family: var(--mono); font-size: 11px; font-weight: 800; color: var(--muted);
+      padding: 2px 7px; border-radius: 6px; background: var(--card); border: 1px solid var(--border);
+      transition: transform 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+    }
+    .sec-lbl.acc-head.is-open .acc-chev {
+      color: var(--crimson); border-color: rgba(219, 10, 64, 0.45);
+    }
+    .set-card.acc-drawer {
+      position: relative; transform-origin: top center;
+      margin-top: -6px;
+      border: 1px solid rgba(219, 10, 64, 0.38);
+      border-top: 2px solid var(--crimson);
+      background: rgba(15, 22, 36, 0.86);
+    }
+    [data-theme="light"] .set-card.acc-drawer {
+      background: var(--surface);
+    }
+    .set-card.acc-drawer::before {
+      content: ""; position: absolute; top: -6px; left: 26px;
+      width: 10px; height: 10px; background: var(--crimson);
+      transform: translateX(-50%) rotate(45deg); border-radius: 2px;
+    }
+    .set-card.acc-drawer.is-dropping {
+      animation: setDrawerDrop 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    .hidden { display: none !important; }
   </style>
   <script>
     (function(){
@@ -771,7 +822,7 @@
       </section>
 
       <div class="about-foot">
-        Conversion Vault v2.0.77 · FFmpeg 8.1 Full-GPL · Native Photo Engine · 100% Offline
+        Conversion Vault v2.0.86 · FFmpeg 8.1 Full-GPL · Native Photo Engine · 100% Offline
       </div>
     </main>
 
@@ -942,6 +993,57 @@
         else if (target === 'queue') showToast('Navigating to Queue & History →');
       }
     });
+
+
+    // Initialize Smart Format Suggestor-style collapsible accordions for all numbered Settings topics (all collapsed by default)
+    (function initSettingsAccordions() {
+      const headers = Array.from(document.querySelectorAll('main.content > .sec-lbl'));
+      headers.forEach((hdr, idx) => {
+        const panel = hdr.nextElementSibling;
+        if (!panel || !panel.classList.contains('set-card')) return;
+        const innerHtml = hdr.innerHTML;
+        hdr.classList.add('acc-head');
+        hdr.setAttribute('role', 'button');
+        hdr.setAttribute('tabindex', '0');
+        hdr.setAttribute('aria-expanded', 'false');
+        hdr.innerHTML = '<span class="acc-left">' + innerHtml + '</span><span class="acc-chev">▾</span>';
+        panel.classList.add('acc-drawer', 'hidden');
+
+        const toggle = () => {
+          const opening = panel.classList.contains('hidden');
+          // Close other open panels for a clean Format Suggestor single-drawer feel
+          headers.forEach((otherHdr) => {
+            if (otherHdr === hdr) return;
+            const otherPanel = otherHdr.nextElementSibling;
+            if (otherPanel && otherPanel.classList.contains('acc-drawer')) {
+              otherPanel.classList.add('hidden');
+              otherPanel.classList.remove('is-dropping');
+              otherHdr.classList.remove('is-open');
+              otherHdr.setAttribute('aria-expanded', 'false');
+              const oc = otherHdr.querySelector('.acc-chev');
+              if (oc) oc.textContent = '▾';
+            }
+          });
+          panel.classList.toggle('hidden', !opening);
+          hdr.classList.toggle('is-open', opening);
+          hdr.setAttribute('aria-expanded', opening ? 'true' : 'false');
+          const chev = hdr.querySelector('.acc-chev');
+          if (chev) chev.textContent = opening ? '▴' : '▾';
+          if (opening) {
+            panel.classList.remove('is-dropping');
+            void panel.offsetWidth;
+            panel.classList.add('is-dropping');
+            setTimeout(() => {
+              try { hdr.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (_) {}
+            }, 40);
+          }
+        };
+        hdr.addEventListener('click', toggle);
+        hdr.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); }
+        });
+      });
+    })();
 
     requestAnimationFrame(() => setTimeout(() => renderEncyc(''), 65));
   </script>

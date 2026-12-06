@@ -142,7 +142,7 @@ class ConversionForegroundService : Service() {
                                 val dao = VaultDatabase.getInstance(applicationContext).jobDao()
                                 dao.getJobById(id)?.let { job ->
                                     dao.upsertJob(job.copy(status = "CANCELLED", updatedAt = System.currentTimeMillis()))
-                                    emitEvent("job_cancelled", job.id, 0, 0f, "")
+                                    emitEvent("job_cancelled", job.id, job.progressPct, 0f, "Stopped")
                                 }
                             } catch (_: Throwable) {}
                         }
@@ -251,7 +251,7 @@ class ConversionForegroundService : Service() {
                         if (finished.status == "CANCELLED" || isJobCancelledDirect(job.id) || finished.status == "PAUSED" || queuePaused.get()) {
                             if (isJobCancelledDirect(job.id) && finished.status != "CANCELLED") {
                                 dao.upsertJob(finished.copy(status = "CANCELLED", updatedAt = System.currentTimeMillis()))
-                                emitEvent("job_cancelled", job.id, 0, 0f, "")
+                                emitEvent("job_cancelled", job.id, job.progressPct, 0f, "Stopped")
                             }
                             clearCancelledMark(job.id)
                             // Remove incomplete partial output on cancel or pause

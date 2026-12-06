@@ -131,17 +131,21 @@
       <section class="card-box">
         <div class="sec-lbl"><span>2. Scan Depth</span></div>
         <div class="mode-grid" id="mode-grid">
-          <button type="button" class="mode-btn active" data-scan="deep">
-            <strong>Deep Frame / Packet Scan</strong>
-            <small>Full FFmpeg decode + binary atoms + SHA-256</small>
-          </button>
           <button type="button" class="mode-btn" data-scan="quick">
-            <strong>Quick Header &amp; Atom Check</strong>
-            <small>Magic bytes, moov/EOF, FFprobe &amp; SHA-256</small>
+            <strong>⚡ Quick Download &amp; Tail Check</strong>
+            <small>~2–4s even for 1h movies · Packet scan + last 8s ending check + atoms</small>
           </button>
-          <button type="button" class="mode-btn" data-scan="forensic" style="grid-column:1 / -1;">
+          <button type="button" class="mode-btn active" data-scan="fast_keyframe">
+            <strong>⚡ Fast Keyframe Scan (Movies)</strong>
+            <small>~20× faster · Checks incomplete downloads, black gaps &amp; freezes across full video</small>
+          </button>
+          <button type="button" class="mode-btn" data-scan="deep">
+            <strong>Deep Frame / Packet Scan</strong>
+            <small>HW-accelerated full decode + binary atoms + SHA-256</small>
+          </button>
+          <button type="button" class="mode-btn" data-scan="forensic">
             <strong>Forensic Full Diagnostic</strong>
-            <small>Frozen/stuck frames &amp; dropped chunks, blackouts, silence gaps, audio clipping, dead L/R channel, VFR/HDR/compression &amp; photo pixel/GPS checks</small>
+            <small>Full frozen/black frames, silence, clipping, dead L/R, VFR/HDR &amp; photo GPS</small>
           </button>
         </div>
       </section>
@@ -214,7 +218,7 @@
       path: '',
       fname: '',
       sizeBytes: 0,
-      scan: 'deep',
+      scan: 'fast_keyframe',
       scanning: false,
       lastReport: null
     };
@@ -253,10 +257,12 @@
       document.querySelectorAll('.mode-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-scan') === state.scan));
       const target = state.path || state.fname || '<select_file>';
       const cmd = state.scan === 'forensic'
-        ? `ffmpeg -v info -i "${target}" -vf "fps=10,freezedetect=n=0.005:d=1.5,blackdetect=d=1.5:pix_th=0.10" -af "silencedetect=n=-50dB:d=2,volumedetect,astats=metadata=0:reset=0" -f null -`
-        : (state.scan === 'deep'
-          ? `ffmpeg -v error -err_detect +crccheck+bitstream+buffer+explode -i "${target}" -f null -`
-          : `ffprobe -v error -show_entries format=format_name,duration,size,bit_rate,probe_score -show_streams "${target}"`);
+        ? `ffmpeg -hwaccel mediacodec -v info -i "${target}" -vf "fps=10,freezedetect=n=0.005:d=1.5,blackdetect=d=1.5:pix_th=0.10" -af "silencedetect=n=-50dB:d=2,volumedetect,astats=metadata=0:reset=0" -f null -`
+        : (state.scan === 'fast_keyframe'
+          ? `ffmpeg -v info -skip_frame nokey -i "${target}" -vf "blackdetect=d=1.5:pix_th=0.10,freezedetect=n=0.005:d=2.0" -f null -`
+          : (state.scan === 'deep'
+            ? `ffmpeg -hwaccel mediacodec -v error -err_detect +crccheck+bitstream+buffer+explode -i "${target}" -f null -`
+            : `ffmpeg -v error -i "${target}" -c copy -f null - && ffmpeg -v error -sseof -8 -i "${target}" -f null -`));
       document.getElementById('cmd-box').textContent = '$ ' + cmd;
     }
 
@@ -745,9 +751,9 @@
       state.scanning = true;
       const runBtn = document.getElementById('btn-run');
       runBtn.disabled = true;
-      runBtn.textContent = state.scan === 'forensic' ? '⏳ Running Forensic Diagnostic...' : (state.scan === 'deep' ? '⏳ Deep Scanning Frames...' : '⏳ Checking Header & Atoms...');
+      runBtn.textContent = state.scan === 'forensic' ? '⏳ Running Forensic Diagnostic...' : (state.scan === 'fast_keyframe' ? '⏳ Fast Keyframe Scanning...' : (state.scan === 'deep' ? '⏳ Deep Scanning Frames...' : '⏳ Checking Download & Tail...'));
       startScanProgressUI();
-      showToast(state.scan === 'forensic' ? 'Running Forensic Full Diagnostic...' : (state.scan === 'deep' ? 'Running deep frame/packet decode scan...' : 'Running quick header & atom check...'));
+      showToast(state.scan === 'forensic' ? 'Running Forensic Full Diagnostic...' : (state.scan === 'fast_keyframe' ? 'Running Fast Keyframe Scan (~20× faster)...' : (state.scan === 'deep' ? 'Running HW-accelerated deep frame scan...' : 'Running quick download & tail check...')));
 
       const deep = state.scan === 'deep' || state.scan === 'forensic';
       if (window.AndroidBridge && typeof window.AndroidBridge.runIntegrityCheckModeAsync === 'function') {

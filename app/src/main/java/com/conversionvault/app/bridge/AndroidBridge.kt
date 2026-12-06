@@ -42,6 +42,7 @@ class AndroidBridge(
     private val context: Context get() = activity.applicationContext
     private val db: VaultDatabase get() = VaultDatabase.getInstance(context)
     private val prefs get() = context.getSharedPreferences("vault_settings", Context.MODE_PRIVATE)
+    private val jobPresetsPrefs get() = context.getSharedPreferences("vault_job_presets", Context.MODE_PRIVATE)
 
     @JavascriptInterface
     fun checkEngineHealth(): String {
@@ -1082,6 +1083,14 @@ class AndroidBridge(
             originalPolicy = policy
         )
 
+        val presetName = req.optString("presetName", "").trim()
+        val presetCfg = req.optString("presetCfg", "").trim()
+        if (presetName.isNotBlank() || presetCfg.isNotBlank()) {
+            jobPresetsPrefs.edit().apply {
+                if (presetName.isNotBlank()) putString(id, presetName)
+                if (presetCfg.isNotBlank()) putString("cfg_$id", presetCfg)
+            }.apply()
+        }
         runBlocking { db.jobDao().upsertJob(entity) }
 
         val svcIntent = Intent(context, ConversionForegroundService::class.java).apply {
@@ -1190,6 +1199,14 @@ class AndroidBridge(
                 val policy = req.optString("originalPolicy", defPolicy)
                 val durationMs = req.optLong("durationMs", 0L)
                 val now = System.currentTimeMillis() + i
+                val presetName = req.optString("presetName", "").trim()
+                val presetCfg = req.optString("presetCfg", "").trim()
+                if (presetName.isNotBlank() || presetCfg.isNotBlank()) {
+                    jobPresetsPrefs.edit().apply {
+                        if (presetName.isNotBlank()) putString(id, presetName)
+                        if (presetCfg.isNotBlank()) putString("cfg_$id", presetCfg)
+                    }.apply()
+                }
                 entities.add(
                     JobEntity(
                         id = id,
@@ -1468,6 +1485,8 @@ class AndroidBridge(
             arr.put(JSONObject().apply {
                 put("id", j.id)
                 put("module", j.module)
+                put("presetName", jobPresetsPrefs.getString(j.id, "") ?: "")
+                put("presetCfg", jobPresetsPrefs.getString("cfg_${j.id}", "") ?: "")
                 put("mediaType", j.mediaType)
                 put("inputPath", j.inputPath)
                 put("outputPath", j.outputPath)
@@ -1477,9 +1496,18 @@ class AndroidBridge(
                 put("speed", j.speed)
                 put("commandArgs", j.commandArgs)
                 put("durationMs", j.durationMs)
-                put("inputSizeBytes", File(j.inputPath).takeIf { it.exists() }?.length() ?: 0L)
-                put("outputSizeBytes", File(j.outputPath).takeIf { it.exists() }?.length() ?: 0L)
+                val inFile = if (j.inputPath.isNotBlank()) File(j.inputPath) else null
+                val outFile = if (j.outputPath.isNotBlank()) File(j.outputPath) else null
+                val inExists = inFile != null && inFile.exists()
+                val outExists = outFile != null && outFile.exists() && outFile.length() > 0L
+                put("inputExists", inExists)
+                put("outputExists", outExists)
+                put("inputSizeBytes", if (inExists) inFile!!.length() else 0L)
+                put("outputSizeBytes", if (outExists) outFile!!.length() else 0L)
                 put("errorLog", j.errorLog)
+                put("pipelineMode", ConversionForegroundService.getJobPipelineMode(j.id))
+                put("fallbackReason", ConversionForegroundService.getJobFallbackReason(j.id))
+                put("threadsUsed", Regex("-threads\\s+(\\d+)").find(j.commandArgs)?.groupValues?.getOrNull(1) ?: (prefs.getString("default_threads", "8") ?: "8"))
                 put("createdAt", j.createdAt)
                 put("updatedAt", j.updatedAt)
                 if (j.status == "DONE") {
@@ -1514,6 +1542,8 @@ class AndroidBridge(
         return JSONObject().apply {
             put("id", j.id)
             put("module", j.module)
+            put("presetName", jobPresetsPrefs.getString(j.id, "") ?: "")
+            put("presetCfg", jobPresetsPrefs.getString("cfg_${j.id}", "") ?: "")
             put("mediaType", j.mediaType)
             put("inputPath", j.inputPath)
             put("outputPath", j.outputPath)
@@ -1523,11 +1553,18 @@ class AndroidBridge(
             put("fps", j.fps)
             put("speed", j.speed)
             put("durationMs", j.durationMs)
-            put("inputSizeBytes", File(j.inputPath).takeIf { it.exists() }?.length() ?: 0L)
-            put("outputSizeBytes", File(j.outputPath).takeIf { it.exists() }?.length() ?: 0L)
+            val inFile = if (j.inputPath.isNotBlank()) File(j.inputPath) else null
+            val outFile = if (j.outputPath.isNotBlank()) File(j.outputPath) else null
+            val inExists = inFile != null && inFile.exists()
+            val outExists = outFile != null && outFile.exists() && outFile.length() > 0L
+            put("inputExists", inExists)
+            put("outputExists", outExists)
+            put("inputSizeBytes", if (inExists) inFile!!.length() else 0L)
+            put("outputSizeBytes", if (outExists) outFile!!.length() else 0L)
             put("errorLog", j.errorLog)
             put("pipelineMode", ConversionForegroundService.getJobPipelineMode(j.id))
             put("fallbackReason", ConversionForegroundService.getJobFallbackReason(j.id))
+            put("threadsUsed", Regex("-threads\\s+(\\d+)").find(j.commandArgs)?.groupValues?.getOrNull(1) ?: (prefs.getString("default_threads", "8") ?: "8"))
             put("createdAt", j.createdAt)
             put("updatedAt", j.updatedAt)
         }.toString()
@@ -1542,8 +1579,107 @@ class AndroidBridge(
                 if (f.exists()) f.delete()
             }
             db.jobDao().deleteJob(jobId)
+            jobPresetsPrefs.edit().remove(jobId).remove("cfg_$jobId").apply()
         }
         return JSONObject().put("ok", true).toString()
+    }
+
+    @JavascriptInterface
+    fun updateJobPresetMeta(jobId: String, presetName: String, presetCfgJson: String): String {
+        return try {
+            if (jobId.isBlank()) return JSONObject().put("ok", false).put("error", "Missing jobId").toString()
+            jobPresetsPrefs.edit().apply {
+                if (presetName.isNotBlank()) putString(jobId, presetName.trim())
+                if (presetCfgJson.isNotBlank()) putString("cfg_$jobId", presetCfgJson.trim())
+            }.apply()
+            JSONObject().put("ok", true).toString()
+        } catch (t: Throwable) {
+            JSONObject().put("ok", false).put("error", t.message ?: "Update failed").toString()
+        }
+    }
+
+    @JavascriptInterface
+    fun checkFileExists(path: String): Boolean {
+        return try {
+            if (path.isBlank()) false else File(path).let { it.exists() && it.length() > 0L }
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    @JavascriptInterface
+    fun renameJobOutputFile(jobId: String, newBaseName: String): String {
+        return try {
+            val job = runBlocking { db.jobDao().getJobById(jobId) }
+                ?: return JSONObject().put("ok", false).put("error", "Job record not found").toString()
+            if (job.outputPath.isBlank()) {
+                return JSONObject().put("ok", false).put("error", "No output file path recorded").toString()
+            }
+            val oldFile = File(job.outputPath)
+            if (!oldFile.exists() || oldFile.length() <= 0L) {
+                return JSONObject().put("ok", false).put("missing", true).put("error", "File no longer exists on storage").toString()
+            }
+            val cleaned = newBaseName
+                .trim()
+                .replace(Regex("[/\\:*?\"<>|\r\n\t]+"), "_")
+                .trim('.', ' ')
+            if (cleaned.isBlank()) {
+                return JSONObject().put("ok", false).put("error", "Please enter a valid file name").toString()
+            }
+            val origExt = oldFile.extension
+            val finalName = if (origExt.isNotBlank() && !cleaned.endsWith(".$origExt", ignoreCase = true)) {
+                "$cleaned.$origExt"
+            } else {
+                cleaned
+            }
+            val parentDir = oldFile.parentFile
+                ?: return JSONObject().put("ok", false).put("error", "Cannot resolve output folder").toString()
+            val newFile = File(parentDir, finalName)
+            if (newFile.absolutePath == oldFile.absolutePath) {
+                return JSONObject()
+                    .put("ok", true)
+                    .put("unchanged", true)
+                    .put("newPath", oldFile.absolutePath)
+                    .put("newName", oldFile.name)
+                    .toString()
+            }
+            if (newFile.exists()) {
+                return JSONObject()
+                    .put("ok", false)
+                    .put("error", "A file named \"$finalName\" already exists in this folder")
+                    .toString()
+            }
+            val renamed = oldFile.renameTo(newFile)
+            if (!renamed) {
+                return JSONObject()
+                    .put("ok", false)
+                    .put("error", "Could not rename file on storage. Check storage permission.")
+                    .toString()
+            }
+            try {
+                MediaScannerConnection.scanFile(
+                    context,
+                    arrayOf(oldFile.absolutePath, newFile.absolutePath),
+                    null,
+                    null
+                )
+            } catch (_: Throwable) {}
+            runBlocking {
+                db.jobDao().upsertJob(
+                    job.copy(
+                        outputPath = newFile.absolutePath,
+                        updatedAt = System.currentTimeMillis()
+                    )
+                )
+            }
+            JSONObject()
+                .put("ok", true)
+                .put("newPath", newFile.absolutePath)
+                .put("newName", newFile.name)
+                .toString()
+        } catch (t: Throwable) {
+            JSONObject().put("ok", false).put("error", t.message ?: "Rename failed").toString()
+        }
     }
 
     @JavascriptInterface
@@ -2195,12 +2331,13 @@ class AndroidBridge(
     @JavascriptInterface
     fun runIntegrityCheckModeAsync(uriOrPath: String, scanMode: String): String {
         val mode = scanMode.lowercase(Locale.US).trim()
+        val fastKeyframe = mode == "fast_keyframe"
         val deep = mode == "deep" || mode == "forensic"
         val forensic = mode == "forensic"
         Thread {
             if (prefs.getBoolean("keep_screen_awake", true)) activity.setKeepScreenAwake(true)
             val res = try {
-                runIntegrityCheckInternal(uriOrPath, deep, forensic)
+                runIntegrityCheckInternal(uriOrPath, deep, forensic, fastKeyframe)
                     .replace("\u2028", "\\u2028")
                     .replace("\u2029", "\\u2029")
             } finally {
@@ -2223,7 +2360,7 @@ class AndroidBridge(
         return runIntegrityCheckInternal(uriOrPath, deepScan, false)
     }
 
-    private fun runIntegrityCheckInternal(uriOrPath: String, deepScan: Boolean, forensicScan: Boolean): String {
+    private fun runIntegrityCheckInternal(uriOrPath: String, deepScan: Boolean, forensicScan: Boolean, fastKeyframe: Boolean = false): String {
         val t0 = System.currentTimeMillis()
         return try {
             val path = VaultStorageManager.resolveInputPath(context, uriOrPath)
@@ -2587,14 +2724,103 @@ class AndroidBridge(
                     @Suppress("UNCHECKED_CAST")
                     val linesH = stH[4] as List<String>
                     if (linesH.isNotEmpty()) logBlocks.add("[CONTAINER / HEADER ERROR]\n" + linesH.take(20).joinToString("\n"))
+                } else if (fastKeyframe) {
+                    // FAST KEYFRAME SCAN (~20x faster for 1h+ movies): storage-speed packet scan + keyframe-only blackout/freeze scan
+                    val expDurMs = (durationSec * 1000.0).toLong().coerceAtLeast(1000L)
+                    emitUiProgress("onIntegrityProgress", 35, "Fast packet scan (checking download completeness)...", file.name)
+                    val sPkt = FFmpegKit.execute("-nostdin -v error -i \"$safePath\" -c copy -f null -")
+                    val stP = analyzeFfmpegLogs(sPkt.allLogsAsString ?: "", ReturnCode.isSuccess(sPkt.returnCode))
+                    videoDecodeErrors = stP[0] as Int
+                    corruptFrameErrors += stP[1] as Int
+                    timestampErrors += stP[2] as Int
+                    eofErrors += stP[3] as Int
+                    @Suppress("UNCHECKED_CAST")
+                    val linesP = stP[4] as List<String>
+                    if (linesP.isNotEmpty()) logBlocks.add("[PACKET / DOWNLOAD CHECK]\n" + linesP.take(20).joinToString("\n"))
+
+                    if (vCount > 0) {
+                        emitUiProgress("onIntegrityProgress", 52, "Fast Keyframe Scan: checking blackouts & freezes...", file.name)
+                        val sKf = executeFfmpegWithProgress("-nostdin -v info -skip_frame nokey -i \"$safePath\" -map 0:v:0 -an -sn -dn -vf \"blackdetect=d=1.5:pix_th=0.10,freezedetect=n=0.005:d=2.0\" -f null -", expDurMs) { pct, fps, _ ->
+                            val scaled = 52 + ((pct * 38) / 100)
+                            val fpsTxt = if (fps > 0f) " · ${fps.toInt()} kf/s" else ""
+                            emitUiProgress("onIntegrityProgress", scaled, "Fast Keyframe Scan · $pct%$fpsTxt", file.name)
+                        }
+                        val kfLogs = sKf.allLogsAsString ?: ""
+                        var curFStart: Double? = null
+                        Regex("freeze_start:\\s*([0-9.]+)|freeze_end:\\s*([0-9.]+).*?freeze_duration:\\s*([0-9.]+)").findAll(kfLogs).forEach { fm ->
+                            val st = fm.groupValues[1].toDoubleOrNull()
+                            val en = fm.groupValues[2].toDoubleOrNull()
+                            val dur = fm.groupValues[3].toDoubleOrNull()
+                            if (st != null) curFStart = st
+                            else if (en != null && dur != null) {
+                                val sV = curFStart ?: (en - dur).coerceAtLeast(0.0)
+                                frozenRangesList.add("${fmtTs(sV)} → ${fmtTs(en)} (${String.format(Locale.US, "%.1f", dur)}s)")
+                                curFStart = null
+                            }
+                        }
+                        if (curFStart != null) frozenRangesList.add("${fmtTs(curFStart!!)} → End")
+                        if (frozenRangesList.isNotEmpty()) logBlocks.add("[FROZEN / STUCK SECTIONS]\n" + frozenRangesList.joinToString("\n"))
+
+                        Regex("black_start:([0-9.]+)\\s+black_end:([0-9.]+)\\s+black_duration:([0-9.]+)").findAll(kfLogs).forEach { bm ->
+                            val st = bm.groupValues[1].toDoubleOrNull() ?: 0.0
+                            val en = bm.groupValues[2].toDoubleOrNull() ?: 0.0
+                            val dur = bm.groupValues[3].toDoubleOrNull() ?: 0.0
+                            blackRangesList.add("${fmtTs(st)} → ${fmtTs(en)} (${String.format(Locale.US, "%.1f", dur)}s)")
+                        }
+                        if (blackRangesList.isNotEmpty()) logBlocks.add("[BLACK SCREEN GAPS]\n" + blackRangesList.joinToString("\n"))
+                    }
+                } else if (!deepScan) {
+                    // QUICK HEADER + DOWNLOAD / TAIL CHECK (~2-4s even for 1-hour movies)
+                    emitUiProgress("onIntegrityProgress", 48, "Fast packet scan (checking incomplete download)...", file.name)
+                    val sQuickPkt = FFmpegKit.execute("-nostdin -v error -i \"$safePath\" -c copy -f null -")
+                    val stQ = analyzeFfmpegLogs(sQuickPkt.allLogsAsString ?: "", ReturnCode.isSuccess(sQuickPkt.returnCode))
+                    videoDecodeErrors = stQ[0] as Int
+                    corruptFrameErrors += stQ[1] as Int
+                    timestampErrors += stQ[2] as Int
+                    eofErrors += stQ[3] as Int
+                    @Suppress("UNCHECKED_CAST")
+                    val linesQ = stQ[4] as List<String>
+                    if (linesQ.isNotEmpty()) logBlocks.add("[QUICK PACKET / DOWNLOAD CHECK]\n" + linesQ.take(15).joinToString("\n"))
+
+                    if (vCount > 0 && durationSec > 3.0) {
+                        emitUiProgress("onIntegrityProgress", 76, "Checking final 8s tail decode...", file.name)
+                        val sTail = FFmpegKit.execute("-nostdin -v error -sseof -8 -i \"$safePath\" -map 0:v:0 -an -sn -dn -f null -")
+                        val stT = analyzeFfmpegLogs(sTail.allLogsAsString ?: "", ReturnCode.isSuccess(sTail.returnCode))
+                        val tailErrs = stT[0] as Int
+                        if (tailErrs > 0) {
+                            videoDecodeErrors += tailErrs
+                            eofErrors += maxOf(1, stT[3] as Int)
+                            @Suppress("UNCHECKED_CAST")
+                            val linesT = stT[4] as List<String>
+                            if (linesT.isNotEmpty()) logBlocks.add("[TAIL ENDING CHECK (LAST 8s)]\n" + linesT.take(12).joinToString("\n"))
+                        }
+                    }
                 } else if (deepScan) {
                     if (vCount > 0) {
                         val expDurMs = (durationSec * 1000.0).toLong().coerceAtLeast(1000L)
-                        emitUiProgress("onIntegrityProgress", 36, "Deep scanning Video stream (v:0)...", file.name)
-                        val sVid = executeFfmpegWithProgress("-v error -err_detect +crccheck+bitstream+buffer+explode -i \"$safePath\" -map 0:v:0 -an -sn -dn -f null -", expDurMs) { pct, fps, _ ->
+                        val vCodecLow = (vObj?.optString("codec_name", "") ?: "").lowercase(Locale.US)
+                        val devCaps = try { HardwareProfiler.getTelemetry(context, false).optJSONObject("codecs") } catch (_: Throwable) { null }
+                        val canHwDecScan = when (vCodecLow) {
+                            "h264" -> devCaps?.optBoolean("h264HwDecode", false) == true
+                            "hevc" -> (devCaps?.optBoolean("hevcHwDecode", false) == true) || (devCaps?.optBoolean("hevc10bitHwDecode", false) == true)
+                            "vp9" -> devCaps?.optBoolean("vp9HwDecode", false) == true
+                            "av1" -> devCaps?.optBoolean("av1HwDecode", false) == true
+                            else -> false
+                        }
+                        val hwDecPrefix = if (canHwDecScan) "-hwaccel mediacodec " else ""
+                        emitUiProgress("onIntegrityProgress", 36, if (canHwDecScan) "⚡ HW Deep scanning Video stream (v:0)..." else "Deep scanning Video stream (v:0)...", file.name)
+                        var sVid = executeFfmpegWithProgress("-nostdin -v error -err_detect +crccheck+bitstream+buffer+explode ${hwDecPrefix}-i \"$safePath\" -map 0:v:0 -an -sn -dn -f null -", expDurMs) { pct, fps, _ ->
                             val scaled = 36 + ((pct * 34) / 100)
                             val fpsTxt = if (fps > 0f) " · ${fps.toInt()} fps" else ""
-                            emitUiProgress("onIntegrityProgress", scaled, "Deep scanning Video stream (v:0) · $pct%$fpsTxt", file.name)
+                            emitUiProgress("onIntegrityProgress", scaled, (if (canHwDecScan) "⚡ HW Deep scan (v:0) · " else "Deep scanning Video (v:0) · ") + "$pct%$fpsTxt", file.name)
+                        }
+                        if (canHwDecScan && !ReturnCode.isSuccess(sVid.returnCode) && (sVid.allLogsAsString ?: "").contains("mediacodec", ignoreCase = true)) {
+                            emitUiProgress("onIntegrityProgress", 38, "HW decode unsupported · Retrying Video scan on CPU...", file.name)
+                            sVid = executeFfmpegWithProgress("-nostdin -v error -err_detect +crccheck+bitstream+buffer+explode -i \"$safePath\" -map 0:v:0 -an -sn -dn -f null -", expDurMs) { pct, fps, _ ->
+                                val scaled = 36 + ((pct * 34) / 100)
+                                val fpsTxt = if (fps > 0f) " · ${fps.toInt()} fps" else ""
+                                emitUiProgress("onIntegrityProgress", scaled, "Deep scanning Video (v:0) · $pct%$fpsTxt", file.name)
+                            }
                         }
                         val stV = analyzeFfmpegLogs(sVid.allLogsAsString ?: "", ReturnCode.isSuccess(sVid.returnCode))
                         videoDecodeErrors = stV[0] as Int
@@ -2892,7 +3118,7 @@ class AndroidBridge(
                 "HEALTHY" -> when (mediaKind) {
                     "photo" -> if (forensicScan) "Image signature, EOF, full pixel decode, grey-tail check, color profile, GPS privacy, and bitstream all passed with 0 issues." else if (deepScan) "Image signature, EOF marker, full pixel decode, EXIF block, and bitstream passed with 0 errors." else "Image signature, EOF marker, EXIF block, and full pixel decode passed cleanly."
                     "audio" -> if (forensicScan) "Audio container, packets, silence gaps, peak clipping, stereo L/R balance, and bitrate all passed with 0 issues." else if (deepScan) "Audio signature, container header, and every audio packet decoded cleanly with 0 errors." else "Audio signature, container header, and tags are intact (run Deep or Forensic Scan for full checks)."
-                    else -> if (forensicScan) "Container, streams, frozen/black frames, audio silence/clipping/L-R channels, and editor compatibility all passed with 0 issues." else if (deepScan) "Container atoms, Video stream (v:0), and Audio stream (a:0) all decoded cleanly with 0 errors." else "Container header, magic bytes, and MP4 atoms are intact (run Deep or Forensic Scan to inspect streams)."
+                    else -> if (forensicScan) "Container, streams, frozen/black frames, audio silence/clipping/L-R channels, and editor compatibility all passed with 0 issues." else if (fastKeyframe) "Fast packet check, download completeness, and full-movie keyframe blackout/freeze scan passed with 0 issues." else if (deepScan) "Container atoms, Video stream (v:0), and Audio stream (a:0) all decoded cleanly with 0 errors." else "Header, atoms, storage-speed packet scan, and final-8s tail decode all passed cleanly — download is complete."
                 }
                 else -> "Detected: " + issues.joinToString("; ") + "."
             }
@@ -2962,7 +3188,7 @@ class AndroidBridge(
                 put("corruptFrameErrors", corruptFrameErrors)
                 put("timestampErrors", timestampErrors)
                 put("forensicScan", forensicScan)
-                put("scanMode", if (forensicScan) "forensic" else if (deepScan) "deep" else "quick")
+                put("scanMode", if (forensicScan) "forensic" else if (fastKeyframe) "fast_keyframe" else if (deepScan) "deep" else "quick")
                 put("avDriftLabel", avDriftLabel)
                 put("frozenCount", frozenRangesList.size)
                 put("frozenRanges", frozenRangesList.take(8).joinToString(" · "))
