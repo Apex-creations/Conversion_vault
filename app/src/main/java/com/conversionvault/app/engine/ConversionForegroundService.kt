@@ -508,6 +508,8 @@ class ConversionForegroundService : Service() {
 
         val wantsSwOnlyFeature = forceSwJob ||
             normalizedArgs.contains("-crf 0") ||
+            normalizedArgs.contains("lossless=1") ||
+            normalizedArgs.contains("-lossless 1") ||
             Regex("(?<!\\S)-g\\s+1(?!\\d)").containsMatchIn(normalizedArgs) ||
             normalizedArgs.contains("yuv422p") ||
             (normalizedArgs.contains("-c:v libx264") && normalizedArgs.contains("yuv420p10le"))
@@ -678,9 +680,9 @@ class ConversionForegroundService : Service() {
             val is4K = maxDim >= 2500 && !normalizedArgs.contains("scale=1920") && !normalizedArgs.contains("scale=1280") && !normalizedArgs.contains("scale=1080") && !normalizedArgs.contains("scale=720") && !normalizedArgs.contains("scale=480")
             val is720OrLess = (maxDim in 1..1300) || normalizedArgs.contains("scale=1280") || normalizedArgs.contains("scale=720") || normalizedArgs.contains("scale=480")
             val hwBitrate = when {
-                is4K -> if (crfVal <= 17) "28M" else if (crfVal <= 21) "20M" else "14M"
-                is720OrLess -> if (crfVal <= 17) "8M" else if (crfVal <= 21) "5M" else "3M"
-                else -> if (crfVal <= 17) "18M" else if (crfVal <= 21) "12M" else "7M"
+                is4K -> if (crfVal <= 15) "42M" else if (crfVal <= 18) "28M" else if (crfVal <= 22) "20M" else "14M"
+                is720OrLess -> if (crfVal <= 15) "14M" else if (crfVal <= 18) "9M" else if (crfVal <= 22) "6M" else "3M"
+                else -> if (crfVal <= 15) "28M" else if (crfVal <= 18) "18M" else if (crfVal <= 22) "12M" else "7M"
             }
 
             var hwArgs = normalizedArgs
@@ -855,7 +857,7 @@ class ConversionForegroundService : Service() {
         // Automatic fallback if 10-bit pixel format is rejected by encoder (e.g. 8-bit x264 or VP9 build) -> retry with 8-bit yuv420p
         if (safeArgs.contains("yuv420p10le") && (safeArgs.contains("libx264") || safeArgs.contains("libvpx-vp9"))) {
             try { File(job.outputPath).delete() } catch (_: Throwable) {}
-            val bit8Args = safeArgs.replace("yuv420p10le", "yuv420p").replace("-profile:v 2", "")
+            val bit8Args = safeArgs.replace("yuv420p10le", "yuv420p").replace("-profile:v 2", "").replace("-profile:v high10", "-profile:v high")
             val bit8Res = executeFfmpegBlocking(job, bit8Args)
             if (bit8Res.first) return bit8Res
         }

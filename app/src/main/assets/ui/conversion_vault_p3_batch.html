@@ -730,6 +730,7 @@
     })();
   </script>
   <script src="vault-presets.js"></script>
+  <script src="vault-info-guide.js"></script>
   <script src="vault-workflows.js"></script>
   <link rel="stylesheet" href="vault-ui.css">
 </head>
@@ -1156,6 +1157,9 @@
     }
 
     function computePresetBars(cat, cfg) {
+      if (window.VaultPresetMetrics && typeof window.VaultPresetMetrics.computeBars === 'function') {
+        return window.VaultPresetMetrics.computeBars(cat, cfg);
+      }
       if (cat === 'video') {
         if (cfg.codec === 'copy') return { qual: 100, comp: 50, speed: 99, compat: 95, edit: 72, batt: 99 };
         const qual = cfg.rcMode === 'lossless' ? 100 : Math.max(35, Math.min(99, Math.round(100 - (cfg.crf - 14) * 2.5 + (cfg.pixfmt === 'yuv420p10le' ? 3 : 0))));
@@ -2147,7 +2151,7 @@
           </div>
           <div class="field full">
             <label class="lbl-row"><span>Max Bitrate (-maxrate)</span><span class="lbl-right"><span class="field-val-pill">${touched ? (draft.maxrate + "M (" + (draft.maxrate * 2) + "M buf)") : "—"}</span><button type="button" class="i-btn" data-info="Max Bitrate">i</button></span></label>
-            <input type="range" min="2" max="50" value="${touched ? draft.maxrate : 2}" data-mf="maxrate">
+            <input type="range" min="2" max="50" value="${touched ? draft.maxrate : 16}" data-mf="maxrate">
           </div>
           <div class="field"><label class="lbl-row"><span>Frame Rate (-r FPS)</span><button type="button" class="i-btn" data-info="Frame Rate (-r FPS)" aria-label="Info about Frame Rate (-r FPS)">i</button></label>
             <select data-mf="fps">
@@ -2173,7 +2177,7 @@
               <option value="480" ${draft.scale === '480' ? 'selected' : ''}>480p Compact</option>
             </select>
           </div>
-          <div class="field"><label class="lbl-row"><span>Orientation &amp; Flip</span><button type="button" class="i-btn" data-info="Orientation & Flip" aria-label="Info about Orientation & Flip">i</button></label>
+          <div class="field full"><label class="lbl-row"><span>Orientation &amp; Flip</span><button type="button" class="i-btn" data-info="Orientation & Flip" aria-label="Info about Orientation & Flip">i</button></label>
             <select data-mf="orient">
               <option value="keep" ${draft.orient === 'keep' ? 'selected' : ''}>Keep Source</option>
               <option value="90cw" ${draft.orient === '90cw' ? 'selected' : ''}>Rotate 90° CW</option>
@@ -2354,7 +2358,7 @@
               <option value="extract" ${draft.subMode === 'extract' ? 'selected' : ''}>Extract Subtitles (.srt)</option>
             </select>
           </div>
-          <div class="field full"><label class="lbl-row"><span>Moov Faststart (-movflags)</span><button type="button" class="i-btn" data-info="Moov Faststart" aria-label="Info about Moov Faststart">i</button></label>
+          <div class="field"><label class="lbl-row"><span>Moov Faststart (-movflags)</span><button type="button" class="i-btn" data-info="Moov Faststart" aria-label="Info about Moov Faststart">i</button></label>
             <select data-mf="faststart">
               <option value="faststart" ${draft.faststart === 'faststart' ? 'selected' : ''}>+faststart (Instant Web / Reels Playback)</option>
               <option value="standard" ${draft.faststart === 'standard' ? 'selected' : ''}>Standard Container Layout</option>
@@ -2801,12 +2805,12 @@
         state.modal.draft.presetName = 'Custom Tuned';
         if (t.type === 'range') {
           const fld = t.closest('.field');
-          const fv = fld ? fld.querySelector('.field-val') : null;
+          const fv = fld ? fld.querySelector('.field-val, .field-val-pill') : null;
           if (fv) {
             if (key === 'crf') fv.textContent = 'CRF ' + val;
-            else if (key === 'maxrate') fv.textContent = val + ' Mbps';
+            else if (key === 'maxrate') fv.textContent = val + 'M (' + (val * 2) + 'M buf)';
             else if (key === 'qual') fv.textContent = val + '%';
-            else if (key === 'brightness') fv.textContent = (val > 0 ? '+' : '') + val + '%';
+            else if (key === 'brightness') fv.textContent = (val > 0 ? '+' : '') + val;
             else fv.textContent = String(val);
           }
           const barsEl = document.getElementById('m-status-bars');
@@ -2815,6 +2819,10 @@
           }
           const tagEl = document.getElementById('m-live-tag');
           if (tagEl && typeof shortTagLine === 'function') tagEl.textContent = shortTagLine(state.modal.cat, state.modal.draft);
+          const cnEl = document.getElementById('m-compat-note');
+          if (cnEl && window.VaultPresets && window.VaultPresets.getCodecCompatNote) {
+            cnEl.innerHTML = window.VaultPresets.renderCompatNoteHtml(window.VaultPresets.getCodecCompatNote({ cat: state.modal.cat, cfg: state.modal.draft }));
+          }
           return;
         }
         renderModal();
@@ -3179,7 +3187,9 @@
         e.stopPropagation();
         const key = ib.getAttribute('data-info');
         document.getElementById('info-pop-title').textContent = 'ⓘ ' + key;
-        document.getElementById('info-pop-body').textContent = INFO_DICT[key] || 'Technical FFmpeg parameter.';
+        const bodyEl = document.getElementById('info-pop-body');
+        bodyEl.textContent = (window.VaultInfoDict && window.VaultInfoDict[key]) || INFO_DICT[key] || 'Technical FFmpeg parameter.';
+        bodyEl.scrollTop = 0;
         document.getElementById('info-pop-modal').classList.remove('hidden');
       }
     });

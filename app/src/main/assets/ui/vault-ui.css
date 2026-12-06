@@ -114,6 +114,19 @@ input[type="search"]:focus {
   border-radius: 18px !important;
   animation: cvPopIn 0.18s cubic-bezier(0.2, 0.85, 0.3, 1);
 }
+.info-pop-card {
+  max-height: 82vh !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+}
+.info-pop-body {
+  overflow-y: auto !important;
+  max-height: 60vh !important;
+  padding-right: 4px;
+  line-height: 1.62 !important;
+  -webkit-overflow-scrolling: touch;
+}
 
 @keyframes cvSheetUp {
   from { opacity: 0; transform: translateY(18px); }
@@ -305,3 +318,109 @@ input[type="search"]:focus {
 .cv-tile-btn.t-purple .cv-tile-ico  { background: rgba(168, 85, 247, 0.16); color: #c084fc; }
 .cv-tile-btn.t-crimson { border-color: rgba(219, 10, 64, 0.35); color: var(--crimson); }
 .cv-tile-btn.t-crimson .cv-tile-ico { background: var(--crimson-soft); color: var(--crimson); }
+
+/* v2.0.94: Strict 2-Column Symmetry for Preset Editors, Fine-Tune Accordion & Status Bars */
+.adv-grid,
+.grid-2,
+.cv-adv-body {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  align-items: stretch !important;
+  gap: 11px 10px !important;
+}
+.adv-grid > .field,
+.grid-2 > .field,
+.cv-adv-body > .field {
+  min-width: 0 !important;
+  height: 100%;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: space-between !important;
+  gap: 5px !important;
+}
+.adv-grid > .field.full,
+.grid-2 > .field.full,
+.cv-adv-body > .field.full,
+.meta-privacy-card {
+  grid-column: 1 / -1 !important;
+  width: 100%;
+  box-sizing: border-box;
+}
+.adv-grid .field > label.lbl-row,
+.grid-2 .field > label.lbl-row,
+.cv-adv-body .field > label.lbl-row {
+  display: flex !important;
+  justify-content: space-between !important;
+  align-items: center !important;
+  gap: 5px !important;
+  width: 100%;
+  min-height: 24px;
+  line-height: 1.25;
+}
+.adv-grid .field > label.lbl-row > span:first-child,
+.grid-2 .field > label.lbl-row > span:first-child,
+.cv-adv-body .field > label.lbl-row > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.adv-grid .field > label.lbl-row .i-btn,
+.grid-2 .field > label.lbl-row .i-btn,
+.cv-adv-body .field > label.lbl-row .i-btn {
+  flex-shrink: 0;
+}
+.adv-grid .field > select,
+.adv-grid .field > input[type="text"],
+.adv-grid .field > input[type="number"],
+.grid-2 .field > select,
+.grid-2 .field > input[type="text"],
+.grid-2 .field > input[type="number"],
+.cv-adv-body .field > select,
+.cv-adv-body .field > input[type="text"],
+.cv-adv-body .field > input[type="number"] {
+  width: 100% !important;
+  min-width: 0 !important;
+  height: 38px !important;
+  min-height: 38px !important;
+  box-sizing: border-box !important;
+  margin-top: auto !important;
+}
+.mini-bars-grid {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 9px 12px !important;
+  align-items: stretch !important;
+  width: 100% !important;
+}
+.mbar-col {
+  min-width: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: space-between !important;
+  gap: 4px !important;
+}
+.mbar-head {
+  display: flex !important;
+  justify-content: space-between !important;
+  align-items: center !important;
+  gap: 6px !important;
+  min-height: 15px;
+  line-height: 1.2;
+}
+.mbar-head > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mbar-head > span:last-child {
+  flex-shrink: 0;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.mbar-track {
+  width: 100% !important;
+  height: 6px !important;
+  border-radius: 999px !important;
+  overflow: hidden;
+}

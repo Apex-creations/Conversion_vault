@@ -2418,15 +2418,14 @@
               const aBr = vCfg.audioBr || '192k';
               const vfList = [];
               const scKey = String(vCfg.scale || 'original').toLowerCase().replace(/p$/, '');
-              const isPortSrc = (Number(f.height) > 0 && Number(f.width) > 0 && Number(f.height) > Number(f.width));
               if (scKey === '2160' || scKey === '1440' || scKey === '1080' || scKey === '720' || scKey === '480') {
-                vfList.push(isPortSrc ? ('scale=' + scKey + ':-2') : ('scale=-2:' + scKey));
+                vfList.push("scale=if(gt(iw\\,ih)\\,-2\\," + scKey + "):if(gt(iw\\,ih)\\," + scKey + "\\,-2):flags=lanczos");
               } else if (scKey === '1080_v') {
-                vfList.push('scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2');
+                vfList.push('scale=1080:1920:force_original_aspect_ratio=decrease:flags=lanczos,pad=1080:1920:(ow-iw)/2:(oh-ih)/2');
               } else if (scKey === '1080_45') {
-                vfList.push('scale=1080:1350:force_original_aspect_ratio=decrease,pad=1080:1350:(ow-iw)/2:(oh-ih)/2');
+                vfList.push('scale=1080:1350:force_original_aspect_ratio=decrease:flags=lanczos,pad=1080:1350:(ow-iw)/2:(oh-ih)/2');
               } else if (scKey === '1080_sq') {
-                vfList.push('scale=1080:1080:force_original_aspect_ratio=decrease,pad=1080:1080:(ow-iw)/2:(oh-ih)/2');
+                vfList.push('scale=1080:1080:force_original_aspect_ratio=decrease:flags=lanczos,pad=1080:1080:(ow-iw)/2:(oh-ih)/2');
               }
               if (vCfg.orient === '90cw') vfList.push('transpose=1');
               else if (vCfg.orient === '90ccw') vfList.push('transpose=2');
@@ -2445,7 +2444,13 @@
               const gopFlag = (vCfg.gop && vCfg.gop !== 'auto') ? (' -g ' + parseInt(vCfg.gop, 10)) : '';
               const bfFlag = (vCfg.bframes !== undefined && vCfg.bframes !== '' && vCfg.bframes !== 'auto') ? (' -bf ' + parseInt(vCfg.bframes, 10)) : '';
               const tuneFlag = (vCfg.tune && vCfg.tune !== 'none') ? (' -tune ' + vCfg.tune) : '';
-              const maxrateFlag = (vCfg.rcMode === 'crf_cap' && Number(vCfg.maxrate) > 0) ? (' -maxrate ' + Number(vCfg.maxrate) + 'M -bufsize ' + (Number(vCfg.maxrate) * 2) + 'M') : '';
+              const _rcModeW = String(vCfg.rcMode || 'crf_only');
+              const _mrNumW = Math.max(2, Number(vCfg.maxrate) || 16);
+              const rcFlagW = _rcModeW === 'lossless'
+                ? (vCodec === 'libx265' ? ' -x265-params lossless=1' : (vCodec === 'libvpx-vp9' ? ' -lossless 1' : ' -crf 0'))
+                : (_rcModeW === 'cbr'
+                  ? (' -b:v ' + _mrNumW + 'M -maxrate ' + _mrNumW + 'M -bufsize ' + (_mrNumW * 2) + 'M')
+                  : (' -crf ' + crf + ((_rcModeW === 'crf_cap' && String(vCfg.gop || 'auto') !== '1') ? (' -maxrate ' + _mrNumW + 'M -bufsize ' + (_mrNumW * 2) + 'M') : '')));
               const pixFmtEff = (vCfg.pixfmt === 'tonemap' || !vCfg.pixfmt) ? 'yuv420p' : vCfg.pixfmt;
               const _vProf = String(vCfg.profile || 'auto').toLowerCase();
               const profileFlag = (vCodec === 'libx264' && ['baseline', 'main', 'high', 'high10'].includes(_vProf)) ? (' -profile:v ' + _vProf)
@@ -2487,7 +2492,7 @@
               const swOnlyMarker = vCfg.forceSoftware ? '-cv_sw_only ' : '';
               args = vCodec === 'copy'
                 ? ('-y -i {INPUT} -c:v copy ' + aPart + afFlag + subFlag + metaFlag + fastPart + ' {OUTPUT}')
-                : (swOnlyMarker + '-y -i {INPUT} -c:v ' + vCodec + profileFlag + levelFlag + ' -pix_fmt ' + pixFmtFinal + ' -crf ' + crf + maxrateFlag + ' -preset ' + preset + tuneFlag + gopFlag + bfFlagSafe + refsFlag + vfFlag + fpsFlag + fpsModeFlag + colorFlag + tagFlag + ' ' + aPart + afFlag + subFlag + metaFlag + fastPart + ' {OUTPUT}');
+                : (swOnlyMarker + '-y -i {INPUT} -c:v ' + vCodec + profileFlag + levelFlag + ' -pix_fmt ' + pixFmtFinal + rcFlagW + ' -preset ' + preset + tuneFlag + gopFlag + bfFlagSafe + refsFlag + vfFlag + fpsFlag + fpsModeFlag + colorFlag + tagFlag + ' ' + aPart + afFlag + subFlag + metaFlag + fastPart + ' {OUTPUT}');
               outDir = (activeWf.video && activeWf.video.outputDir) || '';
             }
 
@@ -2694,15 +2699,14 @@
             const toFlag = (tr.ok && tr.endSec != null) ? (' -to ' + vCfg.trimEnd) : '';
             const vfList = [];
             const scKey = String(vCfg.scale || 'original').toLowerCase().replace(/p$/, '');
-            const isPortSrc = (Number(f.height) > 0 && Number(f.width) > 0 && Number(f.height) > Number(f.width));
             if (scKey === '2160' || scKey === '1440' || scKey === '1080' || scKey === '720' || scKey === '480') {
-              vfList.push(isPortSrc ? ('scale=' + scKey + ':-2') : ('scale=-2:' + scKey));
+              vfList.push("scale=if(gt(iw\\,ih)\\,-2\\," + scKey + "):if(gt(iw\\,ih)\\," + scKey + "\\,-2):flags=lanczos");
             } else if (scKey === '1080_v') {
-              vfList.push('scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2');
+              vfList.push('scale=1080:1920:force_original_aspect_ratio=decrease:flags=lanczos,pad=1080:1920:(ow-iw)/2:(oh-ih)/2');
             } else if (scKey === '1080_45') {
-              vfList.push('scale=1080:1350:force_original_aspect_ratio=decrease,pad=1080:1350:(ow-iw)/2:(oh-ih)/2');
+              vfList.push('scale=1080:1350:force_original_aspect_ratio=decrease:flags=lanczos,pad=1080:1350:(ow-iw)/2:(oh-ih)/2');
             } else if (scKey === '1080_sq') {
-              vfList.push('scale=1080:1080:force_original_aspect_ratio=decrease,pad=1080:1080:(ow-iw)/2:(oh-ih)/2');
+              vfList.push('scale=1080:1080:force_original_aspect_ratio=decrease:flags=lanczos,pad=1080:1080:(ow-iw)/2:(oh-ih)/2');
             }
             if (vCfg.orient === '90cw') vfList.push('transpose=1');
             else if (vCfg.orient === '90ccw') vfList.push('transpose=2');
@@ -2721,7 +2725,13 @@
             const gopFlag = (vCfg.gop && vCfg.gop !== 'auto') ? (' -g ' + parseInt(vCfg.gop, 10)) : '';
             const bfFlag = (vCfg.bframes !== undefined && vCfg.bframes !== '' && vCfg.bframes !== 'auto') ? (' -bf ' + parseInt(vCfg.bframes, 10)) : '';
             const tuneFlag = (vCfg.tune && vCfg.tune !== 'none') ? (' -tune ' + vCfg.tune) : '';
-            const maxrateFlag = (vCfg.rcMode === 'crf_cap' && Number(vCfg.maxrate) > 0) ? (' -maxrate ' + Number(vCfg.maxrate) + 'M -bufsize ' + (Number(vCfg.maxrate) * 2) + 'M') : '';
+            const _rcModeS = String(vCfg.rcMode || 'crf_only');
+            const _mrNumS = Math.max(2, Number(vCfg.maxrate) || 16);
+            const rcFlagS = _rcModeS === 'lossless'
+              ? (vCodec === 'libx265' ? ' -x265-params lossless=1' : (vCodec === 'libvpx-vp9' ? ' -lossless 1' : ' -crf 0'))
+              : (_rcModeS === 'cbr'
+                ? (' -b:v ' + _mrNumS + 'M -maxrate ' + _mrNumS + 'M -bufsize ' + (_mrNumS * 2) + 'M')
+                : (' -crf ' + crf + ((_rcModeS === 'crf_cap' && String(vCfg.gop || 'auto') !== '1') ? (' -maxrate ' + _mrNumS + 'M -bufsize ' + (_mrNumS * 2) + 'M') : '')));
             const pixFmtEff = (vCfg.pixfmt === 'tonemap' || !vCfg.pixfmt) ? 'yuv420p' : vCfg.pixfmt;
             const _vProf = String(vCfg.profile || 'auto').toLowerCase();
             const profileFlag = (vCodec === 'libx264' && ['baseline', 'main', 'high', 'high10'].includes(_vProf)) ? (' -profile:v ' + _vProf)
@@ -2765,7 +2775,7 @@
             const swOnlyMarker = vCfg.forceSoftware ? '-cv_sw_only ' : '';
             args = vCodec === 'copy'
               ? ('-y' + thFlag + ssFlag + toFlag + ' -i {INPUT} -c:v copy ' + aPart + afFlag + subFlag + metaFlag + fastPart + ' {OUTPUT}')
-              : (swOnlyMarker + '-y' + thFlag + ssFlag + toFlag + ' -i {INPUT} -c:v ' + vCodec + profileFlag + levelFlag + ' -pix_fmt ' + pixFmtFinal + ' -crf ' + crf + maxrateFlag + ' -preset ' + preset + tuneFlag + gopFlag + bfFlagSafe + refsFlag + vfFlag + fpsFlag + fpsModeFlag + colorFlag + tagFlag + ' ' + aPart + afFlag + subFlag + metaFlag + fastPart + ' {OUTPUT}');
+              : (swOnlyMarker + '-y' + thFlag + ssFlag + toFlag + ' -i {INPUT} -c:v ' + vCodec + profileFlag + levelFlag + ' -pix_fmt ' + pixFmtFinal + rcFlagS + ' -preset ' + preset + tuneFlag + gopFlag + bfFlagSafe + refsFlag + vfFlag + fpsFlag + fpsModeFlag + colorFlag + tagFlag + ' ' + aPart + afFlag + subFlag + metaFlag + fastPart + ' {OUTPUT}');
           }
 
           // Compute effective outputDir & subBucket from Output Destination UI + saved Settings

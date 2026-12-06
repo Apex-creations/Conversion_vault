@@ -178,6 +178,7 @@
     })();
   </script>
   <script src="vault-presets.js"></script>
+  <script src="vault-info-guide.js"></script>
   <link rel="stylesheet" href="vault-ui.css">
 </head>
 <body>
@@ -372,7 +373,7 @@
         }
 
         // Also check secondary audio encoder on video preset if FFmpeg encoders were probed
-        const ac = parsed.cfg && parsed.cfg.acodec;
+        const ac = parsed.cfg && (parsed.cfg.audioCodec || parsed.cfg.acodec);
         if (enc && ac && Object.prototype.hasOwnProperty.call(enc, ac) && enc[ac] === false) {
           missingReasons.push(ac + ' audio encoder is not available');
         }
@@ -430,20 +431,20 @@
       const recs = [
         {
           name: 'H.264 60fps Daily Master',
-          spec: '.mp4 · libx264 · yuv420p (8-bit) · CRF 18 · Max 12M · AAC 192k · +faststart',
+          spec: '.mp4 · libx264 · High@L4.2 · yuv420p · CFR · Rec.709 TV · 3 Refs · CRF 18 · Max 12M · AAC 192k · +faststart',
           why: 'Hardware-decoded smoothly on ' + model + ' with zero H.264 10-bit decode bugs and crisp motion.'
         }
       ];
       if (c.hevc10bitHwDecode) {
         recs.push({
           name: 'HEVC 10-Bit Space Saver',
-          spec: '.mkv · libx265 · yuv420p10le · CRF 19 · slow · Opus 192k',
+          spec: '.mkv · libx265 · Main10@L5.1 · yuv420p10le · 4 Refs · CRF 19 · slow · Opus 192k',
           why: 'Verified HEVC 10-bit HW decode on ' + model + ' — cuts file size ~45% with zero color banding.'
         });
       } else {
         recs.push({
           name: 'HEVC 8-Bit Efficient MP4',
-          spec: '.mp4 · libx265 · yuv420p · tag hvc1 · CRF 20 · AAC 192k · +faststart',
+          spec: '.mp4 · libx265 · Main@L4.1 · yuv420p · tag hvc1 · CFR · Rec.709 TV · CRF 20 · AAC 192k · +faststart',
           why: 'Safe 8-bit HEVC tailored for ' + model + ' (avoids unsupported 10-bit HW decode).'
         });
       }
@@ -471,7 +472,7 @@
     const PLAYBOOKS = {
       android: [
         { name: 'H.264 8-Bit Universal MP4', spec: '.mp4 · libx264 · yuv420p · CRF 19 · AAC 192k · +faststart', why: 'Plays on 100% of Android phones with full hardware acceleration and instant gallery thumbnails.' },
-        { name: 'HEVC 8-Bit Storage Saver', spec: '.mp4 · libx265 · yuv420p · tag hvc1 · CRF 20 · AAC 192k · +faststart', why: 'Saves ~35% phone storage on Android 9+ devices without 10-bit decode hiccups.' },
+        { name: 'HEVC 8-Bit Storage Saver', spec: '.mp4 · libx265 · Main@L4.1 · yuv420p · tag hvc1 · CFR · Rec.709 TV · CRF 20 · AAC 192k · +faststart', why: 'Saves ~35% phone storage on Android 9+ devices without 10-bit decode hiccups.' },
         { name: 'Opus 192k Android Audio', spec: '.opus · libopus · 192 kbps · 48kHz Stereo', why: 'Native Android media support with superior clarity per MB over MP3.' },
         { name: 'WebP 85% Gallery Photo', spec: '.webp · Q85 · sRGB 4:4:4 · Auto-Orient', why: '~30% smaller than JPEG while staying sharp in Google Photos and Android galleries.' }
       ],
@@ -506,8 +507,8 @@
         { name: 'WAV PCM 16-Bit Fallback', spec: '.wav · PCM s16le · 44.1kHz Stereo · Uncompressed', why: 'Lossless audio fallback for factory stereos that reject FLAC.' }
       ],
       old_phone: [
-        { name: '720p30 Low-CPU Safe MP4', spec: '.mp4 · libx264 · Main@L3.1 · 720p30 · CRF 22 · Max 4M · AAC 128k · +faststart', why: 'Smooth hardware decoding on older 32-bit/budget SoCs with minimal battery drain.' },
-        { name: '1080p30 Baseline H.264', spec: '.mp4 · libx264 · yuv420p · Main@L4.0 · CRF 21 · AAC 128k · +faststart', why: 'Crisp 1080p playback without heavy 60fps, HEVC, or 10-bit decoder load.' },
+        { name: '720p30 Low-CPU Safe MP4', spec: '.mp4 · libx264 · Main@L3.1 · 720p30 · CFR · 2 Refs · Rec.709 TV · CRF 22 · Max 4M · AAC 128k · +faststart', why: 'Smooth hardware decoding on older 32-bit/budget SoCs with low 2-ref buffer and minimal battery drain.' },
+        { name: '1080p30 Legacy Baseline H.264', spec: '.mp4 · libx264 · Baseline@L4.0 · 1080p30 · CFR · 1 Ref · 0 B-Frames · CRF 20 · AAC 128k · +faststart', why: 'Maximum compatibility for very old phones and budget chips that struggle with B-frames or High profile.' },
         { name: 'MP3 192k Lightweight Audio', spec: '.mp3 · libmp3lame · 192 kbps · 44.1kHz Stereo', why: 'Tiny size and 100% compatibility on older Android media players.' },
         { name: 'JPG Compact 1920px Q85', spec: '.jpg · 1920px Scale · Q85 · 4:2:0', why: 'Opens instantly on low-RAM phones without WebP/AVIF lag.' }
       ],
@@ -518,10 +519,10 @@
         { name: 'WebP Q85 + AVIF Q75 Images', spec: '.webp (Q85) or .avif (Q75) · 1920px · sRGB', why: 'Fastest page-load image formats for modern websites and portfolios.' }
       ],
       reels: [
-        { name: '60fps Reels / Shorts HQ', spec: '.mp4 · libx264 · yuv420p · CRF 18 · Max 12M · 60fps · AAC 192k · +faststart', why: 'Matches Instagram Reels & YouTube Shorts ingest limits so platforms don’t crush your sharpness.' },
-        { name: 'Reels Master CRF 16 (High Motion)', spec: '.mp4 · libx264 · yuv420p · CRF 16 · slow · Max 15M · AAC 256k · +faststart', why: 'Extra bitrate headroom for fast car edits, night lighting, and heavy transitions.' },
-        { name: 'Fast-Upload 30fps Reels MP4', spec: '.mp4 · libx264 · yuv420p · 30fps · CRF 19 · Max 8M · AAC 192k · +faststart', why: 'Smaller upload size with clean sharpness for talking-head and lifestyle reels.' },
-        { name: 'Forensic-Clean Social MP4', spec: '.mp4 · libx264 · CRF 18 · -map_metadata -1 · +bitexact · +faststart', why: 'Strips GPS, device model, and editor tags before uploading publicly.' }
+        { name: '60fps Reels / Shorts HQ (9:16)', spec: '.mp4 · libx264 · High@L4.2 · 1080×1920 9:16 · CFR · Rec.709 TV · 3 Refs · CRF 18 · Max 12M · 60fps · AAC 192k · +faststart', why: 'Locked to High@L4.2, CFR, and Rec.709 TV so Instagram & YouTube ingest keeps your colors and sharpness intact.' },
+        { name: 'IG Portrait Feed 4:5 (1080×1350)', spec: '.mp4 · libx264 · High@L4.1 · 1080×1350 4:5 · CFR · Rec.709 TV · 3 Refs · CRF 17 · slow · AAC 256k · +faststart', why: 'Maximum vertical screen real estate for Instagram feed posts with clean Rec.709 TV color tagging.' },
+        { name: 'Reels Master CRF 16 (High Motion)', spec: '.mp4 · libx264 · High@L4.2 · yuv420p · CFR · Rec.709 TV · 3 Refs · CRF 16 · slow · Max 16M · 60fps · AAC 256k · +faststart', why: 'Extra bitrate headroom for fast car edits, night lighting, and heavy transitions without VFR sync drift.' },
+        { name: 'Forensic-Clean Social MP4', spec: '.mp4 · libx264 · High@L4.1 · CFR · Rec.709 TV · CRF 18 · -map_metadata -1 · +bitexact · +faststart', why: 'Strips GPS, device model, and editor tags while keeping social-safe CFR & Rec.709 TV color.' }
       ],
       edit: [
         { name: 'H.264 All-I Zero-Lag Edit', spec: '.mp4 · libx264 · Intra -g 1 · 0 B-Frames · CRF 15 · AAC 320k', why: 'Every frame is an independent keyframe for buttery timeline scrubbing in Alight Motion & CapCut.' },
@@ -561,7 +562,7 @@
       ],
       balanced: [
         { name: 'H.264 Balanced Master (CRF 19)', spec: '.mp4 · libx264 · yuv420p · CRF 19 · preset fast · AAC 192k · +faststart', why: 'Ideal everyday balance of sharp detail, fast encode speed, and universal playback.' },
-        { name: 'HEVC 8-Bit Balanced (CRF 20)', spec: '.mp4 · libx265 · yuv420p · tag hvc1 · CRF 20 · AAC 192k · +faststart', why: 'Saves ~35% space with crisp clarity across modern phones and TVs.' },
+        { name: 'HEVC 8-Bit Balanced (CRF 20)', spec: '.mp4 · libx265 · Main@L4.1 · yuv420p · tag hvc1 · CFR · Rec.709 TV · CRF 20 · AAC 192k · +faststart', why: 'Saves ~35% space with crisp clarity across modern phones and TVs.' },
         { name: 'Opus 192k Balanced Audio', spec: '.opus · libopus · 192 kbps · 48kHz Stereo', why: 'Transparent listening quality at a fraction of FLAC file size.' },
         { name: 'WebP 85% Balanced Image', spec: '.webp · Q85 · sRGB 4:4:4 · Auto-Orient', why: 'Clean visual quality with ~30% savings over JPEG.' }
       ],
@@ -579,8 +580,8 @@
       ],
       speed: [
         { name: 'Instant Stream Copy (-c copy)', spec: '.mp4 / .mkv · -c copy · +faststart (Zero Re-Encode)', why: 'Completes in ~1 second with zero battery drain whenever you only need remuxing, trimming, or scrubbing.' },
-        { name: 'H.264 Veryfast Battery-Saver', spec: '.mp4 · libx264 · preset veryfast · CRF 20 · AAC 192k · +faststart', why: 'Encodes up to 3x faster with minimal phone heat and battery draw.' },
-        { name: 'H.264 Ultrafast Quick Export', spec: '.mp4 · libx264 · preset ultrafast · CRF 19 · AAC 192k', why: 'Fastest possible software re-encode when time matters most.' },
+        { name: 'H.264 Veryfast Battery-Saver', spec: '.mp4 · libx264 · High@L4.1 · preset veryfast · 2 Refs · CFR · Rec.709 TV · CRF 20 · AAC 192k · +faststart', why: 'Encodes up to 3x faster with minimal phone heat, 2-ref efficiency, and crisp daily quality.' },
+        { name: 'H.264 Superfast Quick Export', spec: '.mp4 · libx264 · Main@L4.1 · preset superfast · 1 Ref · CFR · CRF 19 · AAC 192k · +faststart', why: 'Blazing-fast software encode with cleaner compression than ultrafast when time matters most.' },
         { name: 'AAC 192k + JPG Q90 Fast', spec: '.m4a (AAC 192k) · .jpg (Q90)', why: 'Near-instant encoding for audio and image batches.' }
       ],
       compat: [
@@ -736,13 +737,49 @@
       else if (/ac3/i.test(s)) { acodec = 'ac3'; abr = '384k'; }
       else { const m = s.match(/AAC\s*(\d{2,3})k/i); if (m) abr = m[1] + 'k'; }
 
-      const is4k = /\b4k\b/i.test(combined);
+      const is4k = /\b4k\b|2160p/i.test(combined);
       const is720 = /720p/i.test(combined);
+      const is1080v = /1080[×x]1920|9:16/i.test(combined);
+      const is1080_45 = /1080[×x]1350|4:5/i.test(combined);
+      const is1080sq = /1080[×x]1080|1:1/i.test(combined);
+      const is1080 = !is1080v && !is1080_45 && !is1080sq && /1080p/i.test(combined);
+      const scaleVal = is1080v ? '1080_v' : (is1080_45 ? '1080_45' : (is1080sq ? '1080_sq' : (is720 ? '720' : (is1080 ? '1080' : (is4k ? '2160' : 'original')))));
       const is60 = /60fps|1080p60/i.test(combined);
+      const is30 = !is60 && /30fps|720p30|1080p30/i.test(combined);
       const gop = /-g\s*1\b|Intra/i.test(s) ? '1' : (/-g\s*15\b/i.test(s) ? '15' : 'auto');
-      const presetMatch = s.match(/\b(ultrafast|superfast|veryfast|faster|fast|medium|slow|slower)\b/i);
+      const presetMatch = s.match(/\b(ultrafast|superfast|veryfast|fast|medium|slow|slower|veryslow)\b/i);
       const encPreset = presetMatch ? presetMatch[1].toLowerCase() : 'fast';
       const scrub = /map_metadata -1|bitexact/i.test(s);
+
+      // Parse new v2.0.90-v2.0.92 codec & playback controls
+      let profile = 'auto';
+      if (/baseline/i.test(combined) && codec === 'libx264') profile = 'baseline';
+      else if (/high10/i.test(combined) && codec === 'libx264') profile = 'high10';
+      else if (/main10/i.test(combined) || (codec === 'libx265' && pixfmt === 'yuv420p10le')) profile = 'main10';
+      else if (/high@|high-profile/i.test(combined) && codec === 'libx264') profile = 'high';
+      else if (/main@/i.test(combined)) profile = 'main';
+
+      const lvlMatch = s.match(/@L?([3-5]\.[0-2])/i);
+      const level = lvlMatch ? lvlMatch[1] : 'auto';
+
+      const maxMatch = s.match(/Max\s*(\d+(?:\.\d+)?)M/i);
+      const maxrateNum = maxMatch ? Math.max(2, Math.min(50, Math.round(parseFloat(maxMatch[1])))) : 16;
+      const rcMode = /-crf\s*0\b|lossless/i.test(sl) && codec !== 'copy' ? 'lossless' : (maxMatch ? 'crf_cap' : 'crf_only');
+
+      const fpsMode = /\bCFR\b/i.test(s) || /reels|shorts|edit|social|projector|car|old_phone|baseline/i.test(combined) ? 'cfr' : 'auto';
+      let colorSpace = 'auto';
+      if (/rec\.2020|hdr/i.test(combined)) colorSpace = 'bt2020_hdr';
+      else if (/rec\.601/i.test(combined)) colorSpace = 'bt601_tv';
+      else if (/rec\.709/i.test(combined) || /reels|shorts|social|apple|tv|web/i.test(combined)) colorSpace = 'bt709_tv';
+
+      let codecTag = 'auto';
+      if (/tag\s*hvc1|hvc1/i.test(sl) || (codec === 'libx265' && (container === 'mp4' || container === 'mov'))) codecTag = 'hvc1';
+      else if (/avc1/i.test(sl)) codecTag = 'avc1';
+
+      const refsMatch = s.match(/(\d)\s*Refs?/i);
+      const refs = refsMatch ? refsMatch[1] : (profile === 'baseline' ? '1' : 'auto');
+      const bframes = /0\s*B-Frames|Intra|-g\s*1\b/i.test(s) || profile === 'baseline' ? 0 : (codec === 'libx265' ? 3 : 2);
+      const faststart = /\+faststart/i.test(s) || container === 'mp4' || container === 'mov' ? 'faststart' : 'standard';
 
       return {
         category: 'Video',
@@ -754,15 +791,36 @@
           presetName: rec.name,
           container: container,
           codec: codec,
+          profile: profile,
+          level: level,
+          rcMode: rcMode,
           crf: codec === 'copy' ? 18 : crfNum,
-          pixfmt: pixfmt,
+          maxrate: maxrateNum,
           preset: encPreset,
-          acodec: acodec,
-          abr: abr,
           gop: gop,
-          res: is720 ? '720p' : 'source',
-          fps: is60 ? '60' : (/30fps|720p30|1080p30/i.test(s) ? '30' : 'source'),
-          metaPolicy: scrub ? 'deep' : 'keep'
+          bframes: bframes,
+          refs: refs,
+          fps: is60 ? '60' : (is30 ? '30' : 'original'),
+          fpsMode: fpsMode,
+          scale: scaleVal,
+          orient: 'keep',
+          pixfmt: pixfmt,
+          colorSpace: colorSpace,
+          codecTag: codecTag,
+          audioCodec: acodec,
+          audioBr: abr.toLowerCase(),
+          audioAr: '48000',
+          audioCh: /5\.1/i.test(s) ? '5.1' : 'stereo',
+          audioNorm: 'none',
+          audioGain: '0dB',
+          subMode: 'strip',
+          meta: scrub ? 'deep' : 'wipe',
+          tune: 'none',
+          vfilter: 'none',
+          speed: '1.0',
+          trimStart: '00:00:00',
+          trimEnd: 'End',
+          faststart: faststart
         },
         testerPrefill: {
           type: 'video',
@@ -806,7 +864,9 @@
 
     function saveSuggestedPreset(rec, btnEl) {
       const parsed = parseRecSpec(rec);
-      const bars = { qual: 85, comp: 78, speed: 75, compat: 86, edit: 72, batt: 76 };
+      const bars = (window.VaultPresetMetrics && typeof window.VaultPresetMetrics.computeBars === 'function')
+        ? window.VaultPresetMetrics.computeBars(parsed.type, parsed.cfg)
+        : { qual: 85, comp: 78, speed: 75, compat: 86, edit: 72, batt: 76 };
       const payload = {
         name: rec.name,
         category: parsed.category,

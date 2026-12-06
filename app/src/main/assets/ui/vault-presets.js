@@ -16,7 +16,7 @@
       colorSpace: 'auto',
       codecTag: 'auto',
       refs: 'auto',
-      rcMode: 'crf_cap',
+      rcMode: 'crf_only',
       crf: 18,
       maxrate: 12,
       preset: 'fast',
