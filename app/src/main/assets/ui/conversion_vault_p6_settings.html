@@ -537,6 +537,30 @@
             </div>
           </div>
         </div>
+        <div class="field border-top" style="gap:7px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+            <div>
+              <span class="toggle-title">Deep Hardware Codec Inspector</span>
+              <span class="toggle-sub">Full MediaCodecList dump: HW decoders/encoders, max FPS, bitrates, 10-bit/HDR &amp; CQ modes</span>
+            </div>
+          </div>
+          <div style="display:flex; gap:7px; align-items:center;">
+            <select id="sel-deep-codec-fmt" aria-label="Deep Codec Report Format" style="width:94px; flex-shrink:0; font-family:var(--mono); font-size:11px; font-weight:700;">
+              <option value="txt" selected>.TXT</option>
+              <option value="md">.MD</option>
+              <option value="json">.JSON</option>
+            </select>
+            <button type="button" id="btn-deep-codec-inspect" class="btn-sm" style="flex:1; justify-content:center; border-color:rgba(252,209,22,0.45); color:var(--gold-text);">Inspect Codecs</button>
+            <button type="button" id="btn-deep-codec-export" class="btn-sm" style="flex:1; justify-content:center; border-color:var(--crimson); color:var(--crimson);">Export ↗</button>
+          </div>
+          <div id="deep-codec-export-bar" class="hw-export-bar hidden">
+            <span id="deep-codec-export-lbl" style="font-family:var(--mono); font-size:10px; color:var(--emerald); word-break:break-all;">✓ Exported deep codec report</span>
+            <div style="display:flex; gap:6px;">
+              <button type="button" id="btn-deep-open-file" class="btn-sm" style="flex:1; justify-content:center; border-color:var(--emerald); color:var(--emerald);">Open File ▶</button>
+              <button type="button" id="btn-deep-open-fm" class="btn-sm" style="flex:1; justify-content:center;">File Manager</button>
+            </div>
+          </div>
+        </div>
         <div class="field border-top">
           <label for="sel-def-threads">Default CPU Threads (-threads)</label>
           <select id="sel-def-threads">
@@ -823,7 +847,7 @@
       </section>
 
       <div class="about-foot">
-        Conversion Vault v2.0.94 · FFmpeg 8.1 Full-GPL · Native Photo Engine · 100% Offline
+        Conversion Vault v2.0.98 · FFmpeg 8.1 Full-GPL · Native Photo Engine · 100% Offline
       </div>
     </main>
 
@@ -1049,5 +1073,117 @@
     requestAnimationFrame(() => setTimeout(() => renderEncyc(''), 65));
   </script>
   <script src="vault-bridge.js"></script>
+
+  <div id="deep-codec-modal" class="hidden" style="position:fixed; inset:0; z-index:9999; background:rgba(8,10,16,0.82); backdrop-filter:blur(6px); display:flex; align-items:center; justify-content:center; padding:14px;">
+    <div style="width:100%; max-width:500px; max-height:84vh; background:var(--surface, #141720); border:1px solid var(--border, #2a2f3d); border-radius:16px; display:flex; flex-direction:column; overflow:hidden; box-shadow:0 20px 50px rgba(0,0,0,0.6);">
+      <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 14px; border-bottom:1px solid var(--border, #2a2f3d);">
+        <div>
+          <div style="font-weight:800; font-size:13px; color:var(--text, #f8fafc);">Deep Hardware Codec Inspector</div>
+          <div id="deep-codec-summary" style="font-family:var(--mono); font-size:10px; color:var(--gold-text, #fcd116); margin-top:2px;">Scanning MediaCodecList...</div>
+        </div>
+        <button type="button" id="btn-deep-modal-close" class="btn-sm" style="padding:5px 10px;">✕</button>
+      </div>
+      <pre id="deep-codec-pre" style="margin:0; padding:12px 14px; overflow:auto; flex:1; font-family:var(--mono); font-size:10.5px; line-height:1.45; color:#d4d8e2; white-space:pre-wrap; word-break:break-word;"></pre>
+      <div style="display:flex; gap:8px; padding:10px 14px; border-top:1px solid var(--border, #2a2f3d);">
+        <button type="button" id="btn-deep-copy" class="btn-sm" style="flex:1; justify-content:center;">Copy Report</button>
+        <button type="button" id="btn-deep-modal-export" class="btn-sm" style="flex:1; justify-content:center; border-color:var(--crimson); color:var(--crimson);">Export .TXT ↗</button>
+      </div>
+    </div>
+  </div>
+  <script>
+    (function initDeepCodecInspector() {
+      const btnInspect = document.getElementById('btn-deep-codec-inspect');
+      const btnExport = document.getElementById('btn-deep-codec-export');
+      const selFmt = document.getElementById('sel-deep-codec-fmt');
+      const modal = document.getElementById('deep-codec-modal');
+      const pre = document.getElementById('deep-codec-pre');
+      const sumEl = document.getElementById('deep-codec-summary');
+      const bar = document.getElementById('deep-codec-export-bar');
+      const lbl = document.getElementById('deep-codec-export-lbl');
+      const btnClose = document.getElementById('btn-deep-modal-close');
+      const btnCopy = document.getElementById('btn-deep-copy');
+      const btnModalExport = document.getElementById('btn-deep-modal-export');
+      const btnOpen = document.getElementById('btn-deep-open-file');
+      const btnFm = document.getElementById('btn-deep-open-fm');
+      let lastReportText = '';
+      let lastExportPath = '';
+
+      function notify(msg) {
+        if (typeof showToast === 'function') showToast(msg);
+      }
+
+      function runExport(ext) {
+        if (!window.AndroidBridge || typeof window.AndroidBridge.exportDeepCodecReport !== 'function') {
+          notify('Deep codec export runs inside Android APK');
+          return;
+        }
+        try {
+          const res = JSON.parse(window.AndroidBridge.exportDeepCodecReport(ext || 'txt') || '{}');
+          if (res && res.ok && res.path) {
+            lastExportPath = res.path;
+            if (lbl) lbl.textContent = '✓ Saved: ' + (res.name || res.path);
+            if (bar) bar.classList.remove('hidden');
+            notify('Exported ' + (res.name || 'deep codec report') + ' ✓');
+          } else {
+            notify((res && res.error) || 'Failed to export codec report');
+          }
+        } catch (_) {
+          notify('Error exporting codec report');
+        }
+      }
+
+      if (btnInspect) {
+        btnInspect.addEventListener('click', () => {
+          if (!window.AndroidBridge || typeof window.AndroidBridge.getDeepCodecReport !== 'function') {
+            notify('Deep codec inspector runs inside Android APK');
+            return;
+          }
+          try {
+            const res = JSON.parse(window.AndroidBridge.getDeepCodecReport() || '{}');
+            if (res && res.ok) {
+              lastReportText = res.reportText || '';
+              const s = res.summary || {};
+              if (sumEl) sumEl.textContent = (s.hwVideoDecoders || 0) + ' HW Dec · ' + (s.hwVideoEncoders || 0) + ' HW Enc · ' + (s.totalCodecs || 0) + ' Total Codecs';
+              if (pre) pre.textContent = lastReportText;
+              if (modal) modal.classList.remove('hidden');
+            } else {
+              notify((res && res.error) || 'Could not inspect codecs');
+            }
+          } catch (_) {
+            notify('Error inspecting codecs');
+          }
+        });
+      }
+      if (btnExport) btnExport.addEventListener('click', () => runExport(selFmt ? selFmt.value : 'txt'));
+      if (btnModalExport) btnModalExport.addEventListener('click', () => { runExport(selFmt ? selFmt.value : 'txt'); if (modal) modal.classList.add('hidden'); });
+      if (btnClose) btnClose.addEventListener('click', () => { if (modal) modal.classList.add('hidden'); });
+      if (modal) modal.addEventListener('click', (e) => { if (e.target === modal) modal.classList.add('hidden'); });
+      if (btnCopy) {
+        btnCopy.addEventListener('click', () => {
+          if (!lastReportText) return;
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(lastReportText).then(() => notify('Copied full codec report ✓')).catch(() => notify('Copy failed'));
+          } else {
+            notify('Use Export to save full report');
+          }
+        });
+      }
+      if (btnOpen) {
+        btnOpen.addEventListener('click', () => {
+          if (lastExportPath && window.AndroidBridge && typeof window.AndroidBridge.openFile === 'function') {
+            window.AndroidBridge.openFile(lastExportPath);
+          }
+        });
+      }
+      if (btnFm) {
+        btnFm.addEventListener('click', () => {
+          if (lastExportPath && window.AndroidBridge && typeof window.AndroidBridge.openFolder === 'function') {
+            window.AndroidBridge.openFolder(lastExportPath);
+          }
+        });
+      }
+    })();
+  </script>
+
 </body>
 </html>

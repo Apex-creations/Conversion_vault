@@ -165,6 +165,8 @@
       '• Fast Decode: Disables heavy decoder features so weak/older phones play high-bitrate video smoothly (slightly larger file).\n\n' +
       '★ Best choice: Default or Film (Grain for dark night car edits; Fast Decode for older phones).',
 
+    'Log to Rec.709 (3D LUT)':
+      'Converts flat, grey camera Log footage (Sony S-Log3/S-Log2, Apple Log, DJI D-Log M, Canon C-Log3) into rich, normal Rec.709 color in full 10-bit precision BEFORE converting to 8-bit for mobile editors like Alight Motion or CapCut.\n\nWhy this prevents noise: Stretching flat Log footage inside an 8-bit phone editor creates heavy shadow noise and banding. Applying a .cube 3D LUT here uses FFmpeg tetrahedral 10-bit math first, giving you a clean Rec.709 clip that needs minimal grading.\n\nTip: Tap "+ .cube" to import any official camera or creative .cube 3D LUT from your phone storage.',
     'Denoise / Sharpen (-vf)':
       'Applies a pixel filter before encoding (adds extra CPU work).\n\n' +
       '• None: Keeps pixels 100% untouched (fastest).\n' +

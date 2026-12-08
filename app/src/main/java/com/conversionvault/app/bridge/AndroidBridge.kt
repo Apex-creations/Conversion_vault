@@ -3765,6 +3765,205 @@ class AndroidBridge(
         }
     }
 
+
+    private fun ensureBundledLutsExtracted(): File {
+        val lutRoot = File(context.filesDir, "luts")
+        if (!lutRoot.exists()) lutRoot.mkdirs()
+        val bundled = listOf(
+            "sony_slog3_rec709.cube",
+            "sony_slog2_rec709.cube",
+            "apple_log_rec709.cube",
+            "dji_dlogm_rec709.cube",
+            "canon_clog3_rec709.cube"
+        )
+        for (name in bundled) {
+            val outFile = File(lutRoot, name)
+            if (!outFile.exists() || outFile.length() == 0L) {
+                try {
+                    context.assets.open("luts/$name").use { input ->
+                        outFile.outputStream().use { output -> input.copyTo(output) }
+                    }
+                } catch (_: Throwable) {}
+            }
+        }
+        return lutRoot
+    }
+
+    @JavascriptInterface
+    fun listLuts(): String {
+        return try {
+            val lutRoot = ensureBundledLutsExtracted()
+            val arr = JSONArray()
+            val builtIns = listOf(
+                Triple("sony_slog3", "Sony S-Log3 → Rec.709 (Built-in)", "sony_slog3_rec709.cube"),
+                Triple("sony_slog2", "Sony S-Log2 → Rec.709 (Built-in)", "sony_slog2_rec709.cube"),
+                Triple("apple_log", "Apple Log → Rec.709 (Built-in)", "apple_log_rec709.cube"),
+                Triple("dji_dlogm", "DJI D-Log M → Rec.709 (Built-in)", "dji_dlogm_rec709.cube"),
+                Triple("canon_clog3", "Canon C-Log3 → Rec.709 (Built-in)", "canon_clog3_rec709.cube")
+            )
+            for ((id, label, fname) in builtIns) {
+                val f = File(lutRoot, fname)
+                if (f.exists() && f.length() > 0L) {
+                    arr.put(
+                        JSONObject()
+                            .put("id", id)
+                            .put("name", label)
+                            .put("path", f.absolutePath)
+                            .put("isBuiltIn", true)
+                    )
+                }
+            }
+            val customDir = File(lutRoot, "custom")
+            if (customDir.exists() && customDir.isDirectory) {
+                val files = customDir.listFiles()?.filter { it.isFile && it.name.lowercase(Locale.US).endsWith(".cube") }
+                    ?.sortedBy { it.name.lowercase(Locale.US) } ?: emptyList()
+                for (f in files) {
+                    val cleanLabel = f.nameWithoutExtension.replace("_", " ").trim().ifBlank { f.name }
+                    arr.put(
+                        JSONObject()
+                            .put("id", "custom:${f.name}")
+                            .put("name", "$cleanLabel (.cube)")
+                            .put("path", f.absolutePath)
+                            .put("isBuiltIn", false)
+                    )
+                }
+            }
+            JSONObject().put("ok", true).put("luts", arr).toString()
+        } catch (t: Throwable) {
+            JSONObject().put("ok", false).put("error", "${t.javaClass.simpleName}: ${t.message}").toString()
+        }
+    }
+
+    @JavascriptInterface
+    fun resolveLutPath(lutKey: String): String {
+        return try {
+            val key = lutKey.trim()
+            if (key.isEmpty() || key == "none") return ""
+            val lutRoot = ensureBundledLutsExtracted()
+            val builtInMap = mapOf(
+                "sony_slog3" to "sony_slog3_rec709.cube",
+                "sony_slog2" to "sony_slog2_rec709.cube",
+                "apple_log" to "apple_log_rec709.cube",
+                "dji_dlogm" to "dji_dlogm_rec709.cube",
+                "canon_clog3" to "canon_clog3_rec709.cube"
+            )
+            val target = if (builtInMap.containsKey(key)) {
+                File(lutRoot, builtInMap[key]!!)
+            } else if (key.startsWith("custom:")) {
+                val safeName = File(key.removePrefix("custom:")).name
+                    .replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                File(File(lutRoot, "custom"), safeName)
+            } else {
+                return ""
+            }
+            if (target.exists() && target.isFile && target.length() > 0L) target.absolutePath else ""
+        } catch (_: Throwable) {
+            ""
+        }
+    }
+
+
+    @JavascriptInterface
+    fun readLutContent(lutKey: String): String {
+        return try {
+            val path = resolveLutPath(lutKey)
+            if (path.isBlank()) return ""
+            val f = File(path)
+            if (!f.exists() || !f.isFile || f.length() > 15 * 1024 * 1024) return ""
+            f.readText()
+        } catch (_: Throwable) {
+            ""
+        }
+    }
+
+    @JavascriptInterface
+    fun saveCustomLut(filename: String, content: String): String {
+        return try {
+            if (content.length > 15 * 1024 * 1024) {
+                return JSONObject().put("ok", false).put("error", "LUT file exceeds 15 MB limit").toString()
+            }
+            val hasCubeHeader = content.contains("LUT_3D_SIZE", ignoreCase = true) ||
+                content.contains("LUT_1D_SIZE", ignoreCase = true)
+            if (!hasCubeHeader) {
+                return JSONObject().put("ok", false).put("error", "Not a valid .cube LUT (missing LUT_3D_SIZE)").toString()
+            }
+            val lutRoot = ensureBundledLutsExtracted()
+            val customDir = File(lutRoot, "custom")
+            if (!customDir.exists()) customDir.mkdirs()
+            val rawBase = File(filename).nameWithoutExtension
+                .replace(Regex("[^a-zA-Z0-9_-]"), "_")
+                .replace(Regex("_+"), "_")
+                .trim('_')
+                .ifBlank { "custom_lut" }
+                .take(48)
+            val safeName = "$rawBase.cube"
+            val target = File(customDir, safeName)
+            target.writeText(content.replace("\r\n", "\n").replace("\r", "\n"))
+            val label = rawBase.replace("_", " ").trim() + " (.cube)"
+            JSONObject()
+                .put("ok", true)
+                .put("id", "custom:$safeName")
+                .put("name", label)
+                .put("path", target.absolutePath)
+                .toString()
+        } catch (t: Throwable) {
+            JSONObject().put("ok", false).put("error", "${t.javaClass.simpleName}: ${t.message}").toString()
+        }
+    }
+
+    @JavascriptInterface
+    fun deleteCustomLut(lutId: String): String {
+        return try {
+            if (!lutId.startsWith("custom:")) {
+                return JSONObject().put("ok", false).put("error", "Cannot delete built-in LUT").toString()
+            }
+            val safeName = File(lutId.removePrefix("custom:")).name.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            val target = File(File(context.filesDir, "luts/custom"), safeName)
+            val deleted = target.exists() && target.delete()
+            JSONObject().put("ok", deleted).toString()
+        } catch (t: Throwable) {
+            JSONObject().put("ok", false).put("error", "${t.javaClass.simpleName}: ${t.message}").toString()
+        }
+    }
+
+
+    @JavascriptInterface
+    fun getDeepCodecReport(): String {
+        return try {
+            HardwareProfiler.buildDeepCodecReport(context).toString()
+        } catch (t: Throwable) {
+            JSONObject().put("ok", false).put("error", "${t.javaClass.simpleName}: ${t.message}").toString()
+        }
+    }
+
+    @JavascriptInterface
+    fun exportDeepCodecReport(ext: String): String {
+        return try {
+            val safeExt = ext.trim().trimStart('.').lowercase(Locale.US)
+                .let { if (it in listOf("txt", "md", "json")) it else "txt" }
+            val rep = HardwareProfiler.buildDeepCodecReport(context)
+            if (!rep.optBoolean("ok", false)) return rep.toString()
+            val content = when (safeExt) {
+                "json" -> rep.toString(2)
+                "md" -> "# Deep Hardware Codec Inspector Report\n\n```text\n" + rep.optString("reportText", "") + "\n```\n"
+                else -> rep.optString("reportText", "")
+            }
+            val dir = VaultStorageManager.getModuleDir(context, "Reports")
+            val modelSlug = Build.MODEL.replace(Regex("[^a-zA-Z0-9_-]"), "_").take(24).ifBlank { "device" }
+            val target = VaultStorageManager.resolveNonConflictingFile(dir, "deep_codecs_${modelSlug}", safeExt)
+            target.writeText(content)
+            try { MediaScannerConnection.scanFile(context, arrayOf(target.absolutePath), null, null) } catch (_: Throwable) {}
+            JSONObject()
+                .put("ok", true)
+                .put("path", target.absolutePath)
+                .put("name", target.name)
+                .put("summary", rep.optJSONObject("summary"))
+                .toString()
+        } catch (t: Throwable) {
+            JSONObject().put("ok", false).put("error", "${t.javaClass.simpleName}: ${t.message}").toString()
+        }
+    }
+
     @JavascriptInterface
     fun navigate(pageFilename: String) {
         activity.runOnUiThread {

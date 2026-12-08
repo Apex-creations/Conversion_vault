@@ -250,4 +250,178 @@ object HardwareProfiler {
         }
         return false
     }
+
+    private fun fmtBitrate(bps: Int): String {
+        return when {
+            bps >= 1_000_000 -> String.format(Locale.US, "%.1f Mbps", bps / 1_000_000.0)
+            bps >= 1_000 -> "${bps / 1_000} Kbps"
+            else -> "$bps bps"
+        }
+    }
+
+    fun buildDeepCodecReport(context: Context): JSONObject {
+        val tel = getTelemetry(context.applicationContext, forceRefresh = false)
+        val list = MediaCodecList(MediaCodecList.ALL_CODECS)
+        val hwVidDec = mutableListOf<String>()
+        val hwVidEnc = mutableListOf<String>()
+        val swVid = mutableListOf<String>()
+        val audioLines = mutableListOf<String>()
+        val imgLines = mutableListOf<String>()
+        val codecsArr = JSONArray()
+
+        val featureNames = listOf(
+            "adaptive-playback", "low-latency", "hdr-editing", "hlg-editing",
+            "can-swap-width-height", "dynamic-color-aspects", "encoding-statistics",
+            "tunneled-playback", "secure-playback"
+        )
+
+        for (info in list.codecInfos) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && info.isAlias) continue
+            val isHw = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                info.isHardwareAccelerated
+            } else {
+                !info.name.startsWith("OMX.google.", true) && !info.name.startsWith("c2.android.", true)
+            }
+            val isSwOnly = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) info.isSoftwareOnly else !isHw
+            val isVendor = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) info.isVendor else isHw
+            val role = if (info.isEncoder) "ENCODER" else "DECODER"
+
+            for (mime in info.supportedTypes) {
+                val caps = try { info.getCapabilitiesForType(mime) } catch (_: Throwable) { null } ?: continue
+                val maxInst = try { caps.maxSupportedInstances } catch (_: Throwable) { 0 }
+                val feats = featureNames.filter {
+                    try { caps.isFeatureSupported(it) } catch (_: Throwable) { false }
+                }
+                val has10Bit = caps.colorFormats.any {
+                    it == MediaCodecInfo.CodecCapabilities.COLOR_FormatYUVP010 ||
+                        it == 0x36 || it == 0x7f000010 || it == 0x7f422088
+                } || caps.profileLevels.any {
+                    it.profile == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10 ||
+                        it.profile == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10 ||
+                        it.profile == MediaCodecInfo.CodecProfileLevel.AVCProfileHigh10 ||
+                        it.profile == MediaCodecInfo.CodecProfileLevel.AV1ProfileMain10
+                }
+
+                val modes = mutableListOf<String>()
+                if (info.isEncoder) {
+                    val ec = caps.encoderCapabilities
+                    if (ec != null) {
+                        if (ec.isBitrateModeSupported(MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR)) modes.add("VBR")
+                        if (ec.isBitrateModeSupported(MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR)) modes.add("CBR")
+                        if (ec.isBitrateModeSupported(MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CQ)) modes.add("CQ")
+                    }
+                }
+
+                val sb = StringBuilder()
+                sb.append("$mime (${info.name}) [$role]\n")
+                sb.append("  Hardware Accel : $isHw | Software-Only: $isSwOnly | Vendor: $isVendor")
+                if (maxInst > 0) sb.append(" | Max Instances: $maxInst")
+                sb.append("\n")
+
+                val itemJson = JSONObject()
+                    .put("name", info.name)
+                    .put("mime", mime)
+                    .put("role", role)
+                    .put("hardwareAccelerated", isHw)
+                    .put("softwareOnly", isSwOnly)
+                    .put("vendor", isVendor)
+                    .put("maxInstances", maxInst)
+                    .put("supports10Bit", has10Bit)
+
+                val vc = caps.videoCapabilities
+                if (vc != null) {
+                    val w = vc.supportedWidths
+                    val h = vc.supportedHeights
+                    val br = vc.bitrateRange
+                    val fps = vc.supportedFrameRates
+                    val resStr = "${w.lower}x${h.lower} .. ${w.upper}x${h.upper}"
+                    val brStr = "${fmtBitrate(br.lower)} .. ${fmtBitrate(br.upper)}"
+                    val fpsStr = "${fps.lower} .. ${fps.upper} fps"
+                    sb.append("  Resolution     : $resStr (align ${vc.widthAlignment}x${vc.heightAlignment})\n")
+                    sb.append("  Bitrate Range  : $brStr | Frame Rates: $fpsStr\n")
+                    if (has10Bit) sb.append("  10-Bit / HDR   : Supported (Main10 / P010)\n")
+                    try {
+                        val r1080 = vc.getAchievableFrameRatesFor(1920, 1080)
+                        val r4k = if (w.upper >= 3840 && h.upper >= 2160) vc.getAchievableFrameRatesFor(3840, 2160) else null
+                        if (r1080 != null || r4k != null) {
+                            sb.append("  Measured FPS   : ")
+                            if (r1080 != null) sb.append("1080p=${r1080.lower.toInt()}-${r1080.upper.toInt()} fps")
+                            if (r1080 != null && r4k != null) sb.append(" | ")
+                            if (r4k != null) sb.append("4K=${r4k.lower.toInt()}-${r4k.upper.toInt()} fps")
+                            sb.append("\n")
+                        }
+                    } catch (_: Throwable) {}
+                    itemJson.put("resolution", resStr).put("bitrate", brStr).put("fps", fpsStr)
+                }
+
+                val ac = caps.audioCapabilities
+                if (ac != null) {
+                    val br = ac.bitrateRange
+                    sb.append("  Audio Channels : 1..${ac.maxInputChannelCount} | Bitrate: ${fmtBitrate(br.lower)} .. ${fmtBitrate(br.upper)}\n")
+                    itemJson.put("maxChannels", ac.maxInputChannelCount)
+                }
+
+                if (modes.isNotEmpty()) {
+                    sb.append("  Bitrate Modes  : ${modes.joinToString(", ")}\n")
+                    itemJson.put("bitrateModes", JSONArray(modes))
+                }
+                if (feats.isNotEmpty()) {
+                    sb.append("  Features       : ${feats.joinToString(", ")}\n")
+                    itemJson.put("features", JSONArray(feats))
+                }
+                codecsArr.put(itemJson)
+
+                val entry = sb.toString()
+                when {
+                    mime.startsWith("image/", true) -> imgLines.add(entry)
+                    mime.startsWith("audio/", true) -> audioLines.add(entry)
+                    mime.startsWith("video/", true) && isHw && !info.isEncoder -> hwVidDec.add(entry)
+                    mime.startsWith("video/", true) && isHw && info.isEncoder -> hwVidEnc.add(entry)
+                    else -> swVid.add(entry)
+                }
+            }
+        }
+
+        val report = StringBuilder()
+        report.append("============================================================\n")
+        report.append("CONVERSION VAULT — DEEP HARDWARE CODEC INSPECTOR REPORT\n")
+        report.append("============================================================\n")
+        report.append("Device Model : ${tel.optString("model", Build.MODEL)}\n")
+        report.append("SoC / Board  : ${tel.optString("soc", Build.HARDWARE)} (${Build.BOARD} / ${Build.DEVICE})\n")
+        report.append("Android OS   : Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT}) · ${tel.optString("abi", "arm64-v8a")}\n")
+        report.append("CPU Clusters : ${tel.optString("cpuSummary", "")}\n")
+        report.append("RAM / Free   : ${tel.optString("totalRam", "")} (${tel.optString("availRam", "")} avail)\n")
+        report.append("Summary      : ${hwVidDec.size} HW Video Decoders | ${hwVidEnc.size} HW Video Encoders | ${swVid.size} SW Video | ${audioLines.size} Audio | ${imgLines.size} Image\n\n")
+
+        report.append("--- 1. HARDWARE VIDEO DECODERS (${hwVidDec.size}) ---\n\n")
+        if (hwVidDec.isEmpty()) report.append("None detected.\n\n") else hwVidDec.forEach { report.append(it).append("\n") }
+
+        report.append("--- 2. HARDWARE VIDEO ENCODERS (${hwVidEnc.size}) ---\n\n")
+        if (hwVidEnc.isEmpty()) report.append("None detected.\n\n") else hwVidEnc.forEach { report.append(it).append("\n") }
+
+        if (imgLines.isNotEmpty()) {
+            report.append("--- 3. IMAGE / HEIF CODECS (${imgLines.size}) ---\n\n")
+            imgLines.forEach { report.append(it).append("\n") }
+        }
+
+        report.append("--- 4. SOFTWARE VIDEO CODECS (${swVid.size}) ---\n\n")
+        if (swVid.isEmpty()) report.append("None detected.\n\n") else swVid.forEach { report.append(it).append("\n") }
+
+        report.append("--- 5. AUDIO CODECS (${audioLines.size}) ---\n\n")
+        if (audioLines.isEmpty()) report.append("None detected.\n\n") else audioLines.forEach { report.append(it).append("\n") }
+
+        return JSONObject()
+            .put("ok", true)
+            .put("summary", JSONObject()
+                .put("hwVideoDecoders", hwVidDec.size)
+                .put("hwVideoEncoders", hwVidEnc.size)
+                .put("swVideoCodecs", swVid.size)
+                .put("audioCodecs", audioLines.size)
+                .put("imageCodecs", imgLines.size)
+                .put("totalCodecs", codecsArr.length())
+            )
+            .put("reportText", report.toString())
+            .put("codecs", codecsArr)
+    }
+
 }

@@ -35,6 +35,7 @@
       meta: 'wipe',
       tune: 'none',
       vfilter: 'none',
+      lut: 'none',
       speed: '1.0',
       trimStart: '00:00:00',
       trimEnd: 'End',
@@ -507,4 +508,112 @@
     getCodecCompatNote,
     renderCompatNoteHtml
   };
+
+  const BUILTIN_LUTS = [
+    { id: 'sony_slog3', name: 'Sony S-Log3 → Rec.709 (Built-in)', isBuiltIn: true },
+    { id: 'sony_slog2', name: 'Sony S-Log2 → Rec.709 (Built-in)', isBuiltIn: true },
+    { id: 'apple_log', name: 'Apple Log → Rec.709 (Built-in)', isBuiltIn: true },
+    { id: 'dji_dlogm', name: 'DJI D-Log M → Rec.709 (Built-in)', isBuiltIn: true },
+    { id: 'canon_clog3', name: 'Canon C-Log3 → Rec.709 (Built-in)', isBuiltIn: true }
+  ];
+
+  function listLuts() {
+    if (global.AndroidBridge && typeof global.AndroidBridge.listLuts === 'function') {
+      try {
+        const res = JSON.parse(global.AndroidBridge.listLuts() || '{}');
+        if (res && res.ok && Array.isArray(res.luts) && res.luts.length) return res.luts;
+      } catch (_) {}
+    }
+    return BUILTIN_LUTS.slice();
+  }
+
+  function escHtml(s) {
+    return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function renderLutOptionsHtml(selectedVal) {
+    const sel = String(selectedVal || 'none');
+    const all = listLuts();
+    const builtIns = all.filter(x => x.isBuiltIn);
+    const customs = all.filter(x => !x.isBuiltIn);
+    let html = '<option value="none"' + (sel === 'none' ? ' selected' : '') + '>None (Keep Original Color)</option>';
+    if (builtIns.length) {
+      html += '<optgroup label="Built-in Log → Rec.709">';
+      builtIns.forEach(l => {
+        html += '<option value="' + escHtml(l.id) + '"' + (sel === l.id ? ' selected' : '') + '>' + escHtml(l.name) + '</option>';
+      });
+      html += '</optgroup>';
+    }
+    if (customs.length) {
+      html += '<optgroup label="Imported .cube LUTs">';
+      customs.forEach(l => {
+        html += '<option value="' + escHtml(l.id) + '"' + (sel === l.id ? ' selected' : '') + '>' + escHtml(l.name) + '</option>';
+      });
+      html += '</optgroup>';
+    }
+    return html;
+  }
+
+  function importCubeFile(file, onDone) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const text = String(reader.result || '');
+      if (global.AndroidBridge && typeof global.AndroidBridge.saveCustomLut === 'function') {
+        try {
+          const res = JSON.parse(global.AndroidBridge.saveCustomLut(String(file.name || 'custom.cube'), text) || '{}');
+          if (typeof onDone === 'function') onDone(res);
+          return;
+        } catch (e) {
+          if (typeof onDone === 'function') onDone({ ok: false, error: 'Failed to save LUT' });
+          return;
+        }
+      }
+      if (typeof onDone === 'function') onDone({ ok: false, error: 'Android bridge unavailable' });
+    };
+    reader.readAsText(file);
+  }
+
+  global.VaultLuts = {
+    list: listLuts,
+    renderOptionsHtml: renderLutOptionsHtml,
+    importCubeFile: importCubeFile
+  };
+
+
+  if (global.document && !global.__cvLutDelegated) {
+    global.__cvLutDelegated = true;
+    global.document.addEventListener('click', function (ev) {
+      const btn = ev.target && ev.target.closest ? ev.target.closest('.btn-lut-import') : null;
+      if (!btn) return;
+      ev.preventDefault();
+      const row = btn.closest('.lut-row');
+      const sel = row ? row.querySelector('select') : null;
+      const inp = global.document.createElement('input');
+      inp.type = 'file';
+      inp.accept = '.cube,text/plain,*/*';
+      inp.style.display = 'none';
+      global.document.body.appendChild(inp);
+      inp.addEventListener('change', function () {
+        const f = inp.files && inp.files[0];
+        if (f) {
+          importCubeFile(f, function (res) {
+            if (res && res.ok && res.id) {
+              if (sel) {
+                sel.innerHTML = renderLutOptionsHtml(res.id);
+                sel.value = res.id;
+                sel.dispatchEvent(new Event('change', { bubbles: true }));
+              }
+              if (typeof global.showToast === 'function') global.showToast('Imported LUT: ' + (res.name || res.id) + ' ✓');
+            } else {
+              if (typeof global.showToast === 'function') global.showToast((res && res.error) ? res.error : 'Invalid .cube LUT file');
+            }
+          });
+        }
+        setTimeout(() => { try { inp.remove(); } catch (_) {} }, 500);
+      });
+      inp.click();
+    });
+  }
+
 })(window);

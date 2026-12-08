@@ -484,7 +484,9 @@ class ConversionForegroundService : Service() {
             }
             // Guard against odd-dimension video (e.g. 1079x1920) which causes green diagonal shear or encoder crash in 4:2:0
             if (srcWidth > 0 && srcHeight > 0 && (srcWidth % 2 != 0 || srcHeight % 2 != 0) && !normalizedArgs.contains("trunc(iw/2)*2")) {
-                if (normalizedArgs.contains("-vf ")) {
+                if (normalizedArgs.contains("-vf \"")) {
+                    normalizedArgs = normalizedArgs.replaceFirst("-vf \"", "-vf \"scale=trunc(iw/2)*2:trunc(ih/2)*2,")
+                } else if (normalizedArgs.contains("-vf ")) {
                     normalizedArgs = normalizedArgs.replaceFirst("-vf ", "-vf scale=trunc(iw/2)*2:trunc(ih/2)*2,")
                 } else if (normalizedArgs.contains("-c:v ")) {
                     normalizedArgs = normalizedArgs.replaceFirst("-c:v ", "-vf scale=trunc(iw/2)*2:trunc(ih/2)*2 -c:v ")

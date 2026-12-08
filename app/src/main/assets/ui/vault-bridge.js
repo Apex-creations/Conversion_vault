@@ -2432,9 +2432,14 @@
               else if (vCfg.orient === '180') vfList.push('transpose=1,transpose=1');
               else if (vCfg.orient === 'hflip') vfList.push('hflip');
               else if (vCfg.orient === 'vflip') vfList.push('vflip');
-              if (vCfg.vfilter === 'hqdn3d') vfList.push('hqdn3d=4:3:6:4.5');
+              if (vCfg.vfilter === 'hqdn3d_light') vfList.push('hqdn3d=1.5:1.5:3:3');
+              else if (vCfg.vfilter === 'hqdn3d') vfList.push('hqdn3d=4:3:6:4.5');
               else if (vCfg.vfilter === 'unsharp') vfList.push('unsharp=5:5:0.8:5:5:0.0');
               else if (vCfg.vfilter === 'yadif') vfList.push('yadif');
+              if (vCfg.lut && vCfg.lut !== 'none' && hasBridge && typeof window.AndroidBridge.resolveLutPath === 'function') {
+                const _lutP = String(window.AndroidBridge.resolveLutPath(String(vCfg.lut)) || '').trim();
+                if (_lutP) vfList.push('lut3d=file=' + _lutP + ':interp=tetrahedral');
+              }
               if (vCfg.speed && vCfg.speed !== '1.0') {
                 const sp = parseFloat(vCfg.speed) || 1.0;
                 vfList.push('setpts=' + (1 / sp).toFixed(3) + '*PTS');
@@ -2461,7 +2466,7 @@
               const refsFlag = (_vRefsN >= 1 && _vRefsN <= 16 && (vCodec === 'libx264' || vCodec === 'libx265')) ? (' -refs ' + _vRefsN) : '';
               const _vFm = String(vCfg.fpsMode || 'auto').toLowerCase();
               const fpsModeFlag = ['cfr', 'vfr', 'passthrough'].includes(_vFm) ? (' -fps_mode ' + _vFm) : '';
-              const _vCs = String(vCfg.colorSpace || 'auto').toLowerCase();
+              const _vCs = (String(vCfg.colorSpace || 'auto').toLowerCase() === 'auto' && vCfg.lut && vCfg.lut !== 'none') ? 'bt709_tv' : String(vCfg.colorSpace || 'auto').toLowerCase();
               const colorFlag = _vCs === 'bt709_tv' ? ' -color_primaries bt709 -color_trc bt709 -colorspace bt709 -color_range tv'
                 : (_vCs === 'bt709_pc' ? ' -color_primaries bt709 -color_trc bt709 -colorspace bt709 -color_range pc'
                 : (_vCs === 'bt601_tv' ? ' -color_primaries smpte170m -color_trc smpte170m -colorspace smpte170m -color_range tv'
@@ -2713,9 +2718,14 @@
             else if (vCfg.orient === '180') vfList.push('transpose=1,transpose=1');
             else if (vCfg.orient === 'hflip') vfList.push('hflip');
             else if (vCfg.orient === 'vflip') vfList.push('vflip');
-            if (vCfg.vfilter === 'hqdn3d') vfList.push('hqdn3d=4:3:6:4.5');
+            if (vCfg.vfilter === 'hqdn3d_light') vfList.push('hqdn3d=1.5:1.5:3:3');
+            else if (vCfg.vfilter === 'hqdn3d') vfList.push('hqdn3d=4:3:6:4.5');
             else if (vCfg.vfilter === 'unsharp') vfList.push('unsharp=5:5:0.8:5:5:0.0');
             else if (vCfg.vfilter === 'yadif') vfList.push('yadif');
+            if (vCfg.lut && vCfg.lut !== 'none' && hasBridge && typeof window.AndroidBridge.resolveLutPath === 'function') {
+              const _lutP = String(window.AndroidBridge.resolveLutPath(String(vCfg.lut)) || '').trim();
+              if (_lutP) vfList.push('lut3d=file=' + _lutP + ':interp=tetrahedral');
+            }
             if (vCfg.speed && vCfg.speed !== '1.0') {
               const sp = parseFloat(vCfg.speed) || 1.0;
               vfList.push('setpts=' + (1 / sp).toFixed(3) + '*PTS');
@@ -2742,7 +2752,7 @@
             const refsFlag = (_vRefsN >= 1 && _vRefsN <= 16 && (vCodec === 'libx264' || vCodec === 'libx265')) ? (' -refs ' + _vRefsN) : '';
             const _vFm = String(vCfg.fpsMode || 'auto').toLowerCase();
             const fpsModeFlag = ['cfr', 'vfr', 'passthrough'].includes(_vFm) ? (' -fps_mode ' + _vFm) : '';
-            const _vCs = String(vCfg.colorSpace || 'auto').toLowerCase();
+            const _vCs = (String(vCfg.colorSpace || 'auto').toLowerCase() === 'auto' && vCfg.lut && vCfg.lut !== 'none') ? 'bt709_tv' : String(vCfg.colorSpace || 'auto').toLowerCase();
             const colorFlag = _vCs === 'bt709_tv' ? ' -color_primaries bt709 -color_trc bt709 -colorspace bt709 -color_range tv'
               : (_vCs === 'bt709_pc' ? ' -color_primaries bt709 -color_trc bt709 -colorspace bt709 -color_range pc'
               : (_vCs === 'bt601_tv' ? ' -color_primaries smpte170m -color_trc smpte170m -colorspace smpte170m -color_range tv'

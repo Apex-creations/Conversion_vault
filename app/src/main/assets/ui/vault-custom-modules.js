@@ -212,6 +212,16 @@
       const safe = raw.replace(/[\r\n`"$;|&]/g, '').trim();
       cmd = cmd.split('{' + inp.key + '}').join(safe);
     });
+    if (cmd.indexOf('{LUT_FILTER}') !== -1) {
+      const lutKey = String(vals.LUT_PROFILE || vals.LUT || 'none').trim();
+      let lutExpr = '';
+      if (lutKey && lutKey !== 'none' && global.AndroidBridge && typeof global.AndroidBridge.resolveLutPath === 'function') {
+        const lp = String(global.AndroidBridge.resolveLutPath(lutKey) || '').trim();
+        if (lp) lutExpr = 'lut3d=file=' + lp + ':interp=tetrahedral,';
+      }
+      cmd = cmd.split('{LUT_FILTER}').join(lutExpr);
+      cmd = cmd.replace(/,,+/g, ',').replace(/-vf\s+"?,/g, '-vf "').replace(/,"(\s|$)/g, '"$1');
+    }
     if (cmd.indexOf('{INPUT}') === -1) cmd = '-y -i {INPUT} ' + cmd;
     if (cmd.indexOf('{OUTPUT}') === -1) cmd = cmd + ' {OUTPUT}';
     return cmd;

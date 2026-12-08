@@ -424,3 +424,34 @@ input[type="search"]:focus {
   border-radius: 999px !important;
   overflow: hidden;
 }
+
+/* 3D LUT selector + .cube import button row */
+.lut-row {
+  display: flex !important;
+  align-items: stretch !important;
+  gap: 8px !important;
+  width: 100% !important;
+  margin-top: auto !important;
+}
+.lut-row select {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  margin-top: 0 !important;
+}
+.btn-lut-import {
+  flex: 0 0 auto !important;
+  height: 38px !important;
+  padding: 0 12px !important;
+  border-radius: 10px !important;
+  border: 1px solid rgba(252, 209, 22, 0.45) !important;
+  background: rgba(252, 209, 22, 0.12) !important;
+  color: var(--gold-text, #fcd116) !important;
+  font-family: var(--mono, monospace) !important;
+  font-size: 11px !important;
+  font-weight: 800 !important;
+  white-space: nowrap !important;
+  cursor: pointer !important;
+}
+.btn-lut-import:active {
+  transform: scale(0.97);
+}

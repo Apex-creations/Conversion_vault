@@ -75,7 +75,60 @@
       letter-spacing: 0.06em; color: var(--muted);
     }
     .mod-desc { font-size: 12.5px; color: var(--muted); line-height: 1.5; }
-    .pick-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .pick-row { display: grid; grid-template-columns: 1fr; gap: 8px; }
+    .content { padding-right: 30px !important; touch-action: pan-y; }
+    .card, .field, #cm-inputs-wrap { touch-action: pan-y; }
+    .cm-locked {
+      opacity: 0.42 !important;
+      filter: grayscale(0.85) !important;
+      pointer-events: none !important;
+      transition: opacity 0.2s ease, filter 0.2s ease;
+    }
+    #cm-frame-card {
+      position: sticky;
+      top: 58px;
+      z-index: 35;
+      background: var(--surface);
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.52);
+    }
+    #cm-frame-card .frame-stage {
+      max-height: 188px;
+    }
+    #cm-frame-card.compact-scrub .frame-scrub-row,
+    #cm-frame-card.compact-scrub .frame-step-row {
+      display: none !important;
+    }
+    .cm-scroll-rail {
+      position: fixed;
+      top: 66px;
+      bottom: 84px;
+      right: 3px;
+      width: 22px;
+      z-index: 60;
+      display: flex;
+      justify-content: center;
+      touch-action: none;
+      user-select: none;
+      cursor: ns-resize;
+    }
+    .cm-scroll-track {
+      width: 6px;
+      height: 100%;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.18);
+      position: relative;
+    }
+    .cm-scroll-thumb {
+      position: absolute;
+      left: -3px;
+      width: 12px;
+      min-height: 44px;
+      border-radius: 999px;
+      background: linear-gradient(180deg, var(--crimson), #ff4d79);
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      box-shadow: 0 2px 10px rgba(219, 10, 64, 0.45);
+      top: 0;
+    }
     .btn-pick {
       padding: 10px 12px; border-radius: 9px; border: 1px solid rgba(219, 10, 64, 0.5);
       background: var(--crimson-soft); color: var(--crimson); font-family: var(--mono);
@@ -166,6 +219,7 @@
       } catch(e) {}
     })();
   </script>
+  <script src="vault-presets.js"></script>
   <script src="vault-custom-modules.js"></script>
   <script src="vault-json-guard.js"></script>
   <link rel="stylesheet" href="vault-ui.css">
@@ -191,22 +245,25 @@
       </section>
 
       <section class="card">
-        <div class="card-k">1. Select Input File(s)</div>
+        <div class="card-k">1. Select Input File</div>
         <div class="pick-row">
           <button type="button" id="btn-cm-pick-one" class="btn-pick">+ Pick File</button>
-          <button type="button" id="btn-cm-pick-multi" class="btn-pick">+ Pick Multiple</button>
         </div>
         <div class="file-list" id="cm-files-list"></div>
       </section>
 
 
-      <section class="card red-accent hidden" id="cm-frame-card">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <div class="card-k">Live Frame Preview</div>
-          <span style="font-family:var(--mono); font-size:10px; color:var(--gold-text);" id="cm-frame-status">Pick a video to preview frames</span>
+      <section class="card red-accent hidden cm-locked" id="cm-frame-card">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
+          <div style="display:flex; align-items:center; gap:6px;">
+            <div class="card-k">Live Frame Preview</div>
+            <button type="button" id="btn-cm-scrub-toggle" class="btn-sm" style="padding:3px 7px; font-size:9.5px;">Hide Scrub ▴</button>
+          </div>
+          <span style="font-family:var(--mono); font-size:10px; color:var(--gold-text);" id="cm-frame-status">Pick a video to preview</span>
         </div>
         <div class="frame-stage">
           <img id="cm-frame-img" class="hidden" alt="Selected video frame">
+          <canvas id="cm-frame-canvas" class="hidden" style="width:100%; height:100%; object-fit:contain; display:block;"></canvas>
           <div id="cm-frame-empty" class="frame-placeholder">Select a video above to scrub and preview the exact frame</div>
           <span class="frame-res-pill hidden" id="cm-frame-res">—</span>
           <span class="frame-overlay-pill" id="cm-frame-ts">00:00:01.000</span>
@@ -228,8 +285,11 @@
         </div>
       </section>
 
-      <section class="card hidden" id="cm-inputs-card">
-        <div class="card-k">2. Module Options</div>
+      <section class="card hidden cm-locked" id="cm-inputs-card">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+          <div class="card-k">2. Module Options</div>
+          <span id="cm-lock-badge" style="font-family:var(--mono); font-size:9.5px; color:var(--muted);">Locked · Pick a file first</span>
+        </div>
         <div id="cm-inputs-wrap" style="display:flex; flex-direction:column; gap:10px;"></div>
       </section>
 
@@ -276,6 +336,13 @@
       function renderFiles() {
         const list = document.getElementById('cm-files-list');
         const btnRun = document.getElementById('btn-cm-run');
+        const hasFile = pickedFiles.length > 0;
+        const fcEl = document.getElementById('cm-frame-card');
+        const icEl = document.getElementById('cm-inputs-card');
+        const lbEl = document.getElementById('cm-lock-badge');
+        if (fcEl) fcEl.classList.toggle('cm-locked', !hasFile);
+        if (icEl) icEl.classList.toggle('cm-locked', !hasFile);
+        if (lbEl) lbEl.textContent = hasFile ? 'Unlocked ✓' : 'Locked · Pick a file first';
         if (btnRun) btnRun.disabled = !mod || pickedFiles.length === 0;
         if (!list) return;
         if (!pickedFiles.length) {
@@ -425,15 +492,10 @@
 
       window.onVaultCustomModuleFilesPicked = function (files) {
         if (!Array.isArray(files) || !files.length) return;
-        const seen = new Set(pickedFiles.map(x => x.path || x.name));
-        let added = 0;
-        files.forEach(f => {
-          const key = f.path || f.name;
-          if (!seen.has(key)) { seen.add(key); pickedFiles.push(f); added++; }
-        });
+        pickedFiles = [files[0]];
         renderFiles();
         if (mod && mod.framePreview && pickedFiles.length > 0) { syncFrameTsToInput(frameCurMs); setTimeout(() => requestNativeFrame(frameCurMs), 40); }
-        toast('Added ' + added + ' file' + (added === 1 ? '' : 's'));
+        toast('Selected: ' + (files[0].name || 'file'));
       };
 
       document.getElementById('cm-files-list').addEventListener('click', (e) => {
@@ -448,11 +510,7 @@
           window.AndroidBridge.pickFile();
         } else { toast('File picker runs inside Android APK'); }
       });
-      document.getElementById('btn-cm-pick-multi').addEventListener('click', () => {
-        if (window.AndroidBridge && typeof window.AndroidBridge.pickMultipleFiles === 'function') {
-          window.AndroidBridge.pickMultipleFiles();
-        } else { toast('File picker runs inside Android APK'); }
-      });
+
 
       document.getElementById('btn-back').addEventListener('click', () => {
         if (window.AndroidBridge && typeof window.AndroidBridge.navigate === 'function') {
@@ -502,5 +560,346 @@
     })();
   </script>
   <script src="vault-bridge.js"></script>
+
+  <script>
+    (function initCustomModuleColorPreview() {
+      const img = document.getElementById('cm-frame-img');
+      const canvas = document.getElementById('cm-frame-canvas');
+      const stEl = document.getElementById('cm-frame-status');
+      if (!img || !canvas) return;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      const lutCache = new Map();
+      let srcData = null;
+      let srcW = 0;
+      let srcH = 0;
+      let rafId = 0;
+      let holdingOrig = false;
+
+      function hasColorGradingInputs() {
+        return !!document.querySelector('[data-inp-key="BRIGHTNESS"],[data-inp-key="CONTRAST"],[data-inp-key="SATURATION"],[data-inp-key="GAMMA"],[data-inp-key="SHADOW_LIFT"],[data-inp-key="WARMTH"],[data-inp-key="BLUE_SHIFT"],[data-inp-key="LUT_PROFILE"]');
+      }
+
+      function getNum(key, defVal) {
+        const el = document.querySelector('[data-inp-key="' + key + '"]');
+        if (!el) return defVal;
+        const n = parseFloat(el.value);
+        return isNaN(n) ? defVal : n;
+      }
+
+      function parseCubeLut(text) {
+        if (!text) return null;
+        const lines = text.split(/\r?\n/);
+        let size = 0;
+        const vals = [];
+        for (let i = 0; i < lines.length; i++) {
+          const line = lines[i].trim();
+          if (!line || line[0] === '#') continue;
+          if (/^LUT_3D_SIZE\s+/i.test(line)) {
+            size = parseInt(line.split(/\s+/)[1], 10) || 0;
+            continue;
+          }
+          if (/^[A-Za-z_]/.test(line)) continue;
+          const parts = line.split(/\s+/);
+          if (parts.length >= 3) {
+            const r = parseFloat(parts[0]), g = parseFloat(parts[1]), b = parseFloat(parts[2]);
+            if (!isNaN(r) && !isNaN(g) && !isNaN(b)) {
+              vals.push(r, g, b);
+            }
+          }
+        }
+        if (size < 2 || vals.length < size * size * size * 3) return null;
+        return { size: size, data: new Float32Array(vals) };
+      }
+
+      function getParsedLut(lutKey) {
+        const key = String(lutKey || 'none').trim();
+        if (!key || key === 'none') return null;
+        if (lutCache.has(key)) return lutCache.get(key);
+        let parsed = null;
+        if (window.AndroidBridge && typeof window.AndroidBridge.readLutContent === 'function') {
+          try {
+            const txt = window.AndroidBridge.readLutContent(key);
+            parsed = parseCubeLut(txt);
+          } catch (_) {}
+        }
+        lutCache.set(key, parsed);
+        return parsed;
+      }
+
+      function captureSourcePixels() {
+        if (!img.naturalWidth || !img.naturalHeight) return;
+        const maxW = 720;
+        const scale = img.naturalWidth > maxW ? (maxW / img.naturalWidth) : 1;
+        srcW = Math.max(2, Math.round(img.naturalWidth * scale));
+        srcH = Math.max(2, Math.round(img.naturalHeight * scale));
+        canvas.width = srcW;
+        canvas.height = srcH;
+        ctx.drawImage(img, 0, 0, srcW, srcH);
+        srcData = ctx.getImageData(0, 0, srcW, srcH);
+      }
+
+      function renderGradedFrame() {
+        rafId = 0;
+        if (!hasColorGradingInputs() || !srcData) return;
+        img.classList.add('hidden');
+        canvas.classList.remove('hidden');
+
+        if (holdingOrig) {
+          ctx.putImageData(srcData, 0, 0);
+          if (stEl) stEl.textContent = 'Original Frame (Unfiltered)';
+          return;
+        }
+
+        const lutEl = document.querySelector('[data-inp-key="LUT_PROFILE"]');
+        const lutKey = lutEl ? String(lutEl.value || 'none') : 'none';
+        const lut = getParsedLut(lutKey);
+
+        const brightness = getNum('BRIGHTNESS', 0);
+        const contrast = getNum('CONTRAST', 1);
+        const gamma = Math.max(0.1, getNum('GAMMA', 1));
+        const invGamma = 1.0 / gamma;
+        const saturation = Math.max(0, getNum('SATURATION', 1));
+        const shadowLift = getNum('SHADOW_LIFT', 0);
+        const warmth = getNum('WARMTH', 0);
+        const blueShift = getNum('BLUE_SHIFT', 0);
+
+        const src = srcData.data;
+        const out = ctx.createImageData(srcW, srcH);
+        const dst = out.data;
+
+        const hasLut = !!(lut && lut.size >= 2);
+        const N = hasLut ? lut.size : 0;
+        const N1 = N - 1;
+        const N2 = N * N;
+        const ldata = hasLut ? lut.data : null;
+
+        for (let i = 0; i < src.length; i += 4) {
+          let r = src[i] / 255.0;
+          let g = src[i + 1] / 255.0;
+          let b = src[i + 2] / 255.0;
+
+          // 1. Real 3D LUT trilinear lookup (.cube: R fastest, then G, then B)
+          if (hasLut) {
+            const rf = r * N1, gf = g * N1, bf = b * N1;
+            const r0 = rf | 0, g0 = gf | 0, b0 = bf | 0;
+            const r1 = r0 < N1 ? r0 + 1 : N1;
+            const g1 = g0 < N1 ? g0 + 1 : N1;
+            const b1 = b0 < N1 ? b0 + 1 : N1;
+            const dr = rf - r0, dg = gf - g0, db = bf - b0;
+
+            const i000 = (r0 + g0 * N + b0 * N2) * 3;
+            const i100 = (r1 + g0 * N + b0 * N2) * 3;
+            const i010 = (r0 + g1 * N + b0 * N2) * 3;
+            const i110 = (r1 + g1 * N + b0 * N2) * 3;
+            const i001 = (r0 + g0 * N + b1 * N2) * 3;
+            const i101 = (r1 + g0 * N + b1 * N2) * 3;
+            const i011 = (r0 + g1 * N + b1 * N2) * 3;
+            const i111 = (r1 + g1 * N + b1 * N2) * 3;
+
+            const c00r = ldata[i000] + (ldata[i100] - ldata[i000]) * dr;
+            const c10r = ldata[i010] + (ldata[i110] - ldata[i010]) * dr;
+            const c01r = ldata[i001] + (ldata[i101] - ldata[i001]) * dr;
+            const c11r = ldata[i011] + (ldata[i111] - ldata[i011]) * dr;
+            r = (c00r + (c10r - c00r) * dg) * (1 - db) + (c01r + (c11r - c01r) * dg) * db;
+
+            const c00g = ldata[i000 + 1] + (ldata[i100 + 1] - ldata[i000 + 1]) * dr;
+            const c10g = ldata[i010 + 1] + (ldata[i110 + 1] - ldata[i010 + 1]) * dr;
+            const c01g = ldata[i001 + 1] + (ldata[i101 + 1] - ldata[i001 + 1]) * dr;
+            const c11g = ldata[i011 + 1] + (ldata[i111 + 1] - ldata[i011 + 1]) * dr;
+            g = (c00g + (c10g - c00g) * dg) * (1 - db) + (c01g + (c11g - c01g) * dg) * db;
+
+            const c00b = ldata[i000 + 2] + (ldata[i100 + 2] - ldata[i000 + 2]) * dr;
+            const c10b = ldata[i010 + 2] + (ldata[i110 + 2] - ldata[i010 + 2]) * dr;
+            const c01b = ldata[i001 + 2] + (ldata[i101 + 2] - ldata[i001 + 2]) * dr;
+            const c11b = ldata[i011 + 2] + (ldata[i111 + 2] - ldata[i011 + 2]) * dr;
+            b = (c00b + (c10b - c00b) * dg) * (1 - db) + (c01b + (c11b - c01b) * dg) * db;
+          }
+
+          // 2. FFmpeg eq: contrast, brightness, gamma
+          r = (r - 0.5) * contrast + 0.5 + brightness;
+          g = (g - 0.5) * contrast + 0.5 + brightness;
+          b = (b - 0.5) * contrast + 0.5 + brightness;
+          r = r <= 0 ? 0 : (r >= 1 ? 1 : Math.pow(r, invGamma));
+          g = g <= 0 ? 0 : (g >= 1 ? 1 : Math.pow(g, invGamma));
+          b = b <= 0 ? 0 : (b >= 1 ? 1 : Math.pow(b, invGamma));
+
+          // 3. FFmpeg eq: saturation (Rec.709 luma)
+          if (saturation !== 1.0) {
+            const luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+            r = luma + (r - luma) * saturation;
+            g = luma + (g - luma) * saturation;
+            b = luma + (b - luma) * saturation;
+          }
+
+          // 4. FFmpeg colorbalance: shadows (rs/gs/bs) & midtones (rm/bm)
+          if (shadowLift !== 0 || warmth !== 0 || blueShift !== 0) {
+            const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+            const sw = Math.max(0, 1.0 - lum * 2.0);
+            const mw = Math.max(0, 1.0 - Math.abs(lum - 0.5) * 2.0);
+            r += shadowLift * sw * 0.55 + warmth * mw * 0.55;
+            g += shadowLift * sw * 0.55;
+            b += shadowLift * sw * 0.55 + blueShift * mw * 0.55;
+          }
+
+          dst[i] = r <= 0 ? 0 : (r >= 1 ? 255 : (r * 255 + 0.5) | 0);
+          dst[i + 1] = g <= 0 ? 0 : (g >= 1 ? 255 : (g * 255 + 0.5) | 0);
+          dst[i + 2] = b <= 0 ? 0 : (b >= 1 ? 255 : (b * 255 + 0.5) | 0);
+          dst[i + 3] = 255;
+        }
+
+        ctx.putImageData(out, 0, 0);
+        if (stEl) {
+          stEl.textContent = hasLut ? ('Live 3D LUT + Grade (' + lut.size + '³)') : 'Live Grade Preview';
+        }
+      }
+
+      function scheduleRender() {
+        if (!rafId) rafId = requestAnimationFrame(renderGradedFrame);
+      }
+
+      img.addEventListener('load', () => {
+        if (!hasColorGradingInputs()) {
+          canvas.classList.add('hidden');
+          return;
+        }
+        captureSourcePixels();
+        scheduleRender();
+      });
+
+      // Setup LUT dropdown sync + "+ .cube" button + Hold: Original button
+      setTimeout(() => {
+        const lutSel = document.querySelector('select[data-inp-key="LUT_PROFILE"]');
+        if (lutSel && window.VaultLuts) {
+          const curVal = lutSel.value || 'none';
+          lutSel.innerHTML = window.VaultLuts.renderOptionsHtml(curVal);
+          lutSel.value = curVal;
+          const wrap = document.createElement('div');
+          wrap.className = 'lut-row';
+          lutSel.parentNode.insertBefore(wrap, lutSel);
+          wrap.appendChild(lutSel);
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'btn-lut-import';
+          btn.textContent = '+ .cube';
+          wrap.appendChild(btn);
+        }
+        if (hasColorGradingInputs() && stEl && stEl.parentNode) {
+          const ba = document.createElement('button');
+          ba.type = 'button';
+          ba.className = 'btn-sm';
+          ba.textContent = 'Hold: Original';
+          ba.style.cssText = 'padding:4px 8px; font-size:10px; margin-left:6px; touch-action:none; user-select:none;';
+          const showOrig = (e) => { if (e) e.preventDefault(); holdingOrig = true; scheduleRender(); };
+          const showGrad = () => { holdingOrig = false; scheduleRender(); };
+          ba.addEventListener('pointerdown', showOrig);
+          ba.addEventListener('pointerup', showGrad);
+          ba.addEventListener('pointercancel', showGrad);
+          ba.addEventListener('pointerleave', showGrad);
+          ba.addEventListener('touchstart', showOrig, { passive: false });
+          ba.addEventListener('touchend', showGrad);
+          stEl.parentNode.appendChild(ba);
+        }
+        if (img.complete && img.naturalWidth > 0 && hasColorGradingInputs()) {
+          captureSourcePixels();
+          scheduleRender();
+        }
+      }, 60);
+
+      document.addEventListener('input', (e) => {
+        if (e.target && e.target.getAttribute && e.target.getAttribute('data-inp-key')) {
+          scheduleRender();
+        }
+      });
+      document.addEventListener('change', (e) => {
+        if (e.target && e.target.getAttribute && e.target.getAttribute('data-inp-key')) {
+          if (e.target.getAttribute('data-inp-key') === 'LUT_PROFILE') {
+            lutCache.delete(String(e.target.value || ''));
+          }
+          scheduleRender();
+        }
+      });
+    })();
+  </script>
+
+
+  <div id="cm-scroll-rail" class="cm-scroll-rail" aria-label="Drag to scroll">
+    <div class="cm-scroll-track" id="cm-scroll-track">
+      <div class="cm-scroll-thumb" id="cm-scroll-thumb"></div>
+    </div>
+  </div>
+  <script>
+    (function initScrollRailAndStickyToggle() {
+      const rail = document.getElementById('cm-scroll-rail');
+      const track = document.getElementById('cm-scroll-track');
+      const thumb = document.getElementById('cm-scroll-thumb');
+      const scrubBtn = document.getElementById('btn-cm-scrub-toggle');
+      const frameCard = document.getElementById('cm-frame-card');
+
+      if (scrubBtn && frameCard) {
+        scrubBtn.addEventListener('click', () => {
+          const isCompact = frameCard.classList.toggle('compact-scrub');
+          scrubBtn.textContent = isCompact ? 'Show Scrub ▾' : 'Hide Scrub ▴';
+        });
+      }
+
+      if (!rail || !track || !thumb) return;
+      let dragging = false;
+
+      function syncThumb() {
+        const docH = Math.max(document.documentElement.scrollHeight, document.body.scrollHeight);
+        const winH = window.innerHeight || 1;
+        const maxScroll = Math.max(0, docH - winH);
+        const trackH = track.clientHeight || 1;
+        if (maxScroll <= 10) {
+          rail.style.opacity = '0.25';
+          thumb.style.height = trackH + 'px';
+          thumb.style.top = '0px';
+          return;
+        }
+        rail.style.opacity = '1';
+        const thumbH = Math.max(44, Math.min(trackH * 0.55, (winH / docH) * trackH));
+        const pct = Math.max(0, Math.min(1, (window.scrollY || window.pageYOffset || 0) / maxScroll));
+        thumb.style.height = Math.round(thumbH) + 'px';
+        thumb.style.top = Math.round(pct * (trackH - thumbH)) + 'px';
+      }
+
+      function scrollToClientY(clientY) {
+        const rect = track.getBoundingClientRect();
+        const thumbH = thumb.offsetHeight || 44;
+        const usable = Math.max(1, rect.height - thumbH);
+        const rel = Math.max(0, Math.min(1, (clientY - rect.top - thumbH / 2) / usable));
+        const docH = Math.max(document.documentElement.scrollHeight, document.body.scrollHeight);
+        const maxScroll = Math.max(0, docH - (window.innerHeight || 1));
+        window.scrollTo(0, Math.round(rel * maxScroll));
+      }
+
+      rail.addEventListener('pointerdown', (e) => {
+        dragging = true;
+        if (rail.setPointerCapture) try { rail.setPointerCapture(e.pointerId); } catch (_) {}
+        scrollToClientY(e.clientY);
+        e.preventDefault();
+      });
+      rail.addEventListener('pointermove', (e) => {
+        if (!dragging) return;
+        scrollToClientY(e.clientY);
+        e.preventDefault();
+      });
+      rail.addEventListener('pointerup', () => { dragging = false; });
+      rail.addEventListener('pointercancel', () => { dragging = false; });
+      rail.addEventListener('touchstart', (e) => {
+        if (e.touches && e.touches[0]) { dragging = true; scrollToClientY(e.touches[0].clientY); e.preventDefault(); }
+      }, { passive: false });
+      rail.addEventListener('touchmove', (e) => {
+        if (dragging && e.touches && e.touches[0]) { scrollToClientY(e.touches[0].clientY); e.preventDefault(); }
+      }, { passive: false });
+      rail.addEventListener('touchend', () => { dragging = false; });
+
+      window.addEventListener('scroll', syncThumb, { passive: true });
+      window.addEventListener('resize', syncThumb, { passive: true });
+      setTimeout(syncThumb, 120);
+      setTimeout(syncThumb, 500);
+    })();
+  </script>
+
 </body>
 </html>
