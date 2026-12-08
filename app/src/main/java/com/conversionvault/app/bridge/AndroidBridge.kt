@@ -4072,12 +4072,12 @@ class AndroidBridge(
     private fun scanHtmlPluginSafety(html: String): String? {
         if (html.length > 2 * 1024 * 1024) return "HTML plugin exceeds 2 MB limit"
         val checks = listOf(
-            Regex("(?i)(https?|ftps?|wss?)://") to "External network URLs are blocked in offline HTML plugins",
-            Regex("(?i)\b(fetch|XMLHttpRequest|WebSocket|sendBeacon|EventSource)\b") to "Network APIs are blocked in offline HTML plugins",
-            Regex("(?i)<\s*(iframe|object|embed|applet)\b") to "Embedded frames/objects are blocked",
-            Regex("(?i)<\s*script[^>]+\bsrc\s*=") to "External script sources are blocked",
-            Regex("(?i)\b(eval\s*\(|new\s+Function\s*\(|document\.write\s*\()") to "Dynamic code execution (eval/Function/document.write) is blocked",
-            Regex("(?i)\b(clearHistory|resetSettings|saveSettings|deletePreset|deleteAll)\b") to "Restricted system bridge calls are blocked"
+            Regex("""(?i)(https?|ftps?|wss?)://""") to "External network URLs are blocked in offline HTML plugins",
+            Regex("""(?i)\b(fetch|XMLHttpRequest|WebSocket|sendBeacon|EventSource)\b""") to "Network APIs are blocked in offline HTML plugins",
+            Regex("""(?i)<\s*(iframe|object|embed|applet)\b""") to "Embedded frames/objects are blocked",
+            Regex("""(?i)<\s*script[^>]+\bsrc\s*=""") to "External script sources are blocked",
+            Regex("""(?i)\b(eval\s*\(|new\s+Function\s*\(|document\.write\s*\()""") to "Dynamic code execution (eval/Function/document.write) is blocked",
+            Regex("""(?i)\b(clearHistory|resetSettings|saveSettings|deletePreset|deleteAll)\b""") to "Restricted system bridge calls are blocked"
         )
         for ((rx, msg) in checks) {
             if (rx.containsMatchIn(html)) return msg
@@ -4109,9 +4109,9 @@ class AndroidBridge(
             val target = File(dir, safeFile)
             target.writeText(hardened)
 
-            val titleMatch = Regex("(?is)<title>(.*?)</title>").find(htmlContent)?.groupValues?.getOrNull(1)?.trim()
-            val descMatch = Regex("(?i)<meta\s+name=["']description["']\s+content=["']([^"']+)["']").find(htmlContent)?.groupValues?.getOrNull(1)?.trim()
-            val badgeMatch = Regex("(?i)<meta\s+name=["']cv-badge["']\s+content=["']([^"']+)["']").find(htmlContent)?.groupValues?.getOrNull(1)?.trim()
+            val titleMatch = Regex("""(?is)<title>(.*?)</title>""").find(htmlContent)?.groupValues?.getOrNull(1)?.trim()
+            val descMatch = Regex("""(?i)<meta\s+name=["']description["']\s+content=["']([^"']+)["']""").find(htmlContent)?.groupValues?.getOrNull(1)?.trim()
+            val badgeMatch = Regex("""(?i)<meta\s+name=["']cv-badge["']\s+content=["']([^"']+)["']""").find(htmlContent)?.groupValues?.getOrNull(1)?.trim()
 
             JSONObject()
                 .put("ok", true)
