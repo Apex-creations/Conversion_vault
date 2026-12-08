@@ -374,6 +374,58 @@
     .cat-pill.cp-image {
       background: rgba(252, 209, 22, 0.16); border: 1px solid rgba(252, 209, 22, 0.55); color: var(--gold-text);
     }
+  
+    .presets-head-acts {
+      display: flex; align-items: center; gap: 6px; flex-shrink: 0;
+    }
+    .btn-lut-hdr {
+      padding: 7px 11px; border-radius: 9px;
+      border: 1px solid rgba(56, 189, 248, 0.55);
+      background: rgba(14, 165, 233, 0.16);
+      color: #38bdf8;
+      font-family: var(--mono); font-size: 11px; font-weight: 800;
+      cursor: pointer; white-space: nowrap; flex-shrink: 0;
+      display: inline-flex; align-items: center; gap: 5px;
+    }
+    [data-theme="light"] .btn-lut-hdr {
+      background: rgba(14, 165, 233, 0.12);
+      border-color: rgba(2, 132, 199, 0.45);
+      color: #0284c7;
+    }
+    .lut-sec-lbl {
+      font-family: var(--mono); font-size: 10px; font-weight: 800;
+      text-transform: uppercase; letter-spacing: 0.06em;
+      color: #38bdf8; padding: 6px 2px 4px; border-bottom: 1px solid var(--border);
+    }
+    [data-theme="light"] .lut-sec-lbl { color: #0284c7; }
+    .lut-item-card {
+      display: flex; flex-direction: column; gap: 8px;
+      background: var(--card); border: 1px solid var(--border);
+      border-left: 3px solid #38bdf8;
+      border-radius: 10px; padding: 10px 12px;
+    }
+    .lut-item-top {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .lut-item-name {
+      font-size: 12.5px; font-weight: 700; color: var(--text);
+      min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .lut-item-badge {
+      font-family: var(--mono); font-size: 9.5px; font-weight: 800;
+      padding: 2px 7px; border-radius: 999px; flex-shrink: 0;
+      background: rgba(56, 189, 248, 0.14); color: #38bdf8;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+    }
+    [data-theme="light"] .lut-item-badge { color: #0284c7; }
+    .lut-item-acts {
+      display: flex; flex-wrap: wrap; gap: 6px;
+    }
+    .lut-act-btn {
+      padding: 5px 9px; border-radius: 7px; border: 1px solid var(--border-strong);
+      background: var(--surface); color: var(--text);
+      font-family: var(--mono); font-size: 10px; font-weight: 700; cursor: pointer;
+    }
   </style>
   <script>
     (function(){
@@ -401,7 +453,13 @@
         </div>
         <div class="page-sub">TEMPLATES · BUILT-IN &amp; SAVED PRESET HUB</div>
       </div>
-      <button type="button" id="btn-new-preset" class="btn-new-preset">+ New Preset</button>
+      <div class="presets-head-acts">
+        <button type="button" id="btn-open-lut-lib" class="btn-lut-hdr" aria-label="Open 3D LUT Library">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+          <span>LUTs</span>
+        </button>
+        <button type="button" id="btn-new-preset" class="btn-new-preset">+ New</button>
+      </div>
     </header>
 
     <main class="content">
@@ -926,11 +984,11 @@
           </div>
           <div class="field full">
             <label class="lbl-row"><span>Quality Factor (-crf)</span><span class="lbl-right"><span class="field-val-pill">CRF ${draft.crf}</span><button type="button" class="i-btn" data-info="Quality Factor (-crf)">i</button></span></label>
-            <input type="range" min="12" max="34" value="${draft.crf}" data-mc="crf">
+            <input type="range" min="0" max="34" value="${draft.crf}" data-mc="crf">
           </div>
           <div class="field full">
             <label class="lbl-row"><span>Max Bitrate (-maxrate)</span><span class="lbl-right"><span class="field-val-pill">${draft.maxrate}M (${draft.maxrate * 2}M buf)</span><button type="button" class="i-btn" data-info="Max Bitrate">i</button></span></label>
-            <input type="range" min="2" max="50" value="${draft.maxrate}" data-mc="maxrate">
+            <input type="range" min="2" max="160" value="${draft.maxrate}" data-mc="maxrate">
           </div>
           <div class="field"><label class="lbl-row"><span>Frame Rate (-r FPS)</span><button type="button" class="i-btn" data-info="Frame Rate (-r FPS)" aria-label="Info about Frame Rate (-r FPS)">i</button></label>
             <select data-mc="fps">
@@ -1000,6 +1058,7 @@
               <option value="yuv420p" ${draft.pixfmt === 'yuv420p' ? 'selected' : ''}>yuv420p (8-bit Safe)</option>
               <option value="yuv420p10le" ${draft.pixfmt === 'yuv420p10le' ? 'selected' : ''}>yuv420p10le (10-bit)</option>
               <option value="yuv422p" ${draft.pixfmt === 'yuv422p' ? 'selected' : ''}>yuv422p (4:2:2 Pro)</option>
+              <option value="yuv422p10le" ${draft.pixfmt === 'yuv422p10le' ? 'selected' : ''}>yuv422p10le (10-bit 4:2:2 Studio)</option>
               <option value="tonemap" ${draft.pixfmt === 'tonemap' ? 'selected' : ''}>HDR → SDR Tone Map</option>
             </select>
           </div>
@@ -1974,5 +2033,133 @@
 
   </script>
   <script src="vault-bridge.js"></script>
+
+  <!-- Separated 3D LUT (.cube) Common Library Modal -->
+  <div class="modal-backdrop hidden" id="lut-lib-modal" role="dialog" aria-modal="true" aria-label="3D LUT Library">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <div class="modal-title" style="display:flex; align-items:center; gap:7px; color:#38bdf8;">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+          <span>3D LUT Library (.cube)</span>
+        </div>
+        <div style="display:flex; align-items:center; gap:6px;">
+          <button type="button" id="btn-lut-lib-import" class="btn-lut-hdr" style="padding:5px 10px; font-size:10.5px;">+ Import .cube</button>
+          <button type="button" id="btn-lut-lib-close" class="modal-close">×</button>
+        </div>
+      </div>
+      <div class="modal-body" id="lut-lib-body" style="display:flex; flex-direction:column; gap:10px;">
+        <div style="font-size:11.5px; color:var(--muted);">Synced across Single File, Batch, Presets &amp; HTML Modules.</div>
+        <div id="lut-lib-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+      </div>
+    </div>
+  </div>
+  <script>
+    (function initLutLibraryModal() {
+      const btnOpen = document.getElementById('btn-open-lut-lib');
+      const modal = document.getElementById('lut-lib-modal');
+      const btnClose = document.getElementById('btn-lut-lib-close');
+      const btnImport = document.getElementById('btn-lut-lib-import');
+      const listEl = document.getElementById('lut-lib-list');
+      if (!btnOpen || !modal || !listEl) return;
+
+      function notify(msg) { if (typeof showToast === 'function') showToast(msg); }
+      function esc(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+      function fmtKb(b) { return b > 0 ? ((b / 1024).toFixed(0) + ' KB') : 'Built-in'; }
+
+      function renderLutLib() {
+        const all = (window.VaultLuts && window.VaultLuts.list()) || [];
+        const built = all.filter(x => x.isBuiltIn || x.group === 'builtin');
+        const gen = all.filter(x => !x.isBuiltIn && x.group === 'generated');
+        const imp = all.filter(x => !x.isBuiltIn && x.group !== 'generated');
+        const customCount = gen.length + imp.length;
+        const span = btnOpen.querySelector('span');
+        if (span) span.textContent = 'LUTs (' + all.length + ')';
+
+        let html = '';
+        function renderGroup(title, items, badgeLabel) {
+          if (!items.length) return;
+          html += '<div class="lut-sec-lbl">' + esc(title) + ' (' + items.length + ')</div>';
+          items.forEach(item => {
+            html += '<div class="lut-item-card">'
+              + '<div class="lut-item-top">'
+              + '<div class="lut-item-name">' + esc(item.name) + '</div>'
+              + '<span class="lut-item-badge">' + esc(badgeLabel) + ' · ' + esc(fmtKb(item.sizeBytes || 0)) + '</span>'
+              + '</div>';
+            if (!item.isBuiltIn) {
+              html += '<div class="lut-item-acts">'
+                + '<button type="button" class="lut-act-btn" data-lut-act="export" data-lut-id="' + esc(item.id) + '" style="border-color:rgba(16,185,129,0.5); color:var(--emerald);">Export .cube</button>'
+                + '<button type="button" class="lut-act-btn" data-lut-act="rename" data-lut-id="' + esc(item.id) + '" data-lut-name="' + esc(item.name) + '">Rename</button>'
+                + '<button type="button" class="lut-act-btn" data-lut-act="delete" data-lut-id="' + esc(item.id) + '" style="border-color:rgba(219,10,64,0.5); color:#fda4af;">Delete</button>'
+                + '</div>';
+            }
+            html += '</div>';
+          });
+        }
+        renderGroup('Generated Custom .cube LUTs', gen, 'Generated');
+        renderGroup('Imported .cube LUTs', imp, 'Imported');
+        renderGroup('Built-in Log → Rec.709', built, 'Built-in');
+        if (!customCount) {
+          html = '<div style="font-size:11.5px; color:var(--muted); padding:8px 10px; border:1px dashed var(--border-strong); border-radius:8px;">No custom .cube LUTs yet. Tap <strong>+ Import .cube</strong> above or create one in your Cube Generator module.</div>' + html;
+        }
+        listEl.innerHTML = html;
+      }
+
+      btnOpen.addEventListener('click', () => { renderLutLib(); modal.classList.remove('hidden'); });
+      if (btnClose) btnClose.addEventListener('click', () => modal.classList.add('hidden'));
+      modal.addEventListener('click', (e) => { if (e.target === modal) modal.classList.add('hidden'); });
+
+      if (btnImport) {
+        btnImport.addEventListener('click', () => {
+          const inp = document.createElement('input');
+          inp.type = 'file';
+          inp.accept = '.cube,text/plain,*/*';
+          inp.style.display = 'none';
+          document.body.appendChild(inp);
+          inp.addEventListener('change', () => {
+            const f = inp.files && inp.files[0];
+            if (f && window.VaultLuts) {
+              window.VaultLuts.importCubeFile(f, (res) => {
+                if (res && res.ok) {
+                  renderLutLib();
+                  notify('Imported LUT: ' + (res.name || f.name) + ' ✓');
+                } else {
+                  notify((res && res.error) || 'Invalid .cube file');
+                }
+              });
+            }
+            setTimeout(() => { try { inp.remove(); } catch (_) {} }, 400);
+          });
+          inp.click();
+        });
+      }
+
+      listEl.addEventListener('click', (e) => {
+        const btn = e.target && e.target.closest ? e.target.closest('[data-lut-act]') : null;
+        if (!btn || !window.VaultLuts) return;
+        const act = btn.getAttribute('data-lut-act');
+        const id = btn.getAttribute('data-lut-id');
+        if (act === 'export') {
+          const r = window.VaultLuts.exportToStorage(id);
+          notify(r && r.ok ? ('Exported to LUTs/' + (r.name || 'file.cube') + ' ✓') : ((r && r.error) || 'Export failed'));
+        } else if (act === 'rename') {
+          const cur = btn.getAttribute('data-lut-name') || '';
+          const next = window.prompt('Rename .cube LUT:', cur);
+          if (next && next.trim()) {
+            const r = window.VaultLuts.rename(id, next.trim());
+            if (r && r.ok) { renderLutLib(); notify('Renamed LUT ✓'); }
+            else notify((r && r.error) || 'Rename failed');
+          }
+        } else if (act === 'delete') {
+          const r = window.VaultLuts.remove(id);
+          if (r && r.ok) { renderLutLib(); notify('Deleted LUT'); }
+          else notify((r && r.error) || 'Delete failed');
+        }
+      });
+
+      renderLutLib();
+      if (window.VaultLuts && window.VaultLuts.bindAutoSync) window.VaultLuts.bindAutoSync(renderLutLib);
+    })();
+  </script>
+
 </body>
 </html>

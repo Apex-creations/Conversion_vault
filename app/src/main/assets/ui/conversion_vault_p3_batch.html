@@ -2146,12 +2146,12 @@
           </div>
           <div class="field full">
             <label class="lbl-row"><span>Quality Factor (-crf)</span><span class="lbl-right"><span class="field-val-pill">${touched ? ("CRF " + draft.crf) : "—"}</span><button type="button" class="i-btn" data-info="Quality Factor (-crf)">i</button></span></label>
-            <input type="range" min="12" max="34" value="${touched ? draft.crf : 12}" data-mf="crf">
+            <input type="range" min="0" max="34" value="${touched ? draft.crf : 12}" data-mf="crf">
             <span class="field-help">Lower = sharper detail &amp; larger file. CRF 18 is visually lossless for H.264.</span>
           </div>
           <div class="field full">
             <label class="lbl-row"><span>Max Bitrate (-maxrate)</span><span class="lbl-right"><span class="field-val-pill">${touched ? (draft.maxrate + "M (" + (draft.maxrate * 2) + "M buf)") : "—"}</span><button type="button" class="i-btn" data-info="Max Bitrate">i</button></span></label>
-            <input type="range" min="2" max="50" value="${touched ? draft.maxrate : 16}" data-mf="maxrate">
+            <input type="range" min="2" max="160" value="${touched ? draft.maxrate : 16}" data-mf="maxrate">
           </div>
           <div class="field"><label class="lbl-row"><span>Frame Rate (-r FPS)</span><button type="button" class="i-btn" data-info="Frame Rate (-r FPS)" aria-label="Info about Frame Rate (-r FPS)">i</button></label>
             <select data-mf="fps">
@@ -2221,6 +2221,7 @@
               <option value="yuv420p" ${draft.pixfmt === 'yuv420p' ? 'selected' : ''}>yuv420p (8-bit Safe)</option>
               <option value="yuv420p10le" ${draft.pixfmt === 'yuv420p10le' ? 'selected' : ''}>yuv420p10le (10-bit)</option>
               <option value="yuv422p" ${draft.pixfmt === 'yuv422p' ? 'selected' : ''}>yuv422p (4:2:2 Pro)</option>
+              <option value="yuv422p10le" ${draft.pixfmt === 'yuv422p10le' ? 'selected' : ''}>yuv422p10le (10-bit 4:2:2 Studio)</option>
               <option value="tonemap" ${draft.pixfmt === 'tonemap' ? 'selected' : ''}>HDR → SDR Tone Map</option>
             </select>
           </div>

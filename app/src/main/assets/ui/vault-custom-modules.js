@@ -1,5 +1,5 @@
 /* Conversion Vault — Shared Custom Modules Library (Single Source of Truth)
- * Stores user-imported JSON modules persistently via AndroidBridge.getAppState/setAppState + localStorage.
+ * Stores user-imported sandboxed HTML modules persistently via AndroidBridge.getAppState/setAppState + localStorage.
  */
 (function (global) {
   'use strict';
@@ -26,8 +26,9 @@
   function normalizeModule(m) {
     if (!m || typeof m !== 'object') return null;
     const name = String(m.name || m.title || '').trim();
+    const isHtml = m.kind === 'html' || !!m.pluginFile;
     const cmd = String(m.commandTemplate || m.command || m.ffmpegArgs || '').trim();
-    if (!name || !cmd) return null;
+    if (!name || (!isHtml && !cmd)) return null;
     const now = Date.now();
     const rawInputs = Array.isArray(m.inputs) ? m.inputs : [];
     const inputs = rawInputs
@@ -48,9 +49,11 @@
 
     return {
       id: String(m.id || ('cm_' + now + '_' + Math.random().toString(36).slice(2, 6))),
+      kind: isHtml ? 'html' : 'legacy',
+      pluginFile: isHtml ? String(m.pluginFile || '').trim() : '',
       name: name,
       badge: String(m.badge || m.tag || 'Custom').trim().slice(0, 18),
-      description: String(m.description || m.desc || 'Custom FFmpeg module imported from JSON.').trim(),
+      description: String(m.description || m.desc || 'Sandboxed offline HTML Custom Module.').trim(),
       mediaType: String(m.mediaType || 'any').toLowerCase(),
       framePreview: !!m.framePreview,
       outputExt: String(m.outputExt || 'mp4').replace(/^\./, '').toLowerCase() || 'mp4',
@@ -116,10 +119,58 @@
     }
   }
 
+  function scanHtmlClientSafety(html) {
+    const s = String(html || '');
+    if (!s.trim()) return 'Empty HTML file';
+    if (s.length > 2 * 1024 * 1024) return 'HTML file exceeds 2 MB limit';
+    if (/(https?|ftps?|wss?):\/\//i.test(s)) return 'External network URLs are blocked in offline HTML modules';
+    if (/\b(fetch|XMLHttpRequest|WebSocket|sendBeacon|EventSource)\b/i.test(s)) return 'Network APIs are blocked';
+    if (/<\s*(iframe|object|embed|applet)\b/i.test(s)) return 'Embedded frames/objects are blocked';
+    if (/<\s*script[^>]+\bsrc\s*=/i.test(s)) return 'External script sources are blocked';
+    if (/\b(eval\s*\(|new\s+Function\s*\(|document\.write\s*\()/i.test(s)) return 'Dynamic code execution is blocked';
+    return null;
+  }
+
+  function importHtml(filename, rawHtml) {
+    const err = scanHtmlClientSafety(rawHtml);
+    if (err) return { ok: false, added: 0, error: '🛡️ Blocked unsafe HTML: ' + err };
+    let saved = null;
+    if (global.AndroidBridge && typeof global.AndroidBridge.saveHtmlPlugin === 'function') {
+      try {
+        saved = JSON.parse(global.AndroidBridge.saveHtmlPlugin(String(filename || 'custom_tool.html'), String(rawHtml)) || '{}');
+      } catch (_) {
+        return { ok: false, added: 0, error: 'Failed to save HTML module' };
+      }
+      if (!saved || !saved.ok) return { ok: false, added: 0, error: (saved && saved.error) || 'Blocked unsafe HTML module' };
+    } else {
+      const base = String(filename || 'custom_tool.html').replace(/\.html?$/i, '').replace(/[^a-zA-Z0-9_-]/g, '_');
+      saved = { ok: true, id: 'html_' + base, pluginFile: base + '.html', name: base.replace(/_/g, ' '), badge: 'HTML Tool', description: 'Sandboxed offline HTML Custom Module.' };
+    }
+    const mod = normalizeModule({
+      id: saved.id,
+      kind: 'html',
+      pluginFile: saved.pluginFile,
+      name: saved.name,
+      badge: saved.badge || 'HTML Tool',
+      description: saved.description || 'Sandboxed offline HTML Custom Module.',
+      createdAt: Date.now()
+    });
+    const existing = list();
+    const idx = existing.findIndex(x => x.id === mod.id);
+    if (idx >= 0) existing[idx] = mod; else existing.push(mod);
+    writeAll(existing);
+    return { ok: true, added: 1, modules: [mod] };
+  }
+
   function remove(id) {
     const sid = String(id || '');
     if (!sid) return { ok: false };
-    const next = list().filter(m => m.id !== sid);
+    const cur = list();
+    const target = cur.find(m => m.id === sid);
+    if (target && target.pluginFile && global.AndroidBridge && typeof global.AndroidBridge.deleteHtmlPlugin === 'function') {
+      try { global.AndroidBridge.deleteHtmlPlugin(target.pluginFile); } catch (_) {}
+    }
+    const next = cur.filter(m => m.id !== sid);
     writeAll(next);
     return { ok: true };
   }
@@ -128,6 +179,11 @@
     const set = new Set((Array.isArray(ids) ? ids : []).map(x => String(x || '')));
     if (!set.size) return { ok: false, removed: 0 };
     const cur = list();
+    cur.forEach(m => {
+      if (set.has(m.id) && m.pluginFile && global.AndroidBridge && typeof global.AndroidBridge.deleteHtmlPlugin === 'function') {
+        try { global.AndroidBridge.deleteHtmlPlugin(m.pluginFile); } catch (_) {}
+      }
+    });
     const next = cur.filter(m => !set.has(m.id));
     writeAll(next);
     return { ok: true, removed: cur.length - next.length };
@@ -231,6 +287,7 @@
     list,
     getById,
     importJson,
+    importHtml,
     remove,
     removeMany,
     update,

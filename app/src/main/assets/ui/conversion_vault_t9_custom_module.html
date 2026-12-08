@@ -44,17 +44,20 @@
       --gold-text: #a16207;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%; overflow: hidden; overscroll-behavior: none;
+    }
     body {
       background: var(--bg); color: var(--text); font-family: var(--sans);
-      font-size: 13.5px; line-height: 1.45; min-height: 100vh; display: flex; justify-content: center;
+      font-size: 13.5px; line-height: 1.45; height: 100dvh; display: flex; justify-content: center;
     }
     .app-frame {
-      width: 100%; max-width: 540px; min-height: 100vh; display: flex; flex-direction: column;
-      background: var(--bg); position: relative; padding-bottom: 86px;
+      width: 100%; max-width: 540px; height: 100dvh; display: flex; flex-direction: column;
+      background: var(--bg); position: relative; overflow: hidden;
     }
     @media (min-width: 600px) { .app-frame { border-left: 1px solid var(--border); border-right: 1px solid var(--border); } }
     .app-bar {
-      position: sticky; top: 0; z-index: 30; background: var(--bg); border-bottom: 1px solid var(--border);
+      flex: 0 0 auto; z-index: 30; background: var(--bg); border-bottom: 1px solid var(--border);
       padding: 12px 16px; display: flex; align-items: center; gap: 10px;
     }
     .back-btn {
@@ -76,58 +79,59 @@
     }
     .mod-desc { font-size: 12.5px; color: var(--muted); line-height: 1.5; }
     .pick-row { display: grid; grid-template-columns: 1fr; gap: 8px; }
-    .content { padding-right: 30px !important; touch-action: pan-y; }
-    .card, .field, #cm-inputs-wrap { touch-action: pan-y; }
-    .cm-locked {
-      opacity: 0.42 !important;
-      filter: grayscale(0.85) !important;
-      pointer-events: none !important;
-      transition: opacity 0.2s ease, filter 0.2s ease;
+    .pinned-preview-zone {
+      flex: 0 0 auto;
+      z-index: 25;
+      background: var(--bg);
+      padding: 8px 12px 10px;
+      border-bottom: 1px solid var(--border);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42);
     }
+    .pinned-preview-zone.hidden { display: none !important; }
     #cm-frame-card {
-      position: sticky;
-      top: 58px;
-      z-index: 35;
-      background: var(--surface);
-      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.52);
+      padding: 9px 11px;
+      gap: 7px;
+      margin: 0;
     }
     #cm-frame-card .frame-stage {
-      max-height: 188px;
+      aspect-ratio: 16 / 9;
+      max-height: 28vh;
+      min-height: 132px;
     }
     #cm-frame-card.compact-scrub .frame-scrub-row,
     #cm-frame-card.compact-scrub .frame-step-row {
       display: none !important;
     }
-    .cm-scroll-rail {
-      position: fixed;
-      top: 66px;
-      bottom: 84px;
-      right: 3px;
-      width: 22px;
-      z-index: 60;
-      display: flex;
-      justify-content: center;
-      touch-action: none;
-      user-select: none;
-      cursor: ns-resize;
+    .content {
+      flex: 1 1 auto !important;
+      min-height: 0 !important;
+      overflow-y: auto !important;
+      overflow-x: hidden !important;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior-y: contain;
+      padding: 12px 14px 28px !important;
+      touch-action: pan-y;
     }
-    .cm-scroll-track {
-      width: 6px;
-      height: 100%;
-      border-radius: 999px;
-      background: rgba(148, 163, 184, 0.18);
-      position: relative;
+    .content::-webkit-scrollbar { width: 4px; }
+    .content::-webkit-scrollbar-track { background: transparent; }
+    .content::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 999px; }
+    .card, .field, #cm-inputs-wrap { touch-action: pan-y; }
+    /* Give sliders breathing room on left/right so thumb swipes scroll cleanly without grabbing sliders */
+    .field input[type="range"] {
+      width: calc(100% - 20px) !important;
+      margin: 2px 10px !important;
+      height: 26px !important;
+      padding: 0 !important;
+      border: none !important;
+      background: transparent !important;
+      accent-color: var(--crimson);
+      touch-action: pan-x;
     }
-    .cm-scroll-thumb {
-      position: absolute;
-      left: -3px;
-      width: 12px;
-      min-height: 44px;
-      border-radius: 999px;
-      background: linear-gradient(180deg, var(--crimson), #ff4d79);
-      border: 1px solid rgba(255, 255, 255, 0.35);
-      box-shadow: 0 2px 10px rgba(219, 10, 64, 0.45);
-      top: 0;
+    .cm-locked {
+      opacity: 0.42 !important;
+      filter: grayscale(0.85) !important;
+      pointer-events: none !important;
+      transition: opacity 0.2s ease, filter 0.2s ease;
     }
     .btn-pick {
       padding: 10px 12px; border-radius: 9px; border: 1px solid rgba(219, 10, 64, 0.5);
@@ -156,9 +160,8 @@
       border: 1px solid var(--border); border-radius: 8px; padding: 9px 10px; word-break: break-all; line-height: 1.5;
     }
     .bottom-bar {
-      position: fixed; bottom: 0; left: 50%; transform: translateX(-50%);
-      width: 100%; max-width: 540px; background: var(--surface); border-top: 1px solid var(--border);
-      padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; gap: 10px; z-index: 40;
+      flex: 0 0 auto; width: 100%; background: var(--surface); border-top: 1px solid var(--border);
+      padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; gap: 10px; z-index: 40;
     }
     .btn-run {
       flex: 1; padding: 11px 16px; border-radius: 9px; border: 1px solid var(--crimson);
@@ -238,22 +241,8 @@
       </div>
     </header>
 
-    <main class="content">
-      <section class="card red-accent">
-        <div class="card-k">Module Details</div>
-        <div class="mod-desc" id="cm-desc">Loading custom module...</div>
-      </section>
-
-      <section class="card">
-        <div class="card-k">1. Select Input File</div>
-        <div class="pick-row">
-          <button type="button" id="btn-cm-pick-one" class="btn-pick">+ Pick File</button>
-        </div>
-        <div class="file-list" id="cm-files-list"></div>
-      </section>
-
-
-      <section class="card red-accent hidden cm-locked" id="cm-frame-card">
+    <div id="cm-pinned-zone" class="pinned-preview-zone hidden">
+      <section class="card red-accent cm-locked" id="cm-frame-card">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
           <div style="display:flex; align-items:center; gap:6px;">
             <div class="card-k">Live Frame Preview</div>
@@ -284,6 +273,24 @@
           <button type="button" class="btn-step" data-step-ms="5000">+5s</button>
         </div>
       </section>
+    </div>
+
+    <main class="content">
+      <section class="card red-accent">
+        <div class="card-k">Module Details</div>
+        <div class="mod-desc" id="cm-desc">Loading custom module...</div>
+      </section>
+
+      <section class="card">
+        <div class="card-k">1. Select Input File</div>
+        <div class="pick-row">
+          <button type="button" id="btn-cm-pick-one" class="btn-pick">+ Pick File</button>
+        </div>
+        <div class="file-list" id="cm-files-list"></div>
+      </section>
+
+
+
 
       <section class="card hidden cm-locked" id="cm-inputs-card">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
@@ -467,8 +474,17 @@
       }
 
       if (mod && mod.framePreview) {
+        const pz = document.getElementById('cm-pinned-zone');
+        if (pz) pz.classList.remove('hidden');
         const fc = document.getElementById('cm-frame-card');
         if (fc) fc.classList.remove('hidden');
+        const scrubBtn = document.getElementById('btn-cm-scrub-toggle');
+        if (scrubBtn && fc) {
+          scrubBtn.addEventListener('click', () => {
+            const isCompact = fc.classList.toggle('compact-scrub');
+            scrubBtn.textContent = isCompact ? 'Show Scrub ▾' : 'Hide Scrub ▴';
+          });
+        }
         const sl = document.getElementById('cm-frame-slider');
         if (sl) {
           sl.addEventListener('input', () => {
@@ -822,84 +838,6 @@
   </script>
 
 
-  <div id="cm-scroll-rail" class="cm-scroll-rail" aria-label="Drag to scroll">
-    <div class="cm-scroll-track" id="cm-scroll-track">
-      <div class="cm-scroll-thumb" id="cm-scroll-thumb"></div>
-    </div>
-  </div>
-  <script>
-    (function initScrollRailAndStickyToggle() {
-      const rail = document.getElementById('cm-scroll-rail');
-      const track = document.getElementById('cm-scroll-track');
-      const thumb = document.getElementById('cm-scroll-thumb');
-      const scrubBtn = document.getElementById('btn-cm-scrub-toggle');
-      const frameCard = document.getElementById('cm-frame-card');
-
-      if (scrubBtn && frameCard) {
-        scrubBtn.addEventListener('click', () => {
-          const isCompact = frameCard.classList.toggle('compact-scrub');
-          scrubBtn.textContent = isCompact ? 'Show Scrub ▾' : 'Hide Scrub ▴';
-        });
-      }
-
-      if (!rail || !track || !thumb) return;
-      let dragging = false;
-
-      function syncThumb() {
-        const docH = Math.max(document.documentElement.scrollHeight, document.body.scrollHeight);
-        const winH = window.innerHeight || 1;
-        const maxScroll = Math.max(0, docH - winH);
-        const trackH = track.clientHeight || 1;
-        if (maxScroll <= 10) {
-          rail.style.opacity = '0.25';
-          thumb.style.height = trackH + 'px';
-          thumb.style.top = '0px';
-          return;
-        }
-        rail.style.opacity = '1';
-        const thumbH = Math.max(44, Math.min(trackH * 0.55, (winH / docH) * trackH));
-        const pct = Math.max(0, Math.min(1, (window.scrollY || window.pageYOffset || 0) / maxScroll));
-        thumb.style.height = Math.round(thumbH) + 'px';
-        thumb.style.top = Math.round(pct * (trackH - thumbH)) + 'px';
-      }
-
-      function scrollToClientY(clientY) {
-        const rect = track.getBoundingClientRect();
-        const thumbH = thumb.offsetHeight || 44;
-        const usable = Math.max(1, rect.height - thumbH);
-        const rel = Math.max(0, Math.min(1, (clientY - rect.top - thumbH / 2) / usable));
-        const docH = Math.max(document.documentElement.scrollHeight, document.body.scrollHeight);
-        const maxScroll = Math.max(0, docH - (window.innerHeight || 1));
-        window.scrollTo(0, Math.round(rel * maxScroll));
-      }
-
-      rail.addEventListener('pointerdown', (e) => {
-        dragging = true;
-        if (rail.setPointerCapture) try { rail.setPointerCapture(e.pointerId); } catch (_) {}
-        scrollToClientY(e.clientY);
-        e.preventDefault();
-      });
-      rail.addEventListener('pointermove', (e) => {
-        if (!dragging) return;
-        scrollToClientY(e.clientY);
-        e.preventDefault();
-      });
-      rail.addEventListener('pointerup', () => { dragging = false; });
-      rail.addEventListener('pointercancel', () => { dragging = false; });
-      rail.addEventListener('touchstart', (e) => {
-        if (e.touches && e.touches[0]) { dragging = true; scrollToClientY(e.touches[0].clientY); e.preventDefault(); }
-      }, { passive: false });
-      rail.addEventListener('touchmove', (e) => {
-        if (dragging && e.touches && e.touches[0]) { scrollToClientY(e.touches[0].clientY); e.preventDefault(); }
-      }, { passive: false });
-      rail.addEventListener('touchend', () => { dragging = false; });
-
-      window.addEventListener('scroll', syncThumb, { passive: true });
-      window.addEventListener('resize', syncThumb, { passive: true });
-      setTimeout(syncThumb, 120);
-      setTimeout(syncThumb, 500);
-    })();
-  </script>
 
 </body>
 </html>

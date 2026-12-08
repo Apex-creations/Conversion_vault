@@ -3487,6 +3487,34 @@ class AndroidBridge(
 
 
     @JavascriptInterface
+    fun exportVaultBackupHtml(baseName: String, content: String): String {
+        return try {
+            val safeBase = baseName.replace(Regex("[^a-zA-Z0-9_-]"), "_").ifBlank { "conversion_vault_backup" }.take(48)
+            val dir = VaultStorageManager.getModuleDir(context, "Backups")
+            val target = VaultStorageManager.resolveNonConflictingFile(dir, safeBase, "html")
+            target.writeText(content)
+            try { MediaScannerConnection.scanFile(context, arrayOf(target.absolutePath), null, null) } catch (_: Throwable) {}
+            JSONObject().put("ok", true).put("path", target.absolutePath).put("name", target.name).toString()
+        } catch (t: Throwable) {
+            JSONObject().put("ok", false).put("error", "${t.javaClass.simpleName}: ${t.message}").toString()
+        }
+    }
+
+    @JavascriptInterface
+    fun exportHtmlPluginFile(baseName: String, content: String): String {
+        return try {
+            val safeBase = baseName.replace(Regex("[^a-zA-Z0-9_-]"), "_").ifBlank { "custom_module" }.take(48)
+            val dir = VaultStorageManager.getModuleDir(context, "CustomModules")
+            val target = VaultStorageManager.resolveNonConflictingFile(dir, safeBase, "html")
+            target.writeText(content)
+            try { MediaScannerConnection.scanFile(context, arrayOf(target.absolutePath), null, null) } catch (_: Throwable) {}
+            JSONObject().put("ok", true).put("path", target.absolutePath).put("name", target.name).toString()
+        } catch (t: Throwable) {
+            JSONObject().put("ok", false).put("error", "${t.javaClass.simpleName}: ${t.message}").toString()
+        }
+    }
+
+    @JavascriptInterface
     fun exportVaultBackupJson(baseName: String, content: String): String {
         return try {
             val safeBase = baseName.replace(Regex("[^a-zA-Z0-9_-]"), "_").ifBlank { "conversion_vault_backup" }.take(48)
@@ -3810,6 +3838,25 @@ class AndroidBridge(
                             .put("name", label)
                             .put("path", f.absolutePath)
                             .put("isBuiltIn", true)
+                            .put("group", "builtin")
+                            .put("sizeBytes", f.length())
+                    )
+                }
+            }
+            val genDir = File(lutRoot, "generated")
+            if (genDir.exists() && genDir.isDirectory) {
+                val files = genDir.listFiles()?.filter { it.isFile && it.name.lowercase(Locale.US).endsWith(".cube") }
+                    ?.sortedByDescending { it.lastModified() } ?: emptyList()
+                for (f in files) {
+                    val cleanLabel = f.nameWithoutExtension.replace("_", " ").trim().ifBlank { f.name }
+                    arr.put(
+                        JSONObject()
+                            .put("id", "generated:${f.name}")
+                            .put("name", cleanLabel)
+                            .put("path", f.absolutePath)
+                            .put("isBuiltIn", false)
+                            .put("group", "generated")
+                            .put("sizeBytes", f.length())
                     )
                 }
             }
@@ -3822,9 +3869,11 @@ class AndroidBridge(
                     arr.put(
                         JSONObject()
                             .put("id", "custom:${f.name}")
-                            .put("name", "$cleanLabel (.cube)")
+                            .put("name", cleanLabel)
                             .put("path", f.absolutePath)
                             .put("isBuiltIn", false)
+                            .put("group", "imported")
+                            .put("sizeBytes", f.length())
                     )
                 }
             }
@@ -3847,21 +3896,23 @@ class AndroidBridge(
                 "dji_dlogm" to "dji_dlogm_rec709.cube",
                 "canon_clog3" to "canon_clog3_rec709.cube"
             )
-            val target = if (builtInMap.containsKey(key)) {
-                File(lutRoot, builtInMap[key]!!)
-            } else if (key.startsWith("custom:")) {
-                val safeName = File(key.removePrefix("custom:")).name
-                    .replace(Regex("[^a-zA-Z0-9._-]"), "_")
-                File(File(lutRoot, "custom"), safeName)
-            } else {
-                return ""
+            val target = when {
+                builtInMap.containsKey(key) -> File(lutRoot, builtInMap[key]!!)
+                key.startsWith("generated:") -> {
+                    val safeName = File(key.removePrefix("generated:")).name.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                    File(File(lutRoot, "generated"), safeName)
+                }
+                key.startsWith("custom:") -> {
+                    val safeName = File(key.removePrefix("custom:")).name.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                    File(File(lutRoot, "custom"), safeName)
+                }
+                else -> return ""
             }
             if (target.exists() && target.isFile && target.length() > 0L) target.absolutePath else ""
         } catch (_: Throwable) {
             ""
         }
     }
-
 
     @JavascriptInterface
     fun readLutContent(lutKey: String): String {
@@ -3876,8 +3927,7 @@ class AndroidBridge(
         }
     }
 
-    @JavascriptInterface
-    fun saveCustomLut(filename: String, content: String): String {
+    private fun writeLutToSubdir(subdir: String, prefix: String, filename: String, content: String): String {
         return try {
             if (content.length > 15 * 1024 * 1024) {
                 return JSONObject().put("ok", false).put("error", "LUT file exceeds 15 MB limit").toString()
@@ -3888,8 +3938,8 @@ class AndroidBridge(
                 return JSONObject().put("ok", false).put("error", "Not a valid .cube LUT (missing LUT_3D_SIZE)").toString()
             }
             val lutRoot = ensureBundledLutsExtracted()
-            val customDir = File(lutRoot, "custom")
-            if (!customDir.exists()) customDir.mkdirs()
+            val dir = File(lutRoot, subdir)
+            if (!dir.exists()) dir.mkdirs()
             val rawBase = File(filename).nameWithoutExtension
                 .replace(Regex("[^a-zA-Z0-9_-]"), "_")
                 .replace(Regex("_+"), "_")
@@ -3897,12 +3947,12 @@ class AndroidBridge(
                 .ifBlank { "custom_lut" }
                 .take(48)
             val safeName = "$rawBase.cube"
-            val target = File(customDir, safeName)
+            val target = File(dir, safeName)
             target.writeText(content.replace("\r\n", "\n").replace("\r", "\n"))
-            val label = rawBase.replace("_", " ").trim() + " (.cube)"
+            val label = rawBase.replace("_", " ").trim()
             JSONObject()
                 .put("ok", true)
-                .put("id", "custom:$safeName")
+                .put("id", "$prefix:$safeName")
                 .put("name", label)
                 .put("path", target.absolutePath)
                 .toString()
@@ -3912,13 +3962,61 @@ class AndroidBridge(
     }
 
     @JavascriptInterface
+    fun saveCustomLut(filename: String, content: String): String =
+        writeLutToSubdir("custom", "custom", filename, content)
+
+    @JavascriptInterface
+    fun saveGeneratedLut(filename: String, content: String): String =
+        writeLutToSubdir("generated", "generated", filename, content)
+
+    @JavascriptInterface
+    fun renameCustomLut(lutId: String, newName: String): String {
+        return try {
+            val prefix = when {
+                lutId.startsWith("generated:") -> "generated"
+                lutId.startsWith("custom:") -> "custom"
+                else -> return JSONObject().put("ok", false).put("error", "Cannot rename built-in LUT").toString()
+            }
+            val oldSafe = File(lutId.substringAfter(":")).name.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            val newBase = newName.trim().replace(Regex("[^a-zA-Z0-9_-]"), "_").replace(Regex("_+"), "_").trim('_').take(48)
+            if (newBase.isBlank()) return JSONObject().put("ok", false).put("error", "Invalid name").toString()
+            val dir = File(File(context.filesDir, "luts"), prefix)
+            val oldFile = File(dir, oldSafe)
+            val newFile = File(dir, "$newBase.cube")
+            if (!oldFile.exists()) return JSONObject().put("ok", false).put("error", "LUT not found").toString()
+            val renamed = oldFile.renameTo(newFile)
+            JSONObject().put("ok", renamed).put("id", "$prefix:${newFile.name}").put("name", newBase.replace("_", " ")).toString()
+        } catch (t: Throwable) {
+            JSONObject().put("ok", false).put("error", "${t.javaClass.simpleName}: ${t.message}").toString()
+        }
+    }
+
+    @JavascriptInterface
+    fun exportLutToStorage(lutId: String): String {
+        return try {
+            val srcPath = resolveLutPath(lutId)
+            if (srcPath.isBlank()) return JSONObject().put("ok", false).put("error", "LUT not found").toString()
+            val src = File(srcPath)
+            val outDir = VaultStorageManager.getModuleDir(context, "LUTs")
+            val target = VaultStorageManager.resolveNonConflictingFile(outDir, src.nameWithoutExtension, "cube")
+            src.copyTo(target, overwrite = true)
+            try { MediaScannerConnection.scanFile(context, arrayOf(target.absolutePath), null, null) } catch (_: Throwable) {}
+            JSONObject().put("ok", true).put("path", target.absolutePath).put("name", target.name).toString()
+        } catch (t: Throwable) {
+            JSONObject().put("ok", false).put("error", "${t.javaClass.simpleName}: ${t.message}").toString()
+        }
+    }
+
+    @JavascriptInterface
     fun deleteCustomLut(lutId: String): String {
         return try {
-            if (!lutId.startsWith("custom:")) {
-                return JSONObject().put("ok", false).put("error", "Cannot delete built-in LUT").toString()
+            val prefix = when {
+                lutId.startsWith("generated:") -> "generated"
+                lutId.startsWith("custom:") -> "custom"
+                else -> return JSONObject().put("ok", false).put("error", "Cannot delete built-in LUT").toString()
             }
-            val safeName = File(lutId.removePrefix("custom:")).name.replace(Regex("[^a-zA-Z0-9._-]"), "_")
-            val target = File(File(context.filesDir, "luts/custom"), safeName)
+            val safeName = File(lutId.substringAfter(":")).name.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            val target = File(File(File(context.filesDir, "luts"), prefix), safeName)
             val deleted = target.exists() && target.delete()
             JSONObject().put("ok", deleted).toString()
         } catch (t: Throwable) {
@@ -3926,6 +4024,127 @@ class AndroidBridge(
         }
     }
 
+    @JavascriptInterface
+    fun exportCustomLutsBackupJson(): String {
+        return try {
+            val lutRoot = ensureBundledLutsExtracted()
+            val arr = JSONArray()
+            for (sub in listOf("generated", "custom")) {
+                val dir = File(lutRoot, sub)
+                if (!dir.exists()) continue
+                dir.listFiles()?.filter { it.isFile && it.name.lowercase(Locale.US).endsWith(".cube") && it.length() <= 3 * 1024 * 1024 }
+                    ?.forEach { f ->
+                        arr.put(
+                            JSONObject()
+                                .put("group", sub)
+                                .put("filename", f.name)
+                                .put("content", f.readText())
+                        )
+                    }
+            }
+            arr.toString()
+        } catch (_: Throwable) {
+            "[]"
+        }
+    }
+
+    @JavascriptInterface
+    fun importCustomLutsBackupJson(jsonArrStr: String): String {
+        return try {
+            val arr = JSONArray(jsonArrStr)
+            var count = 0
+            for (i in 0 until arr.length()) {
+                val item = arr.optJSONObject(i) ?: continue
+                val grp = if (item.optString("group") == "generated") "generated" else "custom"
+                val fn = item.optString("filename", "restored_lut.cube")
+                val ct = item.optString("content", "")
+                if (ct.isBlank()) continue
+                val r = JSONObject(writeLutToSubdir(grp, grp, fn, ct))
+                if (r.optBoolean("ok", false)) count++
+            }
+            JSONObject().put("ok", true).put("added", count).toString()
+        } catch (t: Throwable) {
+            JSONObject().put("ok", false).put("error", "${t.javaClass.simpleName}: ${t.message}").toString()
+        }
+    }
+
+    // === Sandboxed Offline HTML Custom Modules (replaces JSON custom modules) ===
+    private fun scanHtmlPluginSafety(html: String): String? {
+        if (html.length > 2 * 1024 * 1024) return "HTML plugin exceeds 2 MB limit"
+        val checks = listOf(
+            Regex("(?i)(https?|ftps?|wss?)://") to "External network URLs are blocked in offline HTML plugins",
+            Regex("(?i)\b(fetch|XMLHttpRequest|WebSocket|sendBeacon|EventSource)\b") to "Network APIs are blocked in offline HTML plugins",
+            Regex("(?i)<\s*(iframe|object|embed|applet)\b") to "Embedded frames/objects are blocked",
+            Regex("(?i)<\s*script[^>]+\bsrc\s*=") to "External script sources are blocked",
+            Regex("(?i)\b(eval\s*\(|new\s+Function\s*\(|document\.write\s*\()") to "Dynamic code execution (eval/Function/document.write) is blocked",
+            Regex("(?i)\b(clearHistory|resetSettings|saveSettings|deletePreset|deleteAll)\b") to "Restricted system bridge calls are blocked"
+        )
+        for ((rx, msg) in checks) {
+            if (rx.containsMatchIn(html)) return msg
+        }
+        return null
+    }
+
+    @JavascriptInterface
+    fun saveHtmlPlugin(filename: String, htmlContent: String): String {
+        return try {
+            val err = scanHtmlPluginSafety(htmlContent)
+            if (err != null) return JSONObject().put("ok", false).put("error", "🛡️ Blocked unsafe HTML: $err").toString()
+            val dir = File(context.filesDir, "html_plugins").apply { if (!exists()) mkdirs() }
+            val rawBase = File(filename).nameWithoutExtension
+                .replace(Regex("[^a-zA-Z0-9_-]"), "_")
+                .replace(Regex("_+"), "_")
+                .trim('_')
+                .ifBlank { "custom_tool" }
+                .take(44)
+            val safeFile = "$rawBase.html"
+            val cspTag = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'self' 'unsafe-inline' data: blob:; connect-src 'none';\">"
+            val hardened = if (htmlContent.contains("Content-Security-Policy", ignoreCase = true)) {
+                htmlContent
+            } else if (htmlContent.contains("<head>", ignoreCase = true)) {
+                htmlContent.replaceFirst(Regex("(?i)<head>"), "<head>\n  $cspTag")
+            } else {
+                "$cspTag\n$htmlContent"
+            }
+            val target = File(dir, safeFile)
+            target.writeText(hardened)
+
+            val titleMatch = Regex("(?is)<title>(.*?)</title>").find(htmlContent)?.groupValues?.getOrNull(1)?.trim()
+            val descMatch = Regex("(?i)<meta\s+name=["']description["']\s+content=["']([^"']+)["']").find(htmlContent)?.groupValues?.getOrNull(1)?.trim()
+            val badgeMatch = Regex("(?i)<meta\s+name=["']cv-badge["']\s+content=["']([^"']+)["']").find(htmlContent)?.groupValues?.getOrNull(1)?.trim()
+
+            JSONObject()
+                .put("ok", true)
+                .put("id", "html_$rawBase")
+                .put("pluginFile", safeFile)
+                .put("name", titleMatch?.ifBlank { null } ?: rawBase.replace("_", " "))
+                .put("badge", badgeMatch?.ifBlank { null } ?: "HTML Tool")
+                .put("description", descMatch?.ifBlank { null } ?: "Sandboxed offline HTML Custom Module.")
+                .toString()
+        } catch (t: Throwable) {
+            JSONObject().put("ok", false).put("error", "${t.javaClass.simpleName}: ${t.message}").toString()
+        }
+    }
+
+    @JavascriptInterface
+    fun readHtmlPlugin(pluginFile: String): String {
+        return try {
+            val safe = File(pluginFile).name.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            val f = File(File(context.filesDir, "html_plugins"), safe)
+            if (f.exists() && f.isFile && f.length() <= 2 * 1024 * 1024) f.readText() else ""
+        } catch (_: Throwable) { "" }
+    }
+
+    @JavascriptInterface
+    fun deleteHtmlPlugin(pluginFile: String): String {
+        return try {
+            val safe = File(pluginFile).name.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            val f = File(File(context.filesDir, "html_plugins"), safe)
+            JSONObject().put("ok", f.exists() && f.delete()).toString()
+        } catch (t: Throwable) {
+            JSONObject().put("ok", false).put("error", "${t.javaClass.simpleName}: ${t.message}").toString()
+        }
+    }
 
     @JavascriptInterface
     fun getDeepCodecReport(): String {

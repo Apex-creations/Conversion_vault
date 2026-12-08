@@ -157,8 +157,10 @@ class MainActivity : AppCompatActivity() {
 
         requestRequiredPermissions()
 
+        val htmlPluginDir = File(filesDir, "html_plugins").apply { if (!exists()) mkdirs() }
         assetLoader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .addPathHandler("/plugins/", WebViewAssetLoader.InternalStoragePathHandler(this, htmlPluginDir))
             .build()
 
         webView = WebView(this).apply {
@@ -392,6 +394,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     fun loadUiPage(filename: String) {
+        if (filename.startsWith("plugin:")) {
+            val cleanPlug = filename.removePrefix("plugin:").substringAfterLast('/')
+                .replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            webView.loadUrl("https://appassets.androidplatform.net/plugins/$cleanPlug")
+            return
+        }
         val clean = filename.substringAfterLast('/')
         webView.loadUrl("https://appassets.androidplatform.net/assets/ui/$clean")
     }

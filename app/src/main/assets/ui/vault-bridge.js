@@ -3579,6 +3579,8 @@
       // 9. Selective Full Vault Backup & Restore (ONLY exports & imports checked categories)
       const chkBakSettings = document.getElementById('chk-bak-settings');
       const chkBakPresets = document.getElementById('chk-bak-presets');
+      const chkBakLuts = document.getElementById('chk-bak-luts');
+      const lblBakLutSub = document.getElementById('lbl-bak-lut-sub');
       const chkBakWorkflows = document.getElementById('chk-bak-workflows');
       const chkBakCustomModules = document.getElementById('chk-bak-custom-modules');
       const lblBakCmSub = document.getElementById('lbl-bak-cm-sub');
@@ -3592,20 +3594,22 @@
         const n = (window.VaultCustomModules && typeof window.VaultCustomModules.list === 'function')
           ? window.VaultCustomModules.list().length
           : 0;
-        lblBakCmSub.textContent = 'All installed custom JSON modules & command templates (' + n + ' installed)';
+        lblBakCmSub.textContent = 'All installed sandboxed HTML custom modules (' + n + ' installed)';
+        if (lblBakLutSub && window.VaultLuts) { const ln = window.VaultLuts.list().filter(x => !x.isBuiltIn).length; lblBakLutSub.textContent = 'All generated & imported custom .cube LUTs (' + ln + ' saved)'; }
       }
 
       function updateBackupSelectionBadge() {
         const cnt = (chkBakSettings && chkBakSettings.checked ? 1 : 0)
           + (chkBakPresets && chkBakPresets.checked ? 1 : 0)
+          + (chkBakLuts && chkBakLuts.checked ? 1 : 0)
           + (chkBakWorkflows && chkBakWorkflows.checked ? 1 : 0)
           + (chkBakCustomModules && chkBakCustomModules.checked ? 1 : 0);
         if (badgeBakSel) {
-          badgeBakSel.textContent = cnt + '/4 SELECTED';
+          badgeBakSel.textContent = cnt + '/5 SELECTED';
           badgeBakSel.className = 'cap-badge ' + (cnt > 0 ? 'cb-ok' : 'cb-warn');
         }
       }
-      [chkBakSettings, chkBakPresets, chkBakWorkflows, chkBakCustomModules].forEach(chk => {
+      [chkBakSettings, chkBakPresets, chkBakLuts, chkBakWorkflows, chkBakCustomModules].forEach(chk => {
         if (chk) chk.addEventListener('change', updateBackupSelectionBadge);
       });
       refreshBackupCmCount();
@@ -3616,9 +3620,10 @@
           e.preventDefault(); e.stopImmediatePropagation();
           const incSettings = !!(chkBakSettings && chkBakSettings.checked);
           const incPresets = !!(chkBakPresets && chkBakPresets.checked);
+          const incLuts = !!(chkBakLuts && chkBakLuts.checked);
           const incWorkflows = !!(chkBakWorkflows && chkBakWorkflows.checked);
           const incCustomModules = !!(chkBakCustomModules && chkBakCustomModules.checked);
-          if (!incSettings && !incPresets && !incWorkflows && !incCustomModules) {
+          if (!incSettings && !incPresets && !incLuts && !incWorkflows && !incCustomModules) {
             toast('Select at least one category to export');
             return;
           }
@@ -3626,7 +3631,7 @@
           const bundle = {
             format: 'conversion_vault_backup_v1',
             exportedAt: new Date().toISOString(),
-            included: { settings: incSettings, presets: incPresets, workflows: incWorkflows, customModules: incCustomModules }
+            included: { settings: incSettings, presets: incPresets, customLuts: incLuts, workflows: incWorkflows, customModules: incCustomModules }
           };
           if (incSettings) {
             let stObj = {};
@@ -3652,25 +3657,59 @@
             bundle.presets = Array.isArray(prArr) ? prArr : [];
             exportedLabels.push('Presets');
           }
+          if (incLuts) {
+            let lutArr = [];
+            try {
+              if (hasBridge && typeof window.AndroidBridge.exportCustomLutsBackupJson === 'function') {
+                lutArr = JSON.parse(window.AndroidBridge.exportCustomLutsBackupJson() || '[]');
+              }
+            } catch (_) {}
+            bundle.customLuts = Array.isArray(lutArr) ? lutArr : [];
+            exportedLabels.push('LUTs');
+          }
           if (incWorkflows) {
             bundle.workflows = window.VaultWorkflows ? window.VaultWorkflows.listActive() : getSavedWorkflows();
             exportedLabels.push('Workflows');
           }
           if (incCustomModules) {
-            bundle.customModules = (window.VaultCustomModules && typeof window.VaultCustomModules.list === 'function')
+            const mods = (window.VaultCustomModules && typeof window.VaultCustomModules.list === 'function')
               ? window.VaultCustomModules.list()
               : [];
+            bundle.customModules = mods.map(m => {
+              const copy = Object.assign({}, m);
+              if (copy.kind === 'html' && copy.pluginFile && hasBridge && typeof window.AndroidBridge.readHtmlPlugin === 'function') {
+                try { copy.htmlContent = window.AndroidBridge.readHtmlPlugin(copy.pluginFile) || ''; } catch (_) {}
+              }
+              return copy;
+            });
             exportedLabels.push('Custom Modules');
           }
           const nowD = new Date();
           const dTag = String(nowD.getFullYear()) + String(nowD.getMonth() + 1).padStart(2, '0') + String(nowD.getDate()).padStart(2, '0');
           const baseName = 'conversion_vault_backup_' + dTag;
-          const jsonStr = JSON.stringify(bundle, null, 2);
-          if (hasBridge && typeof window.AndroidBridge.exportVaultBackupJson === 'function') {
+          const safePayload = JSON.stringify(bundle, null, 2).replace(/<\/script/gi, '<\\/script');
+          const summaryRows = [
+            incSettings ? '<li><strong>App Settings</strong>: Included</li>' : '',
+            incPresets ? ('<li><strong>Presets</strong>: ' + (bundle.presets ? bundle.presets.length : 0) + '</li>') : '',
+            incLuts ? ('<li><strong>Custom .cube LUTs</strong>: ' + (bundle.customLuts ? bundle.customLuts.length : 0) + '</li>') : '',
+            incWorkflows ? ('<li><strong>Workflows</strong>: ' + (bundle.workflows ? bundle.workflows.length : 0) + '</li>') : '',
+            incCustomModules ? ('<li><strong>Custom HTML Modules</strong>: ' + (bundle.customModules ? bundle.customModules.length : 0) + '</li>') : ''
+          ].filter(Boolean).join('');
+          const htmlStr = '<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+            + '<title>Conversion Vault Backup (' + dTag + ')</title>'
+            + '<style>body{margin:0;padding:24px;background:#0b0c10;color:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;}'
+            + '.card{max-width:560px;margin:0 auto;background:#13141b;border:1px solid #262936;border-top:3px solid #db0a40;border-radius:12px;padding:18px;}'
+            + 'h1{margin:0 0 6px;font-size:18px;}p{margin:0 0 12px;color:#a1a1aa;font-size:13px;}ul{margin:0;padding-left:18px;line-height:1.8;font-size:13px;}'
+            + '.badge{display:inline-block;padding:3px 8px;border-radius:999px;background:rgba(16,185,129,0.16);color:#10b981;font-size:11px;font-weight:700;margin-bottom:10px;}</style></head>'
+            + '<body><div class="card"><span class="badge">OFFLINE VAULT BACKUP (.HTML)</span><h1>Conversion Vault Backup</h1>'
+            + '<p>Exported on ' + bundle.exportedAt + '. Import this .html file in Conversion Vault → Settings → Backup &amp; Restore.</p>'
+            + '<ul>' + summaryRows + '</ul></div>'
+            + '<script type="application/json" id="cv-vault-backup-data">' + safePayload + '<\/script></body></html>\n';
+          if (hasBridge && typeof window.AndroidBridge.exportVaultBackupHtml === 'function') {
             try {
-              const res = JSON.parse(window.AndroidBridge.exportVaultBackupJson(baseName, jsonStr) || '{}');
+              const res = JSON.parse(window.AndroidBridge.exportVaultBackupHtml(baseName, htmlStr) || '{}');
               if (res && res.ok) {
-                toast('Exported ' + exportedLabels.join(' + ') + ' → Backups/' + (res.name || (baseName + '.json')));
+                toast('Exported ' + exportedLabels.join(' + ') + ' → Backups/' + (res.name || (baseName + '.html')));
                 return;
               }
               toast('Backup failed: ' + ((res && res.error) || 'Unknown error'));
@@ -3678,12 +3717,12 @@
             } catch (_) {}
           }
           try {
-            const blob = new Blob([jsonStr], { type: 'application/json' });
+            const blob = new Blob([htmlStr], { type: 'text/html' });
             const a = document.createElement('a');
             a.href = URL.createObjectURL(blob);
-            a.download = baseName + '.json';
+            a.download = baseName + '.html';
             a.click();
-            toast('Exported ' + exportedLabels.join(' + ') + ' (' + baseName + '.json)');
+            toast('Exported ' + exportedLabels.join(' + ') + ' (' + baseName + '.html)');
           } catch (_) { toast('Backup export failed'); }
         }, true);
       }
@@ -3693,9 +3732,10 @@
           e.preventDefault(); e.stopImmediatePropagation();
           const incSettings = !!(chkBakSettings && chkBakSettings.checked);
           const incPresets = !!(chkBakPresets && chkBakPresets.checked);
+          const incLuts = !!(chkBakLuts && chkBakLuts.checked);
           const incWorkflows = !!(chkBakWorkflows && chkBakWorkflows.checked);
           const incCustomModules = !!(chkBakCustomModules && chkBakCustomModules.checked);
-          if (!incSettings && !incPresets && !incWorkflows && !incCustomModules) {
+          if (!incSettings && !incPresets && !incLuts && !incWorkflows && !incCustomModules) {
             toast('Select at least one category to import');
             return;
           }
@@ -3710,17 +3750,23 @@
           reader.onload = () => {
             try {
               const rawText = String(reader.result || '');
-              if (window.VaultJsonGuard) {
-                const baseChk = window.VaultJsonGuard.validateJson(rawText, 'generic');
-                if (!baseChk.ok) { toast('Blocked unsafe backup JSON: ' + baseChk.reason); return; }
+              let payloadText = rawText;
+              const htmlMatch = rawText.match(/<script[^>]*id=["']cv-vault-backup-data["'][^>]*>([\s\S]*?)<\/script>/i);
+              if (htmlMatch && htmlMatch[1]) {
+                payloadText = htmlMatch[1].replace(/<\\\/script/gi, '</script').trim();
               }
-              const parsed = JSON.parse(rawText);
+              if (window.VaultJsonGuard) {
+                const baseChk = window.VaultJsonGuard.validateJson(payloadText, 'generic');
+                if (!baseChk.ok) { toast('Blocked unsafe backup HTML: ' + baseChk.reason); return; }
+              }
+              const parsed = JSON.parse(payloadText);
               if (!parsed || typeof parsed !== 'object' || parsed.format !== 'conversion_vault_backup_v1') {
                 toast('Invalid Conversion Vault backup file');
                 return;
               }
               const incSettings = !!(chkBakSettings && chkBakSettings.checked);
               const incPresets = !!(chkBakPresets && chkBakPresets.checked);
+              const incLuts = !!(chkBakLuts && chkBakLuts.checked);
               const incWorkflows = !!(chkBakWorkflows && chkBakWorkflows.checked);
               const incCustomModules = !!(chkBakCustomModules && chkBakCustomModules.checked);
               const restoredParts = [];
@@ -3768,6 +3814,21 @@
                   skippedMissing.push('Presets');
                 }
               }
+              if (incLuts) {
+                if (Array.isArray(parsed.customLuts)) {
+                  if (parsed.customLuts.length > 0 && hasBridge && typeof window.AndroidBridge.importCustomLutsBackupJson === 'function') {
+                    try {
+                      const lr = JSON.parse(window.AndroidBridge.importCustomLutsBackupJson(JSON.stringify(parsed.customLuts)) || '{}');
+                      restoredParts.push((lr.added || 0) + ' LUTs');
+                    } catch (_) {}
+                  } else {
+                    restoredParts.push('0 LUTs');
+                  }
+                  refreshBackupCmCount();
+                } else {
+                  skippedMissing.push('Custom LUTs');
+                }
+              }
 
               if (incWorkflows) {
                 if (Array.isArray(parsed.workflows)) {
@@ -3792,15 +3853,16 @@
               if (incCustomModules) {
                 if (Array.isArray(parsed.customModules)) {
                   if (parsed.customModules.length > 0) {
-                    if (window.VaultJsonGuard) {
-                      const cmChk = window.VaultJsonGuard.validateJson(JSON.stringify(parsed.customModules), 'custom_module');
-                      if (!cmChk.ok) { toast('Blocked unsafe custom modules in backup: ' + cmChk.reason); return; }
-                    }
-                    if (window.VaultCustomModules && typeof window.VaultCustomModules.importJson === 'function') {
-                      const cmr = window.VaultCustomModules.importJson(JSON.stringify(parsed.customModules));
-                      if (cmr && cmr.ok) restoredParts.push((cmr.added || 0) + ' Custom Modules');
-                    }
+                    let cmAdded = 0;
+                    parsed.customModules.forEach(m => {
+                      if (m && m.kind === 'html' && m.htmlContent && window.VaultCustomModules && typeof window.VaultCustomModules.importHtml === 'function') {
+                        const hr = window.VaultCustomModules.importHtml(m.pluginFile || (m.name + '.html'), m.htmlContent);
+                        if (hr && hr.ok) cmAdded++;
+                      }
+                    });
+                    restoredParts.push(cmAdded + ' Custom Modules');
                     refreshBackupCmCount();
+                    if (typeof renderSettingsCustomModules === 'function') renderSettingsCustomModules();
                   } else {
                     restoredParts.push('0 Custom Modules');
                   }
@@ -3819,13 +3881,183 @@
                 }
               }
             } catch (_) {
-              toast('Could not parse backup JSON');
+              toast('Could not parse backup HTML');
             }
           };
           reader.readAsText(file);
         });
       }
 
+
+
+      // 7. Settings Custom Modules Manager (Synced with window.VaultCustomModules)
+      const cmListEl = document.getElementById('settings-saved-cm-list');
+      const cmSubEl = document.getElementById('lbl-saved-cm-sub');
+      const cmBadgeEl = document.getElementById('badge-saved-cm');
+      const cmSelAllBtn = document.getElementById('btn-cm-settings-sel-all');
+      const cmSelCountEl = document.getElementById('lbl-cm-settings-sel-count');
+      const cmDelSelBtn = document.getElementById('btn-cm-settings-del-sel');
+      const cmImpBtn = document.getElementById('btn-import-cm-settings');
+      const cmImpInp = document.getElementById('inp-import-cm-html');
+      const cmExpAllBtn = document.getElementById('btn-export-cm-settings');
+      const cmExpSelBtn = document.getElementById('btn-export-selected-cm-settings');
+      const selectedCmIds = new Set();
+
+      function updateCmSelUi(total) {
+        const cnt = selectedCmIds.size;
+        if (cmSelCountEl) cmSelCountEl.textContent = cnt + ' selected';
+        if (cmExpSelBtn) cmExpSelBtn.textContent = 'Export Selected (' + cnt + ')';
+        if (cmSelAllBtn) cmSelAllBtn.textContent = (total > 0 && cnt === total) ? 'Unselect All' : 'Select All';
+      }
+
+      function exportCmHtmlList(mods) {
+        if (!Array.isArray(mods) || !mods.length) { toast('No HTML custom modules to export'); return; }
+        let exported = 0, lastName = '';
+        mods.forEach(m => {
+          let htmlContent = '';
+          if (m.pluginFile && hasBridge && typeof window.AndroidBridge.readHtmlPlugin === 'function') {
+            try { htmlContent = window.AndroidBridge.readHtmlPlugin(m.pluginFile) || ''; } catch (_) {}
+          }
+          if (!htmlContent) return;
+          const safeBase = String(m.name || 'custom_module').toLowerCase().replace(/[^a-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 36) || 'custom_module';
+          if (hasBridge && typeof window.AndroidBridge.exportHtmlPluginFile === 'function') {
+            try {
+              const r = JSON.parse(window.AndroidBridge.exportHtmlPluginFile(safeBase, htmlContent) || '{}');
+              if (r && r.ok) { exported++; lastName = r.name || (safeBase + '.html'); }
+            } catch (_) {}
+          } else {
+            try {
+              const blob = new Blob([htmlContent], { type: 'text/html' });
+              const a = document.createElement('a');
+              a.href = URL.createObjectURL(blob);
+              a.download = safeBase + '.html';
+              a.click();
+              exported++; lastName = safeBase + '.html';
+            } catch (_) {}
+          }
+        });
+        if (exported === 1) toast('Exported → CustomModules/' + lastName);
+        else if (exported > 1) toast('Exported ' + exported + ' HTML modules → CustomModules/');
+        else toast('HTML module source not found');
+      }
+
+      function renderSettingsCustomModules() {
+        if (!cmListEl) return;
+        const list = (window.VaultCustomModules && typeof window.VaultCustomModules.list === 'function') ? window.VaultCustomModules.list() : [];
+        const validIds = new Set(list.map(m => m.id));
+        Array.from(selectedCmIds).forEach(id => { if (!validIds.has(id)) selectedCmIds.delete(id); });
+        if (cmSubEl) cmSubEl.textContent = list.length ? (list.length + ' sandboxed offline HTML module' + (list.length === 1 ? '' : 's') + ' installed') : 'No HTML custom modules installed yet';
+        if (cmBadgeEl) cmBadgeEl.textContent = list.length + ' HTML';
+        updateCmSelUi(list.length);
+        if (!list.length) {
+          cmListEl.innerHTML = '<div style="padding:10px; border-radius:8px; border:1px dashed var(--border-strong); color:var(--muted); font-size:11.5px; text-align:center;">Import any .html Custom Module below or from Home.</div>';
+          return;
+        }
+        cmListEl.innerHTML = list.map(m => {
+          const chk = selectedCmIds.has(m.id) ? ' checked' : '';
+          const escName = String(m.name || 'Custom Module').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+          const escFile = String(m.pluginFile || 'custom.html').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+          return '<div class="cap-row" style="align-items:center; gap:8px; flex-wrap:wrap;">'
+            + '<input type="checkbox" data-cm-set-chk="' + m.id + '"' + chk + ' style="accent-color:var(--crimson); width:15px; height:15px; flex-shrink:0;">'
+            + '<div class="cap-l" style="flex:1; min-width:120px;">'
+            + '<span class="cap-name">' + escName + '</span>'
+            + '<span class="cap-sub">' + escFile + ' · Sandboxed Offline HTML</span>'
+            + '</div>'
+            + '<div style="display:flex; gap:5px; flex-shrink:0;">'
+            + '<button type="button" class="btn-sm" data-cm-set-act="open" data-id="' + m.id + '" style="padding:4px 8px; font-size:10px;">Open</button>'
+            + '<button type="button" class="btn-sm" data-cm-set-act="export" data-id="' + m.id + '" style="padding:4px 8px; font-size:10px;">Export</button>'
+            + '<button type="button" class="btn-sm" data-cm-set-act="delete" data-id="' + m.id + '" style="padding:4px 8px; font-size:10px; border-color:rgba(219,10,64,0.45); color:#fda4af;">Del</button>'
+            + '</div></div>';
+        }).join('');
+      }
+
+      if (cmListEl) {
+        cmListEl.addEventListener('change', (e) => {
+          const chk = e.target.closest('[data-cm-set-chk]');
+          if (!chk) return;
+          const id = chk.getAttribute('data-cm-set-chk');
+          if (chk.checked) selectedCmIds.add(id); else selectedCmIds.delete(id);
+          const total = (window.VaultCustomModules && window.VaultCustomModules.list().length) || 0;
+          updateCmSelUi(total);
+        });
+        cmListEl.addEventListener('click', (e) => {
+          const btn = e.target.closest('[data-cm-set-act]');
+          if (!btn || !window.VaultCustomModules) return;
+          const act = btn.getAttribute('data-cm-set-act');
+          const id = btn.getAttribute('data-id');
+          const mod = window.VaultCustomModules.getById(id);
+          if (!mod) return;
+          if (act === 'open' && mod.pluginFile) {
+            if (hasBridge && typeof window.AndroidBridge.navigate === 'function') window.AndroidBridge.navigate('plugin:' + mod.pluginFile);
+          } else if (act === 'export') {
+            exportCmHtmlList([mod]);
+          } else if (act === 'delete') {
+            window.VaultCustomModules.remove(id);
+            selectedCmIds.delete(id);
+            renderSettingsCustomModules();
+            refreshBackupCmCount();
+            toast('Removed "' + mod.name + '"');
+          }
+        });
+      }
+      if (cmSelAllBtn) {
+        cmSelAllBtn.addEventListener('click', (e) => {
+          e.preventDefault(); e.stopImmediatePropagation();
+          const list = (window.VaultCustomModules && window.VaultCustomModules.list()) || [];
+          if (list.length > 0 && selectedCmIds.size === list.length) selectedCmIds.clear();
+          else list.forEach(m => selectedCmIds.add(m.id));
+          renderSettingsCustomModules();
+        }, true);
+      }
+      if (cmDelSelBtn) {
+        cmDelSelBtn.addEventListener('click', (e) => {
+          e.preventDefault(); e.stopImmediatePropagation();
+          if (!selectedCmIds.size || !window.VaultCustomModules) { toast('Select at least one module first'); return; }
+          const r = window.VaultCustomModules.removeMany(Array.from(selectedCmIds));
+          selectedCmIds.clear();
+          renderSettingsCustomModules();
+          refreshBackupCmCount();
+          toast('Removed ' + (r.removed || 0) + ' custom module' + (r.removed === 1 ? '' : 's'));
+        }, true);
+      }
+      if (cmImpBtn && cmImpInp) {
+        cmImpBtn.addEventListener('click', (e) => {
+          e.preventDefault(); e.stopImmediatePropagation();
+          cmImpInp.value = ''; cmImpInp.click();
+        }, true);
+        cmImpInp.addEventListener('change', () => {
+          const f = cmImpInp.files && cmImpInp.files[0];
+          if (!f || !window.VaultCustomModules) return;
+          const rd = new FileReader();
+          rd.onload = () => {
+            const r = window.VaultCustomModules.importHtml(f.name || 'custom_module.html', String(rd.result || ''));
+            if (r && r.ok) {
+              renderSettingsCustomModules();
+              refreshBackupCmCount();
+              toast('Imported HTML module "' + (r.modules && r.modules[0] ? r.modules[0].name : f.name) + '" ✓');
+            } else {
+              toast((r && r.error) || 'Blocked unsafe HTML module');
+            }
+          };
+          rd.readAsText(f);
+        });
+      }
+      if (cmExpAllBtn) {
+        cmExpAllBtn.addEventListener('click', (e) => {
+          e.preventDefault(); e.stopImmediatePropagation();
+          const list = (window.VaultCustomModules && window.VaultCustomModules.list()) || [];
+          exportCmHtmlList(list);
+        }, true);
+      }
+      if (cmExpSelBtn) {
+        cmExpSelBtn.addEventListener('click', (e) => {
+          e.preventDefault(); e.stopImmediatePropagation();
+          if (!selectedCmIds.size) { toast('Select at least one module first'); return; }
+          const list = ((window.VaultCustomModules && window.VaultCustomModules.list()) || []).filter(m => selectedCmIds.has(m.id));
+          exportCmHtmlList(list);
+        }, true);
+      }
+      renderSettingsCustomModules();
 
       const bDedupeWfs = document.getElementById('btn-dedupe-workflows');
       if (bDedupeWfs) {

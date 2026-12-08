@@ -510,11 +510,11 @@
   };
 
   const BUILTIN_LUTS = [
-    { id: 'sony_slog3', name: 'Sony S-Log3 → Rec.709 (Built-in)', isBuiltIn: true },
-    { id: 'sony_slog2', name: 'Sony S-Log2 → Rec.709 (Built-in)', isBuiltIn: true },
-    { id: 'apple_log', name: 'Apple Log → Rec.709 (Built-in)', isBuiltIn: true },
-    { id: 'dji_dlogm', name: 'DJI D-Log M → Rec.709 (Built-in)', isBuiltIn: true },
-    { id: 'canon_clog3', name: 'Canon C-Log3 → Rec.709 (Built-in)', isBuiltIn: true }
+    { id: 'sony_slog3', name: 'Sony S-Log3 → Rec.709 (Built-in)', isBuiltIn: true, group: 'builtin' },
+    { id: 'sony_slog2', name: 'Sony S-Log2 → Rec.709 (Built-in)', isBuiltIn: true, group: 'builtin' },
+    { id: 'apple_log', name: 'Apple Log → Rec.709 (Built-in)', isBuiltIn: true, group: 'builtin' },
+    { id: 'dji_dlogm', name: 'DJI D-Log M → Rec.709 (Built-in)', isBuiltIn: true, group: 'builtin' },
+    { id: 'canon_clog3', name: 'Canon C-Log3 → Rec.709 (Built-in)', isBuiltIn: true, group: 'builtin' }
   ];
 
   function listLuts() {
@@ -534,8 +534,9 @@
   function renderLutOptionsHtml(selectedVal) {
     const sel = String(selectedVal || 'none');
     const all = listLuts();
-    const builtIns = all.filter(x => x.isBuiltIn);
-    const customs = all.filter(x => !x.isBuiltIn);
+    const builtIns = all.filter(x => x.isBuiltIn || x.group === 'builtin');
+    const generated = all.filter(x => !x.isBuiltIn && x.group === 'generated');
+    const imported = all.filter(x => !x.isBuiltIn && x.group !== 'generated');
     let html = '<option value="none"' + (sel === 'none' ? ' selected' : '') + '>None (Keep Original Color)</option>';
     if (builtIns.length) {
       html += '<optgroup label="Built-in Log → Rec.709">';
@@ -544,10 +545,17 @@
       });
       html += '</optgroup>';
     }
-    if (customs.length) {
+    if (generated.length) {
+      html += '<optgroup label="Generated Custom .cube">';
+      generated.forEach(l => {
+        html += '<option value="' + escHtml(l.id) + '"' + (sel === l.id ? ' selected' : '') + '>' + escHtml(l.name) + ' (.cube)</option>';
+      });
+      html += '</optgroup>';
+    }
+    if (imported.length) {
       html += '<optgroup label="Imported .cube LUTs">';
-      customs.forEach(l => {
-        html += '<option value="' + escHtml(l.id) + '"' + (sel === l.id ? ' selected' : '') + '>' + escHtml(l.name) + '</option>';
+      imported.forEach(l => {
+        html += '<option value="' + escHtml(l.id) + '"' + (sel === l.id ? ' selected' : '') + '>' + escHtml(l.name) + ' (.cube)</option>';
       });
       html += '</optgroup>';
     }
@@ -574,12 +582,36 @@
     reader.readAsText(file);
   }
 
+  function renameLut(lutId, newName) {
+    if (global.AndroidBridge && typeof global.AndroidBridge.renameCustomLut === 'function') {
+      try { return JSON.parse(global.AndroidBridge.renameCustomLut(String(lutId), String(newName)) || '{}'); } catch (_) {}
+    }
+    return { ok: false, error: 'Bridge unavailable' };
+  }
+
+  function exportLut(lutId) {
+    if (global.AndroidBridge && typeof global.AndroidBridge.exportLutToStorage === 'function') {
+      try { return JSON.parse(global.AndroidBridge.exportLutToStorage(String(lutId)) || '{}'); } catch (_) {}
+    }
+    return { ok: false, error: 'Bridge unavailable' };
+  }
+
+  function removeLut(lutId) {
+    if (global.AndroidBridge && typeof global.AndroidBridge.deleteCustomLut === 'function') {
+      try { return JSON.parse(global.AndroidBridge.deleteCustomLut(String(lutId)) || '{}'); } catch (_) {}
+    }
+    return { ok: false, error: 'Bridge unavailable' };
+  }
+
   global.VaultLuts = {
     list: listLuts,
     renderOptionsHtml: renderLutOptionsHtml,
-    importCubeFile: importCubeFile
+    importCubeFile: importCubeFile,
+    rename: renameLut,
+    exportToStorage: exportLut,
+    remove: removeLut,
+    bindAutoSync: bindAutoSync
   };
-
 
   if (global.document && !global.__cvLutDelegated) {
     global.__cvLutDelegated = true;

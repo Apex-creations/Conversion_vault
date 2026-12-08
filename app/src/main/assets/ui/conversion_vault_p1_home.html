@@ -732,7 +732,7 @@
         </div>
         <div>
           <div class="brand-name">Conversion Vault</div>
-          <div class="brand-sub">OFFLINE MEDIA ENGINE · v2.0.98</div>
+          <div class="brand-sub">OFFLINE MEDIA ENGINE · v2.1.1</div>
         </div>
       </div>
     </header>
@@ -953,7 +953,7 @@
           </div>
           <div style="min-width:0;">
             <div class="add-cm-title">Add Custom Module</div>
-            <div class="add-cm-sub">Import a .json module file from File Manager</div>
+            <div class="add-cm-sub">Import a .html module file from File Manager</div>
           </div>
         </div>
         <span class="add-cm-fm-pill">
@@ -963,7 +963,7 @@
           <span>Open File Manager</span>
         </span>
       </button>
-      <input type="file" id="inp-cm-json" accept=".json,application/json,text/plain,*/*" class="hidden">
+      <input type="file" id="inp-cm-json" accept=".html,.htm,text/html,*/*" class="hidden">
     </main>
 
     <!-- TAB 2: QUEUE & HISTORY SHELL -->
@@ -1039,7 +1039,7 @@
         </svg>
         <span>Add Custom Module</span>
       </div>
-      <div class="cm-modal-desc">Choose a <strong>.json</strong> custom module file from your phone's File Manager. Once imported, it will appear under <strong>Custom Module</strong> on your Home screen.</div>
+      <div class="cm-modal-desc">Choose a sandboxed offline <strong>.html</strong> custom module file from your phone's File Manager. Once imported, it will appear under <strong>Custom Module</strong> on your Home screen.</div>
       <button type="button" id="btn-cm-open-fm" class="btn-open-fm-big">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
           <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
@@ -1195,30 +1195,39 @@
       let editingId = null;
       let pendingDeleteIds = [];
 
-      function exportModulesJson(ids, labelName) {
+      function exportModulesHtml(ids, labelName) {
         if (!window.VaultCustomModules) return;
-        const jsonStr = window.VaultCustomModules.exportJson(ids);
-        const safeBase = String(labelName || 'custom_modules').toLowerCase().replace(/[^a-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 36) || 'custom_module';
-        const baseName = 'cv_module_' + safeBase;
-        if (window.AndroidBridge && typeof window.AndroidBridge.exportVaultBackupJson === 'function') {
-          try {
-            const res = JSON.parse(window.AndroidBridge.exportVaultBackupJson(baseName, jsonStr) || '{}');
-            if (res && res.ok) {
-              showHomeToast('Exported → Backups/' + (res.name || (baseName + '.json')));
-              return;
-            }
-            showHomeToast('Export failed: ' + ((res && res.error) || 'Unknown error'));
-            return;
-          } catch (_) {}
-        }
-        try {
-          const blob = new Blob([jsonStr], { type: 'application/json' });
-          const a = document.createElement('a');
-          a.href = URL.createObjectURL(blob);
-          a.download = baseName + '.json';
-          a.click();
-          showHomeToast('Exported ' + baseName + '.json');
-        } catch (_) { showHomeToast('Export failed'); }
+        const arr = Array.isArray(ids) ? ids : [ids];
+        const mods = arr.map(id => window.VaultCustomModules.getById(id)).filter(Boolean);
+        if (!mods.length) return;
+        let exported = 0;
+        let lastName = '';
+        mods.forEach(m => {
+          let htmlContent = '';
+          if (m.pluginFile && window.AndroidBridge && typeof window.AndroidBridge.readHtmlPlugin === 'function') {
+            try { htmlContent = window.AndroidBridge.readHtmlPlugin(m.pluginFile) || ''; } catch (_) {}
+          }
+          if (!htmlContent) return;
+          const safeBase = String(m.name || labelName || 'custom_module').toLowerCase().replace(/[^a-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 36) || 'custom_module';
+          if (window.AndroidBridge && typeof window.AndroidBridge.exportHtmlPluginFile === 'function') {
+            try {
+              const res = JSON.parse(window.AndroidBridge.exportHtmlPluginFile(safeBase, htmlContent) || '{}');
+              if (res && res.ok) { exported++; lastName = res.name || (safeBase + '.html'); }
+            } catch (_) {}
+          } else {
+            try {
+              const blob = new Blob([htmlContent], { type: 'text/html' });
+              const a = document.createElement('a');
+              a.href = URL.createObjectURL(blob);
+              a.download = safeBase + '.html';
+              a.click();
+              exported++; lastName = safeBase + '.html';
+            } catch (_) {}
+          }
+        });
+        if (exported === 1) showHomeToast('Exported → CustomModules/' + lastName);
+        else if (exported > 1) showHomeToast('Exported ' + exported + ' HTML modules → CustomModules/');
+        else showHomeToast('Export failed: HTML module content not found');
       }
 
       function renderCustomModules() {
@@ -1384,7 +1393,7 @@
         if (delMsg) {
           if (arr.length === 1) {
             const mod = window.VaultCustomModules && window.VaultCustomModules.getById(arr[0]);
-            delMsg.textContent = 'Remove "' + (mod ? mod.name : 'this custom module') + '"? You can always re-import its .json file later.';
+            delMsg.textContent = 'Remove "' + (mod ? mod.name : 'this custom module') + '"? You can always re-import its .html file later.';
           } else {
             delMsg.textContent = 'Remove ' + arr.length + ' selected custom modules? You can always re-import them from a backup later.';
           }
@@ -1410,7 +1419,7 @@
       if (btnBulkExp) {
         btnBulkExp.addEventListener('click', () => {
           if (!selectedIds.size) return;
-          exportModulesJson(Array.from(selectedIds), selectedIds.size === 1 ? 'single' : ('pack_' + selectedIds.size));
+          exportModulesHtml(Array.from(selectedIds), selectedIds.size === 1 ? 'single' : ('pack_' + selectedIds.size));
         });
       }
       if (btnBulkDel) {
@@ -1454,7 +1463,7 @@
             }
           } else if (act === 'export') {
             const mod = window.VaultCustomModules.getById(id);
-            exportModulesJson(id, mod ? mod.name : 'module');
+            exportModulesHtml(id, mod ? mod.name : 'module');
           } else if (act === 'delete') {
             requestDelete([id]);
           }
@@ -1533,13 +1542,16 @@
           const reader = new FileReader();
           reader.onload = () => {
             if (!window.VaultCustomModules) return;
-            const res = window.VaultCustomModules.importJson(String(reader.result || ''));
+            const raw = String(reader.result || '');
+            const res = (typeof window.VaultCustomModules.importHtml === 'function')
+              ? window.VaultCustomModules.importHtml(file.name || 'custom_module.html', raw)
+              : { ok: false, error: 'HTML module importer unavailable' };
             if (modal) modal.classList.add('hidden');
             if (res && res.ok) {
               renderCustomModules();
-              showHomeToast('Added ' + res.added + ' custom module' + (res.added === 1 ? '' : 's') + ' ✓');
+              showHomeToast('Installed HTML module: ' + (res.modules && res.modules[0] ? res.modules[0].name : file.name) + ' ✓');
             } else {
-              showHomeToast((res && res.error) || 'Invalid custom module JSON');
+              showHomeToast((res && res.error) || 'Invalid or blocked HTML module');
             }
           };
           reader.readAsText(file);
@@ -1582,7 +1594,10 @@
           const card = e.target.closest('[data-custom-mod-id]');
           if (!card) return;
           const id = card.getAttribute('data-custom-mod-id');
-          const url = 'conversion_vault_t9_custom_module.html?id=' + encodeURIComponent(id);
+          const modObj = (window.VaultCustomModules && window.VaultCustomModules.getById(id)) || null;
+          const url = (modObj && modObj.kind === 'html' && modObj.pluginFile)
+            ? ('plugin:' + modObj.pluginFile)
+            : ('conversion_vault_t9_custom_module.html?id=' + encodeURIComponent(id));
           if (window.AndroidBridge && typeof window.AndroidBridge.navigate === 'function') {
             window.AndroidBridge.navigate(url);
           } else {
