@@ -2,6 +2,7 @@ package com.conversionvault.app.engine
 
 import android.content.Context
 import android.graphics.BitmapFactory
+import android.media.MediaScannerConnection
 import androidx.exifinterface.media.ExifInterface
 import com.arthenica.ffmpegkit.FFprobeKit
 import com.conversionvault.app.data.JobEntity
@@ -9,6 +10,7 @@ import com.conversionvault.app.storage.VaultStorageManager
 import org.json.JSONObject
 import java.io.File
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 
 object ConversionComparisonStore {
 
@@ -21,6 +23,72 @@ object ConversionComparisonStore {
     fun getComparisonFile(context: Context, jobId: String): File {
         val safeId = jobId.replace(Regex("[^a-zA-Z0-9_-]"), "_").ifBlank { "job" }
         return File(getComparisonDir(context), "cmp_$safeId.json")
+    }
+
+    fun deleteForJob(context: Context, jobId: String): Boolean {
+        return try {
+            val f = getComparisonFile(context, jobId)
+            val deleted = if (f.exists() && f.isFile) f.delete() else false
+            if (deleted) {
+                try { MediaScannerConnection.scanFile(context, arrayOf(f.absolutePath), null, null) } catch (_: Throwable) {}
+            }
+            deleted
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    fun deleteAllComparisons(context: Context): Int {
+        return try {
+            val dir = File(File(VaultStorageManager.getRootDir(context), "Logs"), "comparisons")
+            if (!dir.exists() || !dir.isDirectory) return 0
+            val deletedPaths = mutableListOf<String>()
+            dir.listFiles()?.forEach { file ->
+                if (file.isFile && file.delete()) {
+                    deletedPaths.add(file.absolutePath)
+                }
+            }
+            if (deletedPaths.isNotEmpty()) {
+                try { MediaScannerConnection.scanFile(context, deletedPaths.toTypedArray(), null, null) } catch (_: Throwable) {}
+            }
+            deletedPaths.size
+        } catch (_: Throwable) {
+            0
+        }
+    }
+
+    fun cleanupExpiredLogs(context: Context, retentionDays: Int = 15): Int {
+        if (retentionDays <= 0) return 0
+        return try {
+            val logsDir = File(VaultStorageManager.getRootDir(context), "Logs")
+            if (!logsDir.exists() || !logsDir.isDirectory) return 0
+            val cutoffMs = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(retentionDays.toLong())
+            val deletedPaths = mutableListOf<String>()
+            logsDir.walkBottomUp().forEach { f ->
+                if (f.isFile) {
+                    var refTs = f.lastModified()
+                    if (f.extension.equals("json", ignoreCase = true) && f.length() in 1L..512_000L) {
+                        try {
+                            val captured = JSONObject(f.readText()).optLong("capturedAt", 0L)
+                            if (captured > 0L && (refTs <= 0L || captured < refTs)) {
+                                refTs = captured
+                            }
+                        } catch (_: Throwable) {}
+                    }
+                    if (refTs > 0L && refTs < cutoffMs) {
+                        if (f.delete()) {
+                            deletedPaths.add(f.absolutePath)
+                        }
+                    }
+                }
+            }
+            if (deletedPaths.isNotEmpty()) {
+                try { MediaScannerConnection.scanFile(context, deletedPaths.toTypedArray(), null, null) } catch (_: Throwable) {}
+            }
+            deletedPaths.size
+        } catch (_: Throwable) {
+            0
+        }
     }
 
     fun readSavedSummary(context: Context, jobId: String): JSONObject? {

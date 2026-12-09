@@ -711,6 +711,7 @@
                 <div class="tpl-badges">
                   <span class="cat-pill ${catCls}">${catIcon}<span>${catLbl}</span></span>
                   <span class="orig-pill ${t.origin === 'saved' ? 'saved' : ''}">${t.origin === 'saved' ? 'SAVED' : 'BUILT-IN'}</span>
+                  ${(isVid && t.cfg && t.cfg.lut && t.cfg.lut !== 'none') ? `<span class="orig-pill" style="background:rgba(56,189,248,0.14); border-color:rgba(56,189,248,0.5); color:#38bdf8;">LUT: ${resolvePresetLutLabel(t.cfg.lut)}</span>` : ''}
                 </div>
                 <div class="tpl-name">${t.name}</div>
                 <div class="tpl-desc">${t.desc}</div>
@@ -881,13 +882,25 @@
       return { qual, comp, speed, compat, edit, batt };
     }
 
+
+    function resolvePresetLutLabel(lutId) {
+      const id = String(lutId || '').trim();
+      if (!id || id === 'none') return '';
+      const all = (window.VaultLuts && typeof window.VaultLuts.list === 'function') ? window.VaultLuts.list() : [];
+      const hit = all.find(x => String(x.id) === id);
+      if (hit && hit.name) return hit.name.replace(/\s*\(Built-in\)\s*$/i, '');
+      return id.replace(/^(generated|custom):/, '').replace(/\.cube$/i, '').replace(/_/g, ' ') + ' (Missing)';
+    }
+
     function buildAutoSpec(cat, cfg) {
       if (cat === 'video') {
         if (cfg.codec === 'copy') return `.${cfg.container} · Stream Copy · Aud:${cfg.audioCodec} · Sub:${cfg.subMode}`;
         const fpsStr = cfg.fps === 'original' ? 'SrcFPS' : cfg.fps + 'fps';
         const audStr = cfg.audioCodec === 'none' ? 'Muted' : cfg.audioCodec.replace('lib', '').toUpperCase() + ' ' + cfg.audioBr;
         const oriStr = cfg.orient !== 'keep' ? ' · Rot:' + cfg.orient : '';
-        return `.${cfg.container} · ${cfg.codec.replace('lib', '')} · ${fpsStr} · CRF ${cfg.crf} · ${audStr}${oriStr} · Sub:${cfg.subMode}`;
+        const lutLbl = resolvePresetLutLabel(cfg.lut);
+        const lutStr = lutLbl ? ' · LUT:' + lutLbl : '';
+        return `.${cfg.container} · ${cfg.codec.replace('lib', '')} · ${fpsStr} · CRF ${cfg.crf} · ${audStr}${oriStr}${lutStr} · Sub:${cfg.subMode}`;
       }
       if (cat === 'audio') {
         const loss = ['flac', 'wav'].includes(cfg.fmt);
@@ -1908,6 +1921,7 @@
       'Quality Factor (-crf)': '• 12–16: Near-raw editing master (large files).\n• 17–19: Visually lossless sweet spot.\n• 20–24: Good quality, compact size.\n• 25–34: Heavy compression for tiny shares.\n★ Best choice: CRF 18 for H.264; CRF 20 for HEVC.',
       'Max Bitrate': '• Caps peak bitrate spikes (-maxrate with 2x -bufsize) so apps like Instagram/WhatsApp do not crush your video.\n★ Best choice: 12M–14M for 1080p60 Reels; 3M–5M for chat shares.',
       'Frame Rate (-r FPS)': '• Keep Source: Preserves original timing without judder.\n• 60 fps: Smooth car/action motion.\n• 30 fps / 24 fps: Smaller size or cinema look.\n★ Best choice: Keep Source (or 60 fps for Reels).',
+      'Log to Rec.709 (3D LUT)': '• Applies a .cube 3D LUT in 10-bit tetrahedral interpolation during conversion.\n• Converts flat camera Log (Sony S-Log3, Apple Log, DJI D-Log M, Canon C-Log3) or applies your custom baked .cube grade.\n★ Best choice: Pick your Log/custom .cube here and save it inside the preset.',
       'Resolution / Aspect': '• Keep Original: Zero scaling loss.\n• 1080x1920 (9:16): Native vertical Reels/Shorts.\n• 720p / 480p: Cuts file size sharply for fast sharing.\n★ Best choice: Keep Original or 1080x1920 for vertical edits.',
       'Orientation & Flip': '• Keep Source: Leaves orientation untouched.\n• Rotate 90/180 or Flip: Physically rotates/mirrors pixels.\n• Auto-Orient: Bakes phone rotation tag into pixels so all players show it upright.\n★ Best choice: Keep Source (or Auto-Orient if sideways).',
       'Frame Mode (GOP -g)': '• Inter-Frame (Auto / -g 120): Highest compression for sharing.\n• Short-GOP (-g 15): Smooth scrubbing with moderate size.\n• Intra-Frame All-I (-g 1): Every frame is a keyframe — zero lag in Alight Motion/CapCut, much larger files.\n★ Best choice: Auto for sharing; All-I (-g 1) before editing.',
@@ -2048,7 +2062,17 @@
         </div>
       </div>
       <div class="modal-body" id="lut-lib-body" style="display:flex; flex-direction:column; gap:10px;">
-        <div style="font-size:11.5px; color:var(--muted);">Synced across Single File, Batch, Presets &amp; HTML Modules.</div>
+        <div style="font-size:11.5px; color:var(--muted);">Synced across Single File, Batch, Presets &amp; HTML Modules. Deleting a LUT also removes its exported .cube from File Manager.</div>
+        <div id="lut-sel-bar" style="display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap; padding:6px 8px; background:var(--input); border:1px solid var(--border); border-radius:8px;">
+          <div style="display:flex; align-items:center; gap:7px;">
+            <button type="button" id="btn-lut-sel-all" class="lut-act-btn">Select All</button>
+            <span id="lbl-lut-sel-cnt" style="font-family:var(--mono); font-size:10px; color:var(--muted);">0 selected</span>
+          </div>
+          <div style="display:flex; align-items:center; gap:5px;">
+            <button type="button" id="btn-lut-exp-sel" class="lut-act-btn" style="border-color:rgba(16,185,129,0.5); color:var(--emerald);">Export Selected</button>
+            <button type="button" id="btn-lut-del-sel" class="lut-act-btn" style="border-color:rgba(219,10,64,0.5); color:#fda4af;">Delete Selected</button>
+          </div>
+        </div>
         <div id="lut-lib-list" style="display:flex; flex-direction:column; gap:8px;"></div>
       </div>
     </div>
@@ -2060,7 +2084,19 @@
       const btnClose = document.getElementById('btn-lut-lib-close');
       const btnImport = document.getElementById('btn-lut-lib-import');
       const listEl = document.getElementById('lut-lib-list');
+      const btnSelAll = document.getElementById('btn-lut-sel-all');
+      const lblSelCnt = document.getElementById('lbl-lut-sel-cnt');
+      const btnExpSel = document.getElementById('btn-lut-exp-sel');
+      const btnDelSel = document.getElementById('btn-lut-del-sel');
+      const selLutIds = new Set();
       if (!btnOpen || !modal || !listEl) return;
+
+      function updateLutSelBar(customList) {
+        const valid = new Set(customList.map(x => String(x.id)));
+        Array.from(selLutIds).forEach(id => { if (!valid.has(id)) selLutIds.delete(id); });
+        if (lblSelCnt) lblSelCnt.textContent = selLutIds.size + ' selected';
+        if (btnSelAll) btnSelAll.textContent = (customList.length > 0 && selLutIds.size === customList.length) ? 'Unselect All' : 'Select All';
+      }
 
       function notify(msg) { if (typeof showToast === 'function') showToast(msg); }
       function esc(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
@@ -2080,9 +2116,12 @@
           if (!items.length) return;
           html += '<div class="lut-sec-lbl">' + esc(title) + ' (' + items.length + ')</div>';
           items.forEach(item => {
+            const chkHtml = !item.isBuiltIn
+              ? ('<input type="checkbox" data-lut-chk="' + esc(item.id) + '"' + (selLutIds.has(String(item.id)) ? ' checked' : '') + ' style="accent-color:#38bdf8; width:15px; height:15px; flex-shrink:0;">')
+              : '';
             html += '<div class="lut-item-card">'
               + '<div class="lut-item-top">'
-              + '<div class="lut-item-name">' + esc(item.name) + '</div>'
+              + '<div style="display:flex; align-items:center; gap:7px; min-width:0; flex:1;">' + chkHtml + '<div class="lut-item-name">' + esc(item.name) + '</div></div>'
               + '<span class="lut-item-badge">' + esc(badgeLabel) + ' · ' + esc(fmtKb(item.sizeBytes || 0)) + '</span>'
               + '</div>';
             if (!item.isBuiltIn) {
@@ -2102,6 +2141,7 @@
           html = '<div style="font-size:11.5px; color:var(--muted); padding:8px 10px; border:1px dashed var(--border-strong); border-radius:8px;">No custom .cube LUTs yet. Tap <strong>+ Import .cube</strong> above or create one in your Cube Generator module.</div>' + html;
         }
         listEl.innerHTML = html;
+        updateLutSelBar(gen.concat(imp));
       }
 
       btnOpen.addEventListener('click', () => { renderLutLib(); modal.classList.remove('hidden'); });
@@ -2151,10 +2191,57 @@
           }
         } else if (act === 'delete') {
           const r = window.VaultLuts.remove(id);
-          if (r && r.ok) { renderLutLib(); notify('Deleted LUT'); }
-          else notify((r && r.error) || 'Delete failed');
+          if (r && r.ok) {
+            selLutIds.delete(String(id));
+            renderLutLib();
+            if (typeof render === 'function') render();
+            notify(r.deletedExternal > 0 ? 'Deleted LUT (app + File Manager)' : 'Deleted LUT');
+          } else notify((r && r.error) || 'Delete failed');
         }
       });
+
+      listEl.addEventListener('change', (e) => {
+        const chk = e.target && e.target.closest ? e.target.closest('[data-lut-chk]') : null;
+        if (!chk) return;
+        const id = String(chk.getAttribute('data-lut-chk') || '');
+        if (chk.checked) selLutIds.add(id); else selLutIds.delete(id);
+        const allCustom = ((window.VaultLuts && window.VaultLuts.list()) || []).filter(x => !x.isBuiltIn);
+        updateLutSelBar(allCustom);
+      });
+
+      if (btnSelAll) {
+        btnSelAll.addEventListener('click', () => {
+          const allCustom = ((window.VaultLuts && window.VaultLuts.list()) || []).filter(x => !x.isBuiltIn);
+          if (allCustom.length > 0 && selLutIds.size === allCustom.length) selLutIds.clear();
+          else allCustom.forEach(x => selLutIds.add(String(x.id)));
+          renderLutLib();
+        });
+      }
+      if (btnExpSel) {
+        btnExpSel.addEventListener('click', () => {
+          if (!selLutIds.size || !window.VaultLuts) { notify('Select at least one LUT first'); return; }
+          let okCnt = 0;
+          Array.from(selLutIds).forEach(id => {
+            const r = window.VaultLuts.exportToStorage(id);
+            if (r && r.ok) okCnt++;
+          });
+          notify(okCnt > 0 ? ('Exported ' + okCnt + ' LUT' + (okCnt === 1 ? '' : 's') + ' → LUTs/ ✓') : 'Export failed');
+        });
+      }
+      if (btnDelSel) {
+        btnDelSel.addEventListener('click', () => {
+          if (!selLutIds.size || !window.VaultLuts) { notify('Select at least one LUT first'); return; }
+          let delCnt = 0, extCnt = 0;
+          Array.from(selLutIds).forEach(id => {
+            const r = window.VaultLuts.remove(id);
+            if (r && r.ok) { delCnt++; extCnt += (r.deletedExternal || 0); }
+          });
+          selLutIds.clear();
+          renderLutLib();
+          if (typeof render === 'function') render();
+          notify('Deleted ' + delCnt + ' LUT' + (delCnt === 1 ? '' : 's') + (extCnt > 0 ? ' (app + File Manager)' : ''));
+        });
+      }
 
       renderLutLib();
       if (window.VaultLuts && window.VaultLuts.bindAutoSync) window.VaultLuts.bindAutoSync(renderLutLib);

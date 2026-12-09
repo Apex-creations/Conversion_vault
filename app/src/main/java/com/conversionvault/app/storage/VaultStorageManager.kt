@@ -30,6 +30,8 @@ object VaultStorageManager {
         "Presets",
         "Workflows",
         "Custom_Modules",
+        "LUTs",
+        "Logs",
         "Backups",
         "Reports",
         "SH_Scripts"
@@ -302,6 +304,29 @@ object VaultStorageManager {
         return deletedCount
     }
 
+    suspend fun cleanupExpiredHistoryAndLogs(context: Context, retentionDays: Int = 15): Int {
+        if (retentionDays <= 0) return 0
+        var removed = 0
+        try {
+            val cutoffMs = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(retentionDays.toLong())
+            val db = com.conversionvault.app.data.VaultDatabase.getInstance(context.applicationContext)
+            val expiredIds = db.jobDao().getExpiredHistoryJobIds(cutoffMs)
+            if (expiredIds.isNotEmpty()) {
+                val jobPresetsPrefs = context.getSharedPreferences("vault_job_presets", Context.MODE_PRIVATE)
+                val editor = jobPresetsPrefs.edit()
+                expiredIds.forEach { id ->
+                    com.conversionvault.app.engine.ConversionComparisonStore.deleteForJob(context, id)
+                    editor.remove(id).remove("cfg_$id")
+                }
+                editor.apply()
+                db.jobDao().purgeExpiredHistoryJobs(cutoffMs)
+                removed += expiredIds.size
+            }
+            removed += com.conversionvault.app.engine.ConversionComparisonStore.cleanupExpiredLogs(context, retentionDays)
+        } catch (_: Throwable) {}
+        return removed
+    }
+
     fun scheduleSampleCleanup(context: Context) {
         val request = PeriodicWorkRequestBuilder<SampleCleanupWorker>(24, TimeUnit.HOURS).build()
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(
@@ -318,8 +343,19 @@ class SampleCleanupWorker(
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
         val prefs = applicationContext.getSharedPreferences("vault_settings", Context.MODE_PRIVATE)
-        val days = prefs.getInt("sample_retention_days", 15)
-        VaultStorageManager.cleanupExpiredSamples(applicationContext, days)
+        val sampleDays = prefs.getInt("sample_retention_days", 15)
+        VaultStorageManager.cleanupExpiredSamples(applicationContext, sampleDays)
+        val historyDays = prefs.getInt("history_retention_days", 15)
+        if (historyDays > 0) {
+            VaultStorageManager.cleanupExpiredHistoryAndLogs(applicationContext, historyDays)
+        }
+        val presetDays = prefs.getInt("preset_retention_days", 30)
+        if (presetDays > 0) {
+            try {
+                val db = com.conversionvault.app.data.VaultDatabase.getInstance(applicationContext)
+                db.presetDao().purgeExpiredDeletedPresets(System.currentTimeMillis() - TimeUnit.DAYS.toMillis(presetDays.toLong()))
+            } catch (_: Throwable) {}
+        }
         return Result.success()
     }
 }

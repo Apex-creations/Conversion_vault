@@ -143,14 +143,14 @@ class MainActivity : AppCompatActivity() {
         VaultStorageManager.scheduleSampleCleanup(this)
         val vPrefs = getSharedPreferences("vault_settings", Context.MODE_PRIVATE)
         val presetRetDays = vPrefs.getInt("preset_retention_days", 30)
-        val historyRetDays = vPrefs.getInt("history_retention_days", 30)
+        val historyRetDays = vPrefs.getInt("history_retention_days", 15)
         Thread {
             try {
                 val db = com.conversionvault.app.data.VaultDatabase.getInstance(applicationContext)
                 val now = System.currentTimeMillis()
                 kotlinx.coroutines.runBlocking {
                     if (presetRetDays > 0) db.presetDao().purgeExpiredDeletedPresets(now - presetRetDays * 86_400_000L)
-                    if (historyRetDays > 0) db.jobDao().purgeExpiredHistoryJobs(now - historyRetDays * 86_400_000L)
+                    if (historyRetDays > 0) VaultStorageManager.cleanupExpiredHistoryAndLogs(applicationContext, historyRetDays)
                 }
             } catch (_: Throwable) {}
         }.start()
@@ -406,11 +406,11 @@ class MainActivity : AppCompatActivity() {
 
     fun launchPicker(mode: String, mimeFilter: String) {
         currentPickerMode = mode
-        val mime = if (mimeFilter.isBlank()) "*/*" else mimeFilter
+        val mimes = mimeFilter.split(',').map { it.trim() }.filter { it.isNotEmpty() }.ifEmpty { listOf("*/*") }.toTypedArray()
         when (mode) {
             "folder" -> folderLauncher.launch(null)
-            "multi" -> multiFileLauncher.launch(arrayOf(mime))
-            else -> singleFileLauncher.launch(arrayOf(mime))
+            "multi" -> multiFileLauncher.launch(mimes)
+            else -> singleFileLauncher.launch(mimes)
         }
     }
 

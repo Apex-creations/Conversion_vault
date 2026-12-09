@@ -1375,6 +1375,8 @@ class AndroidBridge(
                         }
                     }
                     db.jobDao().deleteJob(id)
+                    ConversionComparisonStore.deleteForJob(context, id)
+                    jobPresetsPrefs.edit().remove(id).remove("cfg_$id").apply()
                     count++
                 }
             }
@@ -1470,8 +1472,8 @@ class AndroidBridge(
     @JavascriptInterface
     fun getJobs(filterModule: String, filterMediaType: String): String {
         val jobs = runBlocking {
-            val hd = prefs.getInt("history_retention_days", 30)
-            if (hd > 0) db.jobDao().purgeExpiredHistoryJobs(System.currentTimeMillis() - hd * 86_400_000L)
+            val hd = prefs.getInt("history_retention_days", 15)
+            if (hd > 0) VaultStorageManager.cleanupExpiredHistoryAndLogs(context, hd)
             db.jobDao().getAllJobs()
         }
         val arr = JSONArray()
@@ -1580,6 +1582,7 @@ class AndroidBridge(
                 if (f.exists()) f.delete()
             }
             db.jobDao().deleteJob(jobId)
+            ConversionComparisonStore.deleteForJob(context, jobId)
             jobPresetsPrefs.edit().remove(jobId).remove("cfg_$jobId").apply()
         }
         return JSONObject().put("ok", true).toString()
@@ -1686,12 +1689,22 @@ class AndroidBridge(
     @JavascriptInterface
     fun clearHistory(deleteFiles: Boolean): String {
         runBlocking {
-            if (deleteFiles) {
-                db.jobDao().getAllJobs()
-                    .filter { it.status in listOf("DONE", "CANCELLED", "FAILED") }
-                    .forEach { j -> File(j.outputPath).takeIf { it.exists() }?.delete() }
+            val allJobs = db.jobDao().getAllJobs()
+            val finishedJobs = allJobs.filter { it.status in listOf("DONE", "CANCELLED", "FAILED") }
+            val editor = jobPresetsPrefs.edit()
+            finishedJobs.forEach { j ->
+                if (deleteFiles) {
+                    File(j.outputPath).takeIf { it.exists() }?.delete()
+                }
+                ConversionComparisonStore.deleteForJob(context, j.id)
+                editor.remove(j.id).remove("cfg_${j.id}")
             }
+            editor.apply()
             db.jobDao().clearFinishedHistory()
+            val hasActive = allJobs.any { it.status !in listOf("DONE", "CANCELLED", "FAILED") }
+            if (!hasActive) {
+                ConversionComparisonStore.deleteAllComparisons(context)
+            }
         }
         return JSONObject().put("ok", true).toString()
     }
@@ -1973,7 +1986,7 @@ class AndroidBridge(
             put("autoSuffixCollision", true)
             put("sampleRetentionDays", prefs.getInt("sample_retention_days", 15))
             put("presetRetentionDays", prefs.getInt("preset_retention_days", 30))
-            put("historyRetentionDays", prefs.getInt("history_retention_days", 30))
+            put("historyRetentionDays", prefs.getInt("history_retention_days", 15))
         }.toString()
     }
 
@@ -2043,7 +2056,7 @@ class AndroidBridge(
                 val d = o.getInt("historyRetentionDays")
                 putInt("history_retention_days", d)
                 if (d > 0) {
-                    try { runBlocking { db.jobDao().purgeExpiredHistoryJobs(System.currentTimeMillis() - d * 86_400_000L) } } catch (_: Throwable) {}
+                    try { runBlocking { VaultStorageManager.cleanupExpiredHistoryAndLogs(context, d) } } catch (_: Throwable) {}
                 }
             }
         }.apply()
@@ -3427,6 +3440,33 @@ class AndroidBridge(
             }
             var durationMs = 0L
             var bmp: android.graphics.Bitmap? = null
+            val extLow = file.extension.lowercase(Locale.US)
+            val isImageFile = extLow in setOf("jpg", "jpeg", "png", "webp", "heic", "heif", "bmp", "gif", "dng", "avif")
+            if (isImageFile) {
+                try {
+                    val rawBmp = BitmapFactory.decodeFile(file.absolutePath)
+                    if (rawBmp != null) {
+                        var rotDeg = 0f
+                        try {
+                            val ex = androidx.exifinterface.media.ExifInterface(file.absolutePath)
+                            rotDeg = when (ex.getAttributeInt(androidx.exifinterface.media.ExifInterface.TAG_ORIENTATION, androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL)) {
+                                androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                                androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                                androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                                else -> 0f
+                            }
+                        } catch (_: Throwable) {}
+                        if (rotDeg != 0f) {
+                            val m = android.graphics.Matrix().apply { postRotate(rotDeg) }
+                            bmp = android.graphics.Bitmap.createBitmap(rawBmp, 0, 0, rawBmp.width, rawBmp.height, m, true)
+                            if (bmp !== rawBmp) try { rawBmp.recycle() } catch (_: Throwable) {}
+                        } else {
+                            bmp = rawBmp
+                        }
+                    }
+                } catch (_: Throwable) {}
+            }
+            if (!isImageFile && bmp == null) {
             val mmr = MediaMetadataRetriever()
             try {
                 mmr.setDataSource(file.absolutePath)
@@ -3438,13 +3478,14 @@ class AndroidBridge(
             } finally {
                 try { mmr.release() } catch (_: Throwable) {}
             }
+            }
 
             if (bmp == null) {
                 // Fallback to 1-frame FFmpeg snapshot for MKV / AV1 / exotic codecs
                 val tmp = File(context.cacheDir, "cv_frame_${System.currentTimeMillis()}.jpg")
                 try {
                     val sec = String.format(Locale.US, "%.3f", timeMs.coerceAtLeast(0L) / 1000.0)
-                    val cmd = "-y -ss $sec -i \"${file.absolutePath}\" -frames:v 1 -vf \"scale='min(960,iw)':-2\" -q:v 4 \"${tmp.absolutePath}\""
+                    val cmd = "-y -ss $sec -i \"${file.absolutePath}\" -frames:v 1 -vf \"scale='min(2160,iw)':-2\" -q:v 1 \"${tmp.absolutePath}\""
                     val session = FFmpegKit.execute(cmd)
                     if (ReturnCode.isSuccess(session.returnCode) && tmp.exists() && tmp.length() > 0L) {
                         bmp = BitmapFactory.decodeFile(tmp.absolutePath)
@@ -3461,20 +3502,25 @@ class AndroidBridge(
 
             val origW = bmp.width
             val origH = bmp.height
-            val finalBmp = if (origW > 960) {
-                val targetH = ((origH.toFloat() / origW.toFloat()) * 960f).toInt().coerceAtLeast(1)
-                android.graphics.Bitmap.createScaledBitmap(bmp, 960, targetH, true).also {
+            val maxEdge = 2160
+            val longEdge = maxOf(origW, origH)
+            val finalBmp = if (longEdge > maxEdge) {
+                val scale = maxEdge.toFloat() / longEdge.toFloat()
+                val targetW = (origW * scale).toInt().coerceAtLeast(2)
+                val targetH = (origH * scale).toInt().coerceAtLeast(2)
+                android.graphics.Bitmap.createScaledBitmap(bmp, targetW, targetH, true).also {
                     if (it !== bmp) try { bmp.recycle() } catch (_: Throwable) {}
                 }
             } else bmp
 
             val baos = java.io.ByteArrayOutputStream()
-            finalBmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, baos)
+            finalBmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 98, baos)
             val b64 = android.util.Base64.encodeToString(baos.toByteArray(), android.util.Base64.NO_WRAP)
             try { finalBmp.recycle() } catch (_: Throwable) {}
 
             JSONObject()
                 .put("ok", true)
+                .put("isImage", isImageFile)
                 .put("durationMs", durationMs)
                 .put("width", origW)
                 .put("height", origH)
@@ -3985,6 +4031,18 @@ class AndroidBridge(
             val newFile = File(dir, "$newBase.cube")
             if (!oldFile.exists()) return JSONObject().put("ok", false).put("error", "LUT not found").toString()
             val renamed = oldFile.renameTo(newFile)
+            if (renamed) {
+                try {
+                    val extDir = VaultStorageManager.getModuleDir(context, "LUTs")
+                    val extOld = File(extDir, oldSafe)
+                    if (extOld.exists() && extOld.isFile) {
+                        val extNew = VaultStorageManager.resolveNonConflictingFile(extDir, newBase, "cube")
+                        if (extOld.renameTo(extNew)) {
+                            try { MediaScannerConnection.scanFile(context, arrayOf(extOld.absolutePath, extNew.absolutePath), null, null) } catch (_: Throwable) {}
+                        }
+                    }
+                } catch (_: Throwable) {}
+            }
             JSONObject().put("ok", renamed).put("id", "$prefix:${newFile.name}").put("name", newBase.replace("_", " ")).toString()
         } catch (t: Throwable) {
             JSONObject().put("ok", false).put("error", "${t.javaClass.simpleName}: ${t.message}").toString()
@@ -4016,9 +4074,36 @@ class AndroidBridge(
                 else -> return JSONObject().put("ok", false).put("error", "Cannot delete built-in LUT").toString()
             }
             val safeName = File(lutId.substringAfter(":")).name.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            val baseStem = File(safeName).nameWithoutExtension.lowercase(Locale.US)
             val target = File(File(File(context.filesDir, "luts"), prefix), safeName)
-            val deleted = target.exists() && target.delete()
-            JSONObject().put("ok", deleted).toString()
+            val deletedInternal = target.exists() && target.delete()
+            var deletedExternalCount = 0
+            try {
+                val extDir = VaultStorageManager.getModuleDir(context, "LUTs")
+                if (extDir.exists() && extDir.isDirectory) {
+                    val scannedPaths = mutableListOf<String>()
+                    extDir.listFiles()?.forEach { f ->
+                        if (f.isFile && f.name.lowercase(Locale.US).endsWith(".cube")) {
+                            val fnLow = f.name.lowercase(Locale.US)
+                            val stemLow = f.nameWithoutExtension.lowercase(Locale.US)
+                            if (fnLow == safeName.lowercase(Locale.US) || stemLow == baseStem || stemLow.startsWith("${baseStem}_")) {
+                                val p = f.absolutePath
+                                if (f.delete()) {
+                                    deletedExternalCount++
+                                    scannedPaths.add(p)
+                                }
+                            }
+                        }
+                    }
+                    if (scannedPaths.isNotEmpty()) {
+                        try { MediaScannerConnection.scanFile(context, scannedPaths.toTypedArray(), null, null) } catch (_: Throwable) {}
+                    }
+                }
+            } catch (_: Throwable) {}
+            JSONObject()
+                .put("ok", deletedInternal || deletedExternalCount > 0)
+                .put("deletedExternal", deletedExternalCount)
+                .toString()
         } catch (t: Throwable) {
             JSONObject().put("ok", false).put("error", "${t.javaClass.simpleName}: ${t.message}").toString()
         }

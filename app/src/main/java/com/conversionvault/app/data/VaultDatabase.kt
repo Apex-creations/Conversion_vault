@@ -57,6 +57,9 @@ interface JobDao {
     @Query("DELETE FROM jobs WHERE status IN ('DONE', 'CANCELLED', 'FAILED')")
     suspend fun clearFinishedHistory()
 
+    @Query("SELECT id FROM jobs WHERE status IN ('DONE', 'CANCELLED', 'FAILED') AND updatedAt < :cutoffMs")
+    suspend fun getExpiredHistoryJobIds(cutoffMs: Long): List<String>
+
     @Query("DELETE FROM jobs WHERE status IN ('DONE', 'CANCELLED', 'FAILED') AND updatedAt < :cutoffMs")
     suspend fun purgeExpiredHistoryJobs(cutoffMs: Long)
 }

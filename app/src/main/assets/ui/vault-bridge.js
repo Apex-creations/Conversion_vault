@@ -3235,7 +3235,7 @@
             }
             el.addEventListener('change', () => {
               const payload = {};
-              payload[key] = (key === 'sampleRetentionDays' || key === 'presetRetentionDays' || key === 'historyRetentionDays') ? (el.value === 'never' ? 0 : (parseInt(el.value, 10) || (key === 'sampleRetentionDays' ? 15 : 30))) : el.value;
+              payload[key] = (key === 'sampleRetentionDays' || key === 'presetRetentionDays' || key === 'historyRetentionDays') ? (el.value === 'never' ? 0 : (parseInt(el.value, 10) || (key === 'presetRetentionDays' ? 30 : 15))) : el.value;
               window.AndroidBridge.saveSettings(JSON.stringify(payload));
               toast('Setting saved ✓');
             });
