@@ -440,6 +440,27 @@
       font-size: 11.5px; font-weight: 700; opacity: 0; pointer-events: none; transition: opacity 0.2s; z-index: 99;
     }
     .toast.show { opacity: 1; }
+  
+    /* Disable long-press text selection & hide all gray scrollbars globally */
+    html, body, * {
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+      scrollbar-width: none !important;
+      -ms-overflow-style: none !important;
+    }
+    input, textarea, select {
+      -webkit-user-select: text;
+      user-select: text;
+      -webkit-touch-callout: default;
+    }
+    *::-webkit-scrollbar {
+      display: none !important;
+      width: 0 !important;
+      height: 0 !important;
+      background: transparent !important;
+    }
+
   </style>
 </head>
 <body>
@@ -529,13 +550,23 @@
             </div>
             <div class="cv-slider" data-sk="lutMix" data-min="0" data-max="1" data-step="0.02" data-val="1"><div class="cv-slider-track"></div><div class="cv-slider-thumb"></div></div>
           </div>
+          <div style="padding-top:8px; margin-top:4px; border-top:1px solid var(--border); display:flex; flex-direction:column; gap:6px;">
+            <div class="card-hd">
+              <span class="card-k">Bring Adjustments (.cvgrade)</span>
+              <button type="button" class="q-btn" data-help="bringAdj" aria-label="Help">?</button>
+            </div>
+            <div class="lut-row">
+              <select id="sel-bring-adj" disabled><option value="">— Bring Adjustments from .cvgrade —</option></select>
+              <button type="button" id="btn-bring-adj-file" class="btn-cube" disabled>+ .cvgrade</button>
+            </div>
+          </div>
         </section>
 
         <!-- 3. DaVinci Color Studio Tabs -->
         <section class="card locked-ui" id="studio-card">
           <div class="tab-bar" id="studio-tabs">
-            <button type="button" class="tab-btn active" data-tab="fx">FX</button>
-            <button type="button" class="tab-btn" data-tab="primary">Primary</button>
+            <button type="button" class="tab-btn active" data-tab="primary">Primary</button>
+            <button type="button" class="tab-btn" data-tab="fx">FX</button>
             <button type="button" class="tab-btn" data-tab="wheels">Wheels</button>
             <button type="button" class="tab-btn" data-tab="curves">Curves</button>
             <button type="button" class="tab-btn" data-tab="hsl">HSL</button>
@@ -544,7 +575,7 @@
           </div>
 
           <!-- TAB 1: PRIMARY (DaVinci Primaries) -->
-          <div class="tab-panel" id="panel-primary">
+          <div class="tab-panel active" id="panel-primary">
             <div class="card-hd">
               <span class="card-k">DaVinci Primaries</span>
               <button type="button" class="q-btn" data-help="primary">?</button>
@@ -692,7 +723,7 @@
             <div id="pro-sliders" style="display:flex; flex-direction:column; gap:8px;"></div>
           </div>
           <!-- TAB 1: FX (Spatial Finishing) -->
-          <div class="tab-panel active" id="panel-fx">
+          <div class="tab-panel" id="panel-fx">
             <div class="card-hd">
               <span class="card-k">Spatial Finishing FX (Live GPU)</span>
               <button type="button" class="q-btn" data-help="fx">?</button>
@@ -701,9 +732,7 @@
           </div>
         </section>
       </main>
-      <div class="cv-sb-track" id="cv-sb-track" aria-hidden="true">
-        <div class="cv-sb-thumb" id="cv-sb-thumb"></div>
-      </div>
+      <div class="cv-sb-track hidden" id="cv-sb-track" style="display:none !important;" aria-hidden="true"><div class="cv-sb-thumb" id="cv-sb-thumb"></div></div>
     </div>
 
     <footer class="foot locked-ui" id="foot-bar" style="gap:8px; padding:9px 12px;">
@@ -783,6 +812,8 @@
     </div>
   </div>
 
+
+
   <div class="toast" id="toast"></div>
 
   <script>
@@ -813,6 +844,7 @@
       // === Comprehensive Built-in ? Guide Dictionary ===
       const HELP = {
         video: { title: 'Reference Video or Photo', tag: 'PREVIEW ONLY · ZERO CONVERSION', desc: 'Loads a video frame or photo so you can preview your Log → Rec.709 conversion and color grade in real time. Nothing is converted here—only your 33×33×33 .cube file is generated.', tip: 'Once picked, this card hides automatically and a Change File button appears in the top bar.' },
+        bringAdj: { title: 'Bring Adjustments (.cvgrade)', tag: 'LOAD SLIDERS, WHEELS, CURVES, HSL & FX', desc: 'Restores the exact slider, wheel, curve, HSL, FX, and Base LUT positions saved inside a .cvgrade file onto your adjusters—so you can match a shoot and tweak Exposure or Contrast per clip.', tip: 'Choosing a file in Base Log → Rec.709 applies it as a LUT; choosing it here brings its editable adjustments.' },
         baselut: { title: 'Base Log → Rec.709 LUT', tag: 'DAVINCI COLOR SPACE TRANSFORM', desc: 'Converts flat grey camera Log footage (Sony S-Log3, Apple Log, DJI D-Log M, Canon C-Log3) into standard Rec.709 color first, before your sliders are applied.', tip: 'Your final saved .cube combines BOTH this Base LUT and all your edits across all 5 tabs into a single fast 33³ .cube file.' },
         lutMix: { title: 'LUT Strength (Intensity)', tag: 'DAVINCI KEY OUTPUT GAIN', desc: 'Blends between the untouched image (0%) and full Base LUT (100%).', tip: 'Keep at 100% for Log → Rec.709 technical LUTs; dial to 40–75% when layering a creative look .cube.' },
         primary: { title: 'DaVinci Primaries', tag: 'GLOBAL EXPOSURE, CONTRAST & COLOR', desc: 'Master exposure, tone, and white balance controls that shape the entire image cleanly before fine wheels or HSL.', tip: 'Fix Exposure and Temp/Tint first, then Contrast + Pivot, then Highlights/Shadows.' },
@@ -1868,6 +1900,14 @@
         let html = '<option value="none">None (Identity 3D LUT)</option>';
         items.forEach(x => { html += '<option value="' + x.id + '"' + (x.id === cur ? ' selected' : '') + '>' + x.name + '</option>'; });
         selLut.innerHTML = html; selLut.value = cur;
+        const selBring = document.getElementById('sel-bring-adj');
+        if (selBring) {
+          let bHtml = '<option value="">— Bring Adjustments from .cvgrade —</option>';
+          items.filter(x => !x.isBuiltIn && (x.ext === 'cvgrade' || x.group === 'cvgrade')).forEach(x => {
+            bHtml += '<option value="' + String(x.id).replace(/"/g, '&quot;') + '">' + String(x.name || x.id).replace(/</g, '&lt;') + '</option>';
+          });
+          selBring.innerHTML = bHtml;
+        }
       }
 
       function wheelToRgb(wx, wy, strength) {
@@ -2975,6 +3015,22 @@
             grain: +(vals.grain || 0).toFixed(3),
             halation: +(vals.halation || 0).toFixed(3),
             vignette: +(vals.vignette || 0).toFixed(3)
+          },
+          recipe: {
+            baseLut: selLut ? selLut.value : 'none',
+            vals: Object.assign({}, vals),
+            wheels: {
+              lift: Object.assign({}, wheels.lift),
+              gamma: Object.assign({}, wheels.gamma),
+              gain: Object.assign({}, wheels.gain)
+            },
+            curves: {
+              y: curves.y.map(p => [p[0], p[1]]),
+              r: curves.r.map(p => [p[0], p[1]]),
+              g: curves.g.map(p => [p[0], p[1]]),
+              b: curves.b.map(p => [p[0], p[1]])
+            },
+            hsl: JSON.parse(JSON.stringify(hsl))
           }
         };
       }
@@ -3005,9 +3061,20 @@
             haptic('confirm'); refreshLutList(); closeExportModal();
             if (thenConvert) {
               try {
+                const fileObj = pickedFileObj || { path: pickedPath, name: (pickedPath.split('/').pop() || 'media') };
                 localStorage.setItem('cv_direct_grade_handoff', JSON.stringify({
                   gradeId: res.id,
-                  file: pickedFileObj || { path: pickedPath, name: (pickedPath.split('/').pop() || 'media') }
+                  file: fileObj
+                }));
+                localStorage.setItem('cv_grade_studio_resume', JSON.stringify({
+                  file: fileObj,
+                  frameMs: frameMs,
+                  baseLut: selLut ? selLut.value : 'none',
+                  lastSavedGradeName: cleanName,
+                  vals: vals,
+                  wheels: wheels,
+                  curves: curves,
+                  hsl: hsl
                 }));
               } catch (_) {}
               if (typeof window.AndroidBridge.navigate === 'function') {
@@ -3050,11 +3117,105 @@
         }
       });
 
+
+
+      function applyCvGradeRecipe(parsed, label) {
+        const rec = parsed && parsed.recipe;
+        if (!rec || !rec.vals) {
+          toast('This .cvgrade has no saved slider adjustments (LUT only).');
+          return false;
+        }
+        resetAllGrade();
+        if (rec.baseLut && selLut) {
+          const hasOpt = Array.from(selLut.options).some(o => o.value === rec.baseLut);
+          selLut.value = hasOpt ? rec.baseLut : 'none';
+          lutCache.clear();
+        }
+        Object.assign(vals, rec.vals);
+        if (rec.wheels) ['lift', 'gamma', 'gain'].forEach(k => { if (rec.wheels[k]) wheels[k] = Object.assign({}, rec.wheels[k]); });
+        if (rec.curves) ['y', 'r', 'g', 'b'].forEach(k => { if (Array.isArray(rec.curves[k]) && rec.curves[k].length >= 2) curves[k] = rec.curves[k].map(p => [Number(p[0]), Number(p[1])]); });
+        if (rec.hsl) HSL_BANDS.forEach(b => { if (rec.hsl[b.k]) hsl[b.k] = Object.assign({}, rec.hsl[b.k]); });
+        syncAllControlsUi();
+        haptic('confirm');
+        scheduleRender();
+        toast('Brought adjustments from "' + (label || parsed.name || 'CV Grade') + '" ✓');
+        return true;
+      }
+
+      const selBringAdj = document.getElementById('sel-bring-adj');
+      if (selBringAdj) {
+        selBringAdj.addEventListener('change', () => {
+          const id = selBringAdj.value;
+          if (!id || !studioUnlocked) return;
+          const lbl = selBringAdj.options[selBringAdj.selectedIndex] ? selBringAdj.options[selBringAdj.selectedIndex].textContent : '';
+          if (window.AndroidBridge && typeof window.AndroidBridge.readRawGradeContent === 'function') {
+            try {
+              const raw = window.AndroidBridge.readRawGradeContent(id);
+              const parsed = JSON.parse(raw || '{}');
+              applyCvGradeRecipe(parsed, lbl);
+            } catch (_) { toast('Could not read adjustments from .cvgrade'); }
+          }
+          selBringAdj.value = '';
+        });
+      }
+
+      const btnBringFile = document.getElementById('btn-bring-adj-file');
+      if (btnBringFile) {
+        btnBringFile.addEventListener('click', () => {
+          if (!studioUnlocked) return;
+          haptic('tap');
+          const inp = document.createElement('input');
+          inp.type = 'file'; inp.accept = '.cvgrade,application/json,*/*'; inp.style.display = 'none';
+          document.body.appendChild(inp);
+          inp.addEventListener('change', () => {
+            const f = inp.files && inp.files[0];
+            if (f) {
+              const rd = new FileReader();
+              rd.onload = () => {
+                try {
+                  const parsed = JSON.parse(String(rd.result || '{}'));
+                  applyCvGradeRecipe(parsed, parsed.name || f.name);
+                } catch (_) { toast('Invalid .cvgrade file'); }
+              };
+              rd.readAsText(f);
+            }
+            setTimeout(() => { try { inp.remove(); } catch (_) {} }, 400);
+          });
+          inp.click();
+        });
+      }
+
       document.querySelectorAll('.cv-slider').forEach(bindLongPressSlider);
       setStudioLocked(true);
       rebuildCurveLuts();
       syncHslInputs();
       refreshLutList('none');
+      try {
+        const rawResume = localStorage.getItem('cv_grade_studio_resume');
+        if (rawResume) {
+          localStorage.removeItem('cv_grade_studio_resume');
+          const r = JSON.parse(rawResume);
+          if (r && r.file && (r.file.path || r.file.uri)) {
+            pickedFileObj = r.file;
+            pickedPath = r.file.path || r.file.uri || '';
+            const fName = r.file.name || pickedPath;
+            const isImg = isImageFilename(fName) || isImageFilename(pickedPath);
+            document.getElementById('picked-lbl').textContent = (isImg ? 'Photo: ' : 'Video: ') + fName;
+            const changeBtn = document.getElementById('btn-change-file');
+            if (changeBtn) changeBtn.classList.remove('hidden');
+            if (r.baseLut && selLut) { selLut.value = r.baseLut; lutCache.clear(); }
+            if (r.lastSavedGradeName) lastSavedGradeName = r.lastSavedGradeName;
+            if (r.vals) Object.assign(vals, r.vals);
+            if (r.wheels) ['lift', 'gamma', 'gain'].forEach(k => { if (r.wheels[k]) wheels[k] = Object.assign({}, r.wheels[k]); });
+            if (r.curves) ['y', 'r', 'g', 'b'].forEach(k => { if (Array.isArray(r.curves[k]) && r.curves[k].length >= 2) curves[k] = r.curves[k]; });
+            if (r.hsl) HSL_BANDS.forEach(b => { if (r.hsl[b.k]) hsl[b.k] = Object.assign({}, r.hsl[b.k]); });
+            syncAllControlsUi();
+            setStudioLocked(false);
+            applyMediaModeUi(isImg);
+            loadFrame(typeof r.frameMs === 'number' ? r.frameMs : (isImg ? 0 : 1000));
+          }
+        }
+      } catch (_) {}
       requestAnimationFrame(syncScrollbar);
     })();
   </script>

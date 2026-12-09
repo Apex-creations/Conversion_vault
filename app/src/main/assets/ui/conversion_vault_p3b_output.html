@@ -208,6 +208,27 @@
       font-size: 12px; font-weight: 700; opacity: 0; pointer-events: none; transition: opacity 0.2s ease; z-index: 120;
     }
     .toast.show { opacity: 1; }
+  
+    /* Disable long-press text selection & hide all gray scrollbars globally */
+    html, body, * {
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+      scrollbar-width: none !important;
+      -ms-overflow-style: none !important;
+    }
+    input, textarea, select {
+      -webkit-user-select: text;
+      user-select: text;
+      -webkit-touch-callout: default;
+    }
+    *::-webkit-scrollbar {
+      display: none !important;
+      width: 0 !important;
+      height: 0 !important;
+      background: transparent !important;
+    }
+
   </style>
   <script>
     (function(){

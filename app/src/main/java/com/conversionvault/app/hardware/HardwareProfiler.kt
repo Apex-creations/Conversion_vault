@@ -35,14 +35,14 @@ object HardwareProfiler {
             if (!mem.isNullOrBlank()) {
                 try {
                     val obj = JSONObject(mem)
-                    if (obj.has("isLowEndHw") && obj.optJSONObject("codecs")?.has("vp9HwDecode") == true) return obj
+                    if (obj.has("isLowEndHw") && obj.has("ramType") && obj.has("storageType") && obj.optJSONObject("codecs")?.has("vp9HwDecode") == true) return obj
                 } catch (_: Throwable) {}
             }
             val saved = prefs.getString("cached_hw_telemetry_json", "") ?: ""
             if (saved.isNotBlank()) {
                 try {
                     val obj = JSONObject(saved)
-                    if (obj.has("isLowEndHw") && obj.optJSONObject("codecs")?.has("vp9HwDecode") == true) {
+                    if (obj.has("isLowEndHw") && obj.has("ramType") && obj.has("storageType") && obj.optJSONObject("codecs")?.has("vp9HwDecode") == true) {
                         cachedTelemetryJson = saved
                         return obj
                     }
@@ -97,6 +97,9 @@ object HardwareProfiler {
         val maxCpuGHz = (clusters.maxOfOrNull { it.maxFreqKHz } ?: 0L) / 1_000_000.0
         val isLowEndHw = isLowRam || totalRamGbNum <= 4.2 || (maxCpuGHz in 0.1..2.25) || totalCores <= 6
 
+        val ramType = detectRamType()
+        val storageType = detectStorageType()
+
         // Internal Storage
         val internalStat = StatFs(Environment.getExternalStorageDirectory().absolutePath)
         val intFreeGb = String.format(Locale.US, "%.1f GB Free", internalStat.availableBytes / (1024.0 * 1024.0 * 1024.0))
@@ -132,14 +135,16 @@ object HardwareProfiler {
             put("cpuSummary", cpuSummary)
             put("tasksetPerfMask", tasksetHex)
             put("ramTotal", totalRamGb)
+            put("ramType", ramType)
             put("ramAvailable", availRamGb)
-            put("ramSummary", "$totalRamGb ($availRamGb avail)")
+            put("ramSummary", if (ramType.isNotBlank()) "$totalRamGb $ramType ($availRamGb avail)" else "$totalRamGb ($availRamGb avail)")
             put("totalRamGbNum", totalRamGbNum)
             put("maxCpuGHz", maxCpuGHz)
             put("isLowRamDevice", isLowRam)
             put("isLowEndHw", isLowEndHw)
             put("internalFree", intFreeGb)
-            put("internalSummary", intFreeGb)
+            put("storageType", storageType)
+            put("internalSummary", if (storageType.isNotBlank()) "$intFreeGb · $storageType" else intFreeGb)
             put("externalSdOtg", extSummary)
             put("externalSummary", extSummary)
             put("removableVolumes", removableVolumes)
@@ -147,6 +152,173 @@ object HardwareProfiler {
             put("androidVersion", Build.VERSION.RELEASE ?: "")
             put("codecs", codecCaps)
         }
+    }
+
+    private fun getSystemProp(key: String): String {
+        return try {
+            val clazz = Class.forName("android.os.SystemProperties")
+            val getMethod = clazz.getMethod("get", String::class.java, String::class.java)
+            (getMethod.invoke(null, key, "") as? String)?.trim() ?: ""
+        } catch (_: Throwable) {
+            ""
+        }
+    }
+
+    private fun readTrimmedFile(path: String): String {
+        return try {
+            val f = File(path)
+            if (f.exists() && f.canRead()) f.readText().trim() else ""
+        } catch (_: Throwable) {
+            ""
+        }
+    }
+
+    private fun normalizeLpddr(raw: String): String {
+        if (raw.isBlank()) return ""
+        val s = raw.lowercase(Locale.ROOT)
+        // Strict token matching only — never guess opaque vendor integers
+        val m = Regex("(?:lp)?ddr\s*([345])\s*(x)?").find(s) ?: return ""
+        val gen = m.groupValues[1]
+        val hasX = m.groupValues[2] == "x"
+        return when {
+            gen == "5" && hasX -> "LPDDR5X"
+            gen == "5" -> "LPDDR5"
+            gen == "4" && hasX -> "LPDDR4X"
+            gen == "4" -> "LPDDR4"
+            gen == "3" -> "LPDDR3"
+            else -> ""
+        }
+    }
+
+    private fun detectRamType(): String {
+        val propKeys = listOf(
+            "ro.boot.ddr_type",
+            "ro.boot.dram_type",
+            "ro.boot.ddr_info",
+            "ro.hardware.ddr",
+            "vendor.boot.ddr_type",
+            "ro.vendor.ddr.type",
+            "ro.boot.ddr",
+            "ro.boot.ddrsize",
+            "ro.boot.hwc_ddr",
+            "ro.product.ram_type"
+        )
+        for (k in propKeys) {
+            val norm = normalizeLpddr(getSystemProp(k))
+            if (norm.isNotBlank()) return norm
+        }
+
+        val candidateFiles = listOf(
+            "/proc/ddr_info",
+            "/proc/mv_ddr_info",
+            "/sys/devices/system/soc/soc0/ddr_type",
+            "/proc/cmdline"
+        )
+        for (p in candidateFiles) {
+            val txt = readTrimmedFile(p)
+            if (txt.isNotBlank()) {
+                val norm = normalizeLpddr(txt)
+                if (norm.isNotBlank()) return norm
+            }
+        }
+        return ""
+    }
+
+    private fun parseJedecUfsSpecVersion(raw: String): String {
+        val cleaned = raw.trim().lowercase(Locale.ROOT)
+        if (cleaned.isBlank()) return ""
+        // Standard JEDEC UFS spec_version is hex like 0x0400 (UFS 4.0), 0x0410 (UFS 4.1), 0x0310 (UFS 3.1), 0x0220 (UFS 2.2)
+        val hexStr = cleaned.removePrefix("0x")
+        val v = hexStr.toIntOrNull(16) ?: return ""
+        if (v in 0x0100..0x0999) {
+            val major = (v shr 8) and 0xF
+            val minor = (v shr 4) and 0xF
+            if (major in 1..9 && minor in 0..9) {
+                return "UFS $major.$minor"
+            }
+        }
+        return ""
+    }
+
+    private fun normalizeUfsString(raw: String): String {
+        if (raw.isBlank()) return ""
+        val s = raw.lowercase(Locale.ROOT)
+        val ufsVer = Regex("ufs[\s_\-]*([1-9])\.([0-9])").find(s)
+        if (ufsVer != null) {
+            return "UFS ${ufsVer.groupValues[1]}.${ufsVer.groupValues[2]}"
+        }
+        val emmcVer = Regex("emmc[\s_\-]*([4-6])\.([0-9])").find(s)
+        if (emmcVer != null) {
+            return "eMMC ${emmcVer.groupValues[1]}.${emmcVer.groupValues[2]}"
+        }
+        return ""
+    }
+
+    private fun detectStorageType(): String {
+        // 1. Direct JEDEC UFS spec_version sysfs paths (exact hardware register value)
+        val directSpecPaths = mutableListOf(
+            "/sys/class/block/sda/device/spec_version",
+            "/sys/class/scsi_device/0:0:0:0/device/spec_version",
+            "/sys/bus/scsi/devices/0:0:0:0/spec_version",
+            "/sys/devices/platform/11270000.ufshci/device_descriptor/specification_version",
+            "/sys/devices/platform/soc/1d84000.ufshc/device_descriptor/specification_version",
+            "/sys/devices/platform/soc/4804000.ufshc/device_descriptor/specification_version"
+        )
+        // Dynamically discover any UFS host controller or SCSI device spec_version node
+        try {
+            File("/sys/class/scsi_device").listFiles()?.forEach { d ->
+                directSpecPaths.add("${d.absolutePath}/device/spec_version")
+            }
+        } catch (_: Throwable) {}
+        try {
+            listOf("/sys/devices/platform", "/sys/devices/platform/soc").forEach { base ->
+                File(base).listFiles()?.forEach { d ->
+                    val n = d.name.lowercase(Locale.ROOT)
+                    if (n.contains("ufs")) {
+                        directSpecPaths.add("${d.absolutePath}/device_descriptor/specification_version")
+                        directSpecPaths.add("${d.absolutePath}/spec_version")
+                    }
+                }
+            }
+        } catch (_: Throwable) {}
+
+        for (p in directSpecPaths.distinct()) {
+            val raw = readTrimmedFile(p)
+            if (raw.isNotBlank()) {
+                val parsed = parseJedecUfsSpecVersion(raw)
+                if (parsed.isNotBlank()) return parsed
+            }
+        }
+
+        // 2. Verified Android SystemProperties with explicit UFS/eMMC version
+        val propKeys = listOf(
+            "ro.boot.ufs",
+            "ro.ufs.version",
+            "ro.vendor.ufs.version",
+            "persist.sys.ufs.version",
+            "ro.boot.storage_type",
+            "ro.hardware.storage"
+        )
+        for (k in propKeys) {
+            val v = getSystemProp(k)
+            if (v.isNotBlank()) {
+                val norm = normalizeUfsString(v)
+                if (norm.isNotBlank()) return norm
+                val hexParsed = parseJedecUfsSpecVersion(v)
+                if (hexParsed.isNotBlank()) return hexParsed
+            }
+        }
+
+        // 3. Verified bus/controller family fallback (never guess a version number!)
+        val bootDev = (getSystemProp("ro.boot.bootdevice") + " " + getSystemProp("ro.boot.boot_devices")).lowercase(Locale.ROOT)
+        if (bootDev.contains("ufshc") || bootDev.contains("ufs")) return "UFS"
+
+        val mmcType = readTrimmedFile("/sys/class/block/mmcblk0/device/type")
+        if (mmcType.equals("MMC", ignoreCase = true) || bootDev.contains("mmc") || bootDev.contains("sdhci") || bootDev.contains("emmc")) {
+            return "eMMC"
+        }
+
+        return ""
     }
 
     private fun detectCpuClusters(): List<CpuCluster> {

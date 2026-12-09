@@ -99,6 +99,8 @@
       font-size: 10.5px; font-weight: 700; cursor: pointer; white-space: nowrap;
     }
     .f-chip.active { background: var(--gold-soft); border-color: rgba(252, 209, 22, 0.55); color: var(--gold-text); }
+    .f-chip-grade { border-color: rgba(16, 185, 129, 0.40); color: var(--emerald); }
+    .f-chip-grade.active { background: var(--emerald-soft); border-color: rgba(16, 185, 129, 0.72); color: var(--emerald); }
 
     /* Job & History Cards */
     .card-list { display: flex; flex-direction: column; gap: 10px; }
@@ -261,6 +263,9 @@
       font-family: var(--mono); font-size: 9.5px; font-weight: 700; padding: 2px 6px;
       border-radius: 4px; background: var(--card-elev); border: 1px solid var(--border-strong); color: var(--gold-text);
       display: inline-block; margin-bottom: 3px;
+    }
+    .mod-tag-grade {
+      background: var(--emerald-soft); border-color: rgba(16, 185, 129, 0.50); color: var(--emerald);
     }
     .hidden { display: none !important; }
     .toast {
@@ -486,6 +491,27 @@
       border: 1px solid var(--border); border-radius: 6px;
       padding: 3px 7px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     }
+  
+    /* Disable long-press text selection & hide all gray scrollbars globally */
+    html, body, * {
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+      scrollbar-width: none !important;
+      -ms-overflow-style: none !important;
+    }
+    input, textarea, select {
+      -webkit-user-select: text;
+      user-select: text;
+      -webkit-touch-callout: default;
+    }
+    *::-webkit-scrollbar {
+      display: none !important;
+      width: 0 !important;
+      height: 0 !important;
+      background: transparent !important;
+    }
+
   </style>
   <script>
     (function(){
@@ -572,6 +598,7 @@
           <div class="filter-row" id="hist-filters" style="flex:1;">
             <button type="button" class="f-chip active" data-filter="all">All</button>
             <button type="button" class="f-chip" data-filter="vault_core">Conversion Engine</button>
+            <button type="button" class="f-chip f-chip-grade" data-filter="cv_grade">CV Grade</button>
             <button type="button" class="f-chip" data-filter="metadata">Metadata Modifier</button>
             <button type="button" class="f-chip" data-filter="compressor">Target Compressor</button>
             <button type="button" class="f-chip" data-filter="samples">Sample Tester</button>
@@ -706,6 +733,7 @@
 
     function mapModuleKey(mod) {
       const m = String(mod || '').toLowerCase();
+      if (m.includes('grade') || m.includes('lut')) return ['cv_grade', 'CV Grade'];
       if (m.includes('metadata')) return ['metadata', 'Metadata Modifier'];
       if (m.includes('compress')) return ['compressor', 'Target Compressor'];
       if (m.includes('audio')) return ['audio_tool', 'Audio Extract & Mute'];
@@ -846,11 +874,26 @@
       return sortItems(state.queue.filter(matchesQuery));
     }
 
+    function isCvGradeJob(h) {
+      if (!h) return false;
+      if (h.mod === 'cv_grade') return true;
+      if (String(h.commandArgs || '').includes('lut3d=')) return true;
+      if (String(h.presetName || '').toLowerCase().includes('cv grade')) return true;
+      try {
+        if (h.presetCfgRaw) {
+          const cfg = JSON.parse(h.presetCfgRaw);
+          if (cfg && cfg.lut && cfg.lut !== 'none') return true;
+        }
+      } catch (_) {}
+      return false;
+    }
+
     function getVisibleHistoryItems() {
       const filteredHist = state.history.filter(h => {
         if (!matchesQuery(h)) return false;
         if (state.filter === 'all') return true;
         if (state.filter === 'cancelled') return h.status === 'cancelled';
+        if (state.filter === 'cv_grade') return isCvGradeJob(h);
         if (state.filter === 'vault_core') {
           if (h.mod !== 'vault_core') return false;
           return state.subFilter === 'all' ? true : h.cat === state.subFilter;
@@ -1139,7 +1182,7 @@
                   <div style="min-width:0;">
                     <div style="display:flex; align-items:center; flex-wrap:wrap; gap:4px; margin-bottom:2px;">
                       <span class="kind-chip kind-single">${singleIcon}<span>Single</span></span>
-                      <span class="mod-tag">${esc(h.modLabel)}</span>
+                      <span class="mod-tag">${esc(h.modLabel)}</span>${isCvGradeJob(h) && h.mod !== 'cv_grade' ? ' <span class="mod-tag mod-tag-grade">CV Grade</span>' : ''}
                     </div>
                     <div class="job-title">${esc(h.title)}</div>
                     <div class="job-sub">${esc(h.preset)} · ${esc(h.when)}</div>

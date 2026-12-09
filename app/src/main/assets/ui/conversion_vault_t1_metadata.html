@@ -133,6 +133,27 @@
       font-size: 11.5px; color: var(--text); line-height: 1.35; cursor: pointer;
     }
     .backup-chk-row input { width: 16px; height: 16px; flex-shrink: 0; accent-color: var(--emerald); }
+  
+    /* Disable long-press text selection & hide all gray scrollbars globally */
+    html, body, * {
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+      scrollbar-width: none !important;
+      -ms-overflow-style: none !important;
+    }
+    input, textarea, select {
+      -webkit-user-select: text;
+      user-select: text;
+      -webkit-touch-callout: default;
+    }
+    *::-webkit-scrollbar {
+      display: none !important;
+      width: 0 !important;
+      height: 0 !important;
+      background: transparent !important;
+    }
+
   </style>
   <script>
     (function(){

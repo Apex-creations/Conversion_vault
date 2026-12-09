@@ -752,7 +752,9 @@
 
       const stats = document.querySelectorAll('.status-metrics .mini-stat');
       if (stats.length >= 4) {
-        const vals = [t.cpuSummary, t.ramTotal, t.internalFree, t.externalSdOtg];
+        const ramDisp = (t.ramTotal || '') + (t.ramType ? (' · ' + t.ramType) : '');
+        const intDisp = (t.internalFree || '') + (t.storageType ? (' · ' + t.storageType) : '');
+        const vals = [t.cpuSummary, ramDisp, intDisp, t.externalSdOtg];
         stats.forEach((box, idx) => {
           const vEl = box.querySelector('.mini-v');
           if (vEl && vals[idx]) {
@@ -775,7 +777,7 @@
         if (k.includes('device model')) v.textContent = t.model || 'Android Device';
         else if (k.includes('soc')) v.textContent = (t.soc || 'SoC') + ' · ' + (t.totalCores || 8) + ' Cores';
         else if (k.includes('cpu clusters')) v.textContent = t.cpuSummary || (t.totalCores + ' Cores');
-        else if (k.includes('ram')) v.textContent = (t.ramTotal || '—') + ' · ' + (t.internalFree || '—');
+        else if (k.includes('ram')) v.textContent = (t.ramTotal || '—') + (t.ramType ? (' ' + t.ramType) : '') + ' · ' + (t.internalFree || '—') + (t.storageType ? (' ' + t.storageType) : '');
         else if (k.includes('abi') && t.abi) v.textContent = t.abi + ' · Android ' + (t.androidVersion || '');
         else if (k.includes('hw decode') && t.codecs) {
           const supported = [];
@@ -1269,7 +1271,7 @@
     const backMap = {
       'conversion_vault_p2_select.html': 'conversion_vault_p1_home.html',
       'conversion_vault_t9_custom_module.html': 'conversion_vault_p1_home.html',
-      'conversion_vault_p2a_single.html': 'conversion_vault_p2_select.html',
+      'conversion_vault_p2a_single.html': (localStorage.getItem('cv_single_back_to_grade_studio') === '1' ? 'conversion_vault_grade_studio.html' : 'conversion_vault_p2_select.html'),
       'conversion_vault_p2b_multi_collector.html': 'conversion_vault_p2_select.html',
       'conversion_vault_p3_batch.html': 'conversion_vault_p2_select.html',
       'conversion_vault_p3b_output.html': 'conversion_vault_p3_batch.html',
@@ -1287,7 +1289,7 @@
           e.preventDefault(); e.stopImmediatePropagation();
           if (typeof window.onVaultSystemBack === 'function' && window.onVaultSystemBack() === true) return;
           if (defaultBack === 'conversion_vault_p1_home.html') { clearActiveSelection(); if (window.VaultPresets) window.VaultPresets.clearPendingPreset(); }
-          navigateTo(defaultBack);
+          if (defaultBack === 'conversion_vault_grade_studio.html') { try { localStorage.removeItem('cv_single_back_to_grade_studio'); } catch (_) {} } navigateTo(defaultBack);
         }, true);
       }
     });
@@ -1296,7 +1298,7 @@
         e.preventDefault(); e.stopImmediatePropagation();
         if (typeof window.onVaultSystemBack === 'function' && window.onVaultSystemBack() === true) return;
         if (defaultBack === 'conversion_vault_p1_home.html') { clearActiveSelection(); if (window.VaultPresets) window.VaultPresets.clearPendingPreset(); }
-        navigateTo(defaultBack);
+        if (defaultBack === 'conversion_vault_grade_studio.html') { try { localStorage.removeItem('cv_single_back_to_grade_studio'); } catch (_) {} } navigateTo(defaultBack);
       }, true);
     });
   }
@@ -1360,9 +1362,13 @@
           if (ho && ho.gradeId) {
             window.__cvDirectGradeId = ho.gradeId;
           }
+          localStorage.setItem('cv_single_back_to_grade_studio', '1');
           setTimeout(() => { toast('Loaded file & CV Grade ✓'); }, 180);
         }
       } catch (_) {}
+    }
+    if (page === 'conversion_vault_p1_home.html' || page === 'conversion_vault_p2_select.html') {
+      try { localStorage.removeItem('cv_single_back_to_grade_studio'); localStorage.removeItem('cv_grade_studio_resume'); } catch (_) {}
     }
     wireBackButtons(page);
     syncEmptyFileState(page);
@@ -3661,64 +3667,217 @@
       refreshBackupCmCount();
       updateBackupSelectionBadge();
 
-      const bSepImpPresets = document.getElementById('btn-sep-imp-presets');
-      const bSepExpPresets = document.getElementById('btn-sep-exp-presets');
-      const bSepImpGrades = document.getElementById('btn-sep-imp-grades');
-      const bSepExpGrades = document.getElementById('btn-sep-exp-grades');
+      // 6. CV Grades Library Manager in Settings
+      let cachedSettingsGrades = [];
+      const selectedGradeIds = new Set();
 
-      function exportOnlyCategory(cat) {
-        const incP = cat === 'presets';
-        const incL = cat === 'grades';
-        const bundle = {
-          format: 'conversion_vault_backup_v1',
-          exportedAt: new Date().toISOString(),
-          included: { settings: false, presets: incP, customLuts: incL, workflows: false, customModules: false }
-        };
-        if (incP) {
-          let prArr = [];
-          try { if (hasBridge && typeof window.AndroidBridge.getPresets === 'function') prArr = JSON.parse(window.AndroidBridge.getPresets(false) || '[]'); } catch (_) {}
-          bundle.presets = Array.isArray(prArr) ? prArr : [];
-        }
-        if (incL) {
-          let lutArr = [];
-          try { if (hasBridge && typeof window.AndroidBridge.exportCustomLutsBackupJson === 'function') lutArr = JSON.parse(window.AndroidBridge.exportCustomLutsBackupJson() || '[]'); } catch (_) {}
-          bundle.customLuts = Array.isArray(lutArr) ? lutArr : [];
-        }
-        const nowD = new Date();
-        const dTag = String(nowD.getFullYear()) + String(nowD.getMonth() + 1).padStart(2, '0') + String(nowD.getDate()).padStart(2, '0');
-        const baseName = (incP ? 'conversion_vault_presets_' : 'conversion_vault_color_grades_') + dTag;
-        const label = incP ? 'Presets' : 'Color Grades';
-        const cnt = incP ? (bundle.presets ? bundle.presets.length : 0) : (bundle.customLuts ? bundle.customLuts.length : 0);
-        const safePayload = JSON.stringify(bundle, null, 2).replace(/<\/script/gi, '<\\/script');
-        const htmlStr = '<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-          + '<title>Conversion Vault ' + label + ' Backup (' + dTag + ')</title></head>'
-          + '<body style="background:#0b0c10;color:#f8fafc;font-family:sans-serif;padding:24px;"><h2>Conversion Vault ' + label + ' Backup</h2>'
-          + '<p>Exported ' + cnt + ' ' + label.toLowerCase() + ' on ' + bundle.exportedAt + '.</p>'
-          + '<script type="application/json" id="cv-vault-backup-data">' + safePayload + '<\/script></body></html>\n';
-        if (hasBridge && typeof window.AndroidBridge.exportVaultBackupHtml === 'function') {
-          try {
-            const res = JSON.parse(window.AndroidBridge.exportVaultBackupHtml(baseName, htmlStr) || '{}');
-            if (res && res.ok) { toast('Exported ' + label + ' → Backups/' + (res.name || (baseName + '.html'))); return; }
-          } catch (_) {}
-        }
-        try {
-          const blob = new Blob([htmlStr], { type: 'text/html' });
-          const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = baseName + '.html'; a.click();
-          toast('Exported ' + label + ' backup ✓');
-        } catch (_) { toast('Export failed'); }
+      function updateGradeSelectionUI() {
+        const total = cachedSettingsGrades.length;
+        const selCount = selectedGradeIds.size;
+        const lbl = document.getElementById('lbl-grade-sel-count');
+        const btnAll = document.getElementById('btn-grade-sel-all');
+        const btnExpSel = document.getElementById('btn-export-selected-grades');
+        if (lbl) lbl.textContent = selCount + ' selected';
+        if (btnAll) btnAll.textContent = (total > 0 && selCount === total) ? 'Clear All' : 'Select All';
+        if (btnExpSel) btnExpSel.textContent = 'Export Selected (' + selCount + ')';
       }
 
-      function importOnlyCategory(cat) {
-        if (!inpVaultImp) return;
-        window.__cvSepImportCat = cat;
-        inpVaultImp.value = '';
-        inpVaultImp.click();
+      function renderSettingsSavedGrades() {
+        const listEl = document.getElementById('settings-saved-grades-list');
+        const subEl = document.getElementById('lbl-saved-grades-sub');
+        const badgeEl = document.getElementById('badge-saved-grades');
+        if (!listEl) return;
+
+        const all = (window.VaultLuts && typeof window.VaultLuts.list === 'function') ? window.VaultLuts.list() : [];
+        const customItems = all.filter(x => !x.isBuiltIn && x.group !== 'builtin');
+        const activeIds = new Set(customItems.map(x => String(x.id || '')));
+        cachedSettingsGrades = customItems;
+        Array.from(selectedGradeIds).forEach(id => { if (!activeIds.has(id)) selectedGradeIds.delete(id); });
+
+        const count = customItems.length;
+        if (subEl) subEl.textContent = count === 0
+          ? 'No saved CV Grades yet · Create one in CV Grade Studio or tap Import Grade'
+          : (count + ' saved color grade' + (count === 1 ? '' : 's') + ' · Select to export or delete');
+        if (badgeEl) badgeEl.textContent = count + ' GRADES';
+
+        const esc = (str) => String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        listEl.innerHTML = count === 0
+          ? '<div class="cap-row"><div class="cap-l"><span class="cap-name">No saved CV Grades</span><span class="cap-sub">Import a .cvgrade or .cube file below, or create one in CV Grade Studio.</span></div></div>'
+          : customItems.map(it => {
+              const gid = String(it.id || '');
+              const checked = selectedGradeIds.has(gid);
+              const kb = it.sizeBytes > 0 ? (Math.round(it.sizeBytes / 1024) + ' KB') : '';
+              const sub = [it.fxSummary || '', kb].filter(Boolean).join(' · ') || 'Color Grade';
+              return '<label class="cap-row" style="cursor:pointer; align-items:flex-start; gap:10px;' + (checked ? ' border-color:var(--emerald); background:rgba(16,185,129,0.06);' : '') + '">' +
+                '<input type="checkbox" class="grade-sel-chk" data-grade-id="' + esc(gid) + '" ' + (checked ? 'checked' : '') + ' style="margin-top:3px; accent-color:var(--emerald); width:16px; height:16px; flex-shrink:0;">' +
+                '<div class="cap-l" style="flex:1; min-width:0;">' +
+                  '<span class="cap-name">' + esc(it.name) + '</span>' +
+                  '<span class="cap-sub">' + esc(sub) + '</span>' +
+                '</div>' +
+              '</label>';
+            }).join('');
+        updateGradeSelectionUI();
       }
 
-      if (bSepExpPresets) bSepExpPresets.addEventListener('click', (e) => { e.preventDefault(); exportOnlyCategory('presets'); });
-      if (bSepExpGrades) bSepExpGrades.addEventListener('click', (e) => { e.preventDefault(); exportOnlyCategory('grades'); });
-      if (bSepImpPresets) bSepImpPresets.addEventListener('click', (e) => { e.preventDefault(); importOnlyCategory('presets'); });
-      if (bSepImpGrades) bSepImpGrades.addEventListener('click', (e) => { e.preventDefault(); importOnlyCategory('grades'); });
+      const gradesListWrap = document.getElementById('settings-saved-grades-list');
+      if (gradesListWrap) {
+        gradesListWrap.addEventListener('change', (e) => {
+          const chk = e.target.closest('.grade-sel-chk');
+          if (!chk) return;
+          const gid = chk.getAttribute('data-grade-id') || '';
+          if (!gid) return;
+          if (chk.checked) selectedGradeIds.add(gid); else selectedGradeIds.delete(gid);
+          const row = chk.closest('.cap-row');
+          if (row) {
+            row.style.borderColor = chk.checked ? 'var(--emerald)' : '';
+            row.style.background = chk.checked ? 'rgba(16,185,129,0.06)' : '';
+          }
+          updateGradeSelectionUI();
+        });
+      }
+
+      const bSelAllGrades = document.getElementById('btn-grade-sel-all');
+      if (bSelAllGrades) {
+        bSelAllGrades.addEventListener('click', (e) => {
+          e.preventDefault(); e.stopImmediatePropagation();
+          if (!cachedSettingsGrades.length) return;
+          if (selectedGradeIds.size === cachedSettingsGrades.length) selectedGradeIds.clear();
+          else cachedSettingsGrades.forEach(g => { if (g.id) selectedGradeIds.add(String(g.id)); });
+          renderSettingsSavedGrades();
+        }, true);
+      }
+
+      const bDelSelGrades = document.getElementById('btn-del-sel-grades');
+      if (bDelSelGrades) {
+        bDelSelGrades.addEventListener('click', (e) => {
+          e.preventDefault(); e.stopImmediatePropagation();
+          if (!selectedGradeIds.size) { toast('Select at least one CV Grade first'); return; }
+          let delCnt = 0;
+          Array.from(selectedGradeIds).forEach(id => {
+            if (window.VaultLuts) {
+              const r = window.VaultLuts.remove(id);
+              if (r && r.ok) delCnt++;
+            }
+          });
+          selectedGradeIds.clear();
+          renderSettingsSavedGrades();
+          refreshBackupCmCount();
+          toast(delCnt ? ('Deleted ' + delCnt + ' Color Grade' + (delCnt === 1 ? '' : 's') + ' ✓') : 'Delete failed');
+        }, true);
+      }
+
+      const bImpGrades = document.getElementById('btn-import-grades');
+      const inpImpGrades = document.getElementById('inp-import-grades-file');
+      if (bImpGrades && inpImpGrades) {
+        bImpGrades.addEventListener('click', (e) => {
+          e.preventDefault(); e.stopImmediatePropagation();
+          inpImpGrades.value = '';
+          inpImpGrades.click();
+        }, true);
+        inpImpGrades.addEventListener('change', () => {
+          const f = inpImpGrades.files && inpImpGrades.files[0];
+          if (!f || !window.VaultLuts) return;
+          window.VaultLuts.importCubeFile(f, (res) => {
+            if (res && res.ok) {
+              renderSettingsSavedGrades();
+              refreshBackupCmCount();
+              toast('Imported Color Grade: ' + (res.name || f.name) + ' ✓');
+            } else {
+              toast((res && res.error) || 'Invalid color grade file');
+            }
+          });
+        });
+      }
+
+      function exportGradesListWithPrompt(idsToExport) {
+        if (!idsToExport.length) { toast('No CV Grades selected to export'); return; }
+        promptBakGradeFilter('export', (choice) => {
+          let okCnt = 0;
+          idsToExport.forEach(id => {
+            if (choice.cvgrade) {
+              const r = window.VaultLuts ? window.VaultLuts.exportToStorage(id, 'cvgrade') : null;
+              if (r && r.ok) okCnt++;
+            }
+            if (choice.cube) {
+              const r = window.VaultLuts ? window.VaultLuts.exportToStorage(id, 'cube') : null;
+              if (r && r.ok) okCnt++;
+            }
+          });
+          toast(okCnt ? ('Exported ' + okCnt + ' file' + (okCnt === 1 ? '' : 's') + ' → LUTs/ ✓') : 'Export failed');
+        });
+      }
+
+      const bExpAllGrades = document.getElementById('btn-export-grades');
+      if (bExpAllGrades) {
+        bExpAllGrades.addEventListener('click', (e) => {
+          e.preventDefault(); e.stopImmediatePropagation();
+          exportGradesListWithPrompt(cachedSettingsGrades.map(x => String(x.id)));
+        }, true);
+      }
+      const bExpSelGrades = document.getElementById('btn-export-selected-grades');
+      if (bExpSelGrades) {
+        bExpSelGrades.addEventListener('click', (e) => {
+          e.preventDefault(); e.stopImmediatePropagation();
+          exportGradesListWithPrompt(Array.from(selectedGradeIds));
+        }, true);
+      }
+      renderSettingsSavedGrades();
+      window.addEventListener('pageshow', renderSettingsSavedGrades);
+
+
+
+      const bakGradeModal = document.getElementById('bak-grade-modal');
+      const bakGradeTitle = document.getElementById('bak-grade-modal-title');
+      const bakGradeSub = document.getElementById('bak-grade-modal-sub');
+      const chkBakGradeCv = document.getElementById('chk-bak-grade-cv');
+      const chkBakGradeCube = document.getElementById('chk-bak-grade-cube');
+      const btnBakGradeClose = document.getElementById('btn-bak-grade-close');
+      const btnBakGradeCancel = document.getElementById('btn-bak-grade-cancel');
+      const btnBakGradeGo = document.getElementById('btn-bak-grade-go');
+      let pendingBakGradeAction = null;
+      let activeGradeFilter = { cvgrade: true, cube: true };
+
+      function filterGradesByChoice(arr, choice) {
+        if (!Array.isArray(arr)) return [];
+        const wantCv = !choice || choice.cvgrade !== false;
+        const wantCube = !choice || choice.cube !== false;
+        return arr.filter(item => {
+          const nm = String((item && (item.filename || item.name)) || '').toLowerCase();
+          const isCv = nm.endsWith('.cvgrade');
+          return isCv ? wantCv : wantCube;
+        });
+      }
+
+      function closeBakGradeModal() {
+        if (bakGradeModal) bakGradeModal.classList.add('hidden');
+        pendingBakGradeAction = null;
+      }
+
+      function promptBakGradeFilter(mode, onProceed) {
+        if (!bakGradeModal) { activeGradeFilter = { cvgrade: true, cube: true }; onProceed(activeGradeFilter); return; }
+        if (chkBakGradeCv) chkBakGradeCv.checked = true;
+        if (chkBakGradeCube) chkBakGradeCube.checked = true;
+        if (bakGradeTitle) bakGradeTitle.textContent = mode === 'import' ? 'Color Grades & LUTs to Import' : 'Color Grades & LUTs to Export';
+        if (bakGradeSub) bakGradeSub.textContent = mode === 'import' ? 'Choose whether to restore CV Grades (.cvgrade), .cube files, or both' : 'Choose whether to export CV Grades (.cvgrade), .cube files, or both';
+        if (btnBakGradeGo) btnBakGradeGo.textContent = mode === 'import' ? 'Continue Import' : 'Continue Export';
+        pendingBakGradeAction = onProceed;
+        bakGradeModal.classList.remove('hidden');
+      }
+
+      if (btnBakGradeClose) btnBakGradeClose.addEventListener('click', closeBakGradeModal);
+      if (btnBakGradeCancel) btnBakGradeCancel.addEventListener('click', closeBakGradeModal);
+      if (bakGradeModal) bakGradeModal.addEventListener('click', (e) => { if (e.target === bakGradeModal) closeBakGradeModal(); });
+      if (btnBakGradeGo) {
+        btnBakGradeGo.addEventListener('click', () => {
+          const wantCv = !!(chkBakGradeCv && chkBakGradeCv.checked);
+          const wantCube = !!(chkBakGradeCube && chkBakGradeCube.checked);
+          if (!wantCv && !wantCube) { toast('Tick at least one format (.cvgrade or .cube)'); return; }
+          activeGradeFilter = { cvgrade: wantCv, cube: wantCube };
+          const cb = pendingBakGradeAction;
+          closeBakGradeModal();
+          if (typeof cb === 'function') cb(activeGradeFilter);
+        });
+      }
 
       if (bVaultExp) {
         bVaultExp.addEventListener('click', (e) => {
@@ -3732,6 +3891,7 @@
             toast('Select at least one category to export');
             return;
           }
+          const runVaultExport = (gradeChoice) => {
           const exportedLabels = [];
           const bundle = {
             format: 'conversion_vault_backup_v1',
@@ -3769,8 +3929,10 @@
                 lutArr = JSON.parse(window.AndroidBridge.exportCustomLutsBackupJson() || '[]');
               }
             } catch (_) {}
-            bundle.customLuts = Array.isArray(lutArr) ? lutArr : [];
-            exportedLabels.push('LUTs');
+            bundle.customLuts = filterGradesByChoice(Array.isArray(lutArr) ? lutArr : [], gradeChoice);
+            const gLbl = (gradeChoice && gradeChoice.cvgrade && !gradeChoice.cube) ? 'CV Grades'
+              : ((gradeChoice && !gradeChoice.cvgrade && gradeChoice.cube) ? '.cube LUTs' : 'Color Grades & LUTs');
+            exportedLabels.push(gLbl);
           }
           if (incWorkflows) {
             bundle.workflows = window.VaultWorkflows ? window.VaultWorkflows.listActive() : getSavedWorkflows();
@@ -3829,6 +3991,12 @@
             a.click();
             toast('Exported ' + exportedLabels.join(' + ') + ' (' + baseName + '.html)');
           } catch (_) { toast('Backup export failed'); }
+          };
+          if (incLuts) {
+            promptBakGradeFilter('export', runVaultExport);
+          } else {
+            runVaultExport({ cvgrade: true, cube: true });
+          }
         }, true);
       }
 
@@ -3844,8 +4012,16 @@
             toast('Select at least one category to import');
             return;
           }
-          inpVaultImp.value = '';
-          inpVaultImp.click();
+          if (incLuts) {
+            promptBakGradeFilter('import', () => {
+              inpVaultImp.value = '';
+              inpVaultImp.click();
+            });
+          } else {
+            activeGradeFilter = { cvgrade: true, cube: true };
+            inpVaultImp.value = '';
+            inpVaultImp.click();
+          }
         }, true);
 
         inpVaultImp.addEventListener('change', () => {
@@ -3869,13 +4045,11 @@
                 toast('Invalid Conversion Vault backup file');
                 return;
               }
-              const sepCat = window.__cvSepImportCat || '';
-              window.__cvSepImportCat = '';
-              const incSettings = sepCat ? false : !!(chkBakSettings && chkBakSettings.checked);
-              const incPresets = sepCat ? (sepCat === 'presets') : !!(chkBakPresets && chkBakPresets.checked);
-              const incLuts = sepCat ? (sepCat === 'grades') : !!(chkBakLuts && chkBakLuts.checked);
-              const incWorkflows = sepCat ? false : !!(chkBakWorkflows && chkBakWorkflows.checked);
-              const incCustomModules = sepCat ? false : !!(chkBakCustomModules && chkBakCustomModules.checked);
+              const incSettings = !!(chkBakSettings && chkBakSettings.checked);
+              const incPresets = !!(chkBakPresets && chkBakPresets.checked);
+              const incLuts = !!(chkBakLuts && chkBakLuts.checked);
+              const incWorkflows = !!(chkBakWorkflows && chkBakWorkflows.checked);
+              const incCustomModules = !!(chkBakCustomModules && chkBakCustomModules.checked);
               const restoredParts = [];
               const skippedMissing = [];
 
@@ -3923,17 +4097,18 @@
               }
               if (incLuts) {
                 if (Array.isArray(parsed.customLuts)) {
-                  if (parsed.customLuts.length > 0 && hasBridge && typeof window.AndroidBridge.importCustomLutsBackupJson === 'function') {
+                  const filteredLuts = filterGradesByChoice(parsed.customLuts, activeGradeFilter);
+                  if (filteredLuts.length > 0 && hasBridge && typeof window.AndroidBridge.importCustomLutsBackupJson === 'function') {
                     try {
-                      const lr = JSON.parse(window.AndroidBridge.importCustomLutsBackupJson(JSON.stringify(parsed.customLuts)) || '{}');
-                      restoredParts.push((lr.added || 0) + ' LUTs');
+                      const lr = JSON.parse(window.AndroidBridge.importCustomLutsBackupJson(JSON.stringify(filteredLuts)) || '{}');
+                      restoredParts.push((lr.added || 0) + ' Color Grades');
                     } catch (_) {}
                   } else {
-                    restoredParts.push('0 LUTs');
+                    restoredParts.push('0 Color Grades');
                   }
                   refreshBackupCmCount();
                 } else {
-                  skippedMissing.push('Custom LUTs');
+                  skippedMissing.push('Color Grades');
                 }
               }
 

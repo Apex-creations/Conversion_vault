@@ -426,6 +426,27 @@
       background: var(--surface); color: var(--text);
       font-family: var(--mono); font-size: 10px; font-weight: 700; cursor: pointer;
     }
+  
+    /* Disable long-press text selection & hide all gray scrollbars globally */
+    html, body, * {
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+      scrollbar-width: none !important;
+      -ms-overflow-style: none !important;
+    }
+    input, textarea, select {
+      -webkit-user-select: text;
+      user-select: text;
+      -webkit-touch-callout: default;
+    }
+    *::-webkit-scrollbar {
+      display: none !important;
+      width: 0 !important;
+      height: 0 !important;
+      background: transparent !important;
+    }
+
   </style>
   <script>
     (function(){
@@ -2062,7 +2083,18 @@
         </div>
       </div>
       <div class="modal-body" id="lut-lib-body" style="display:flex; flex-direction:column; gap:10px;">
-        <div style="font-size:11.5px; color:var(--muted);">Synced across Single File, Batch, Presets &amp; CV Grade Studio.</div>
+        <div style="font-size:11.5px; color:var(--muted);">Synced across Single File, Batch, Presets &amp; CV Grade Studio. Long-press any saved grade to select multiple.</div>
+        <div id="lut-lp-bar" class="hidden" style="display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap; padding:7px 9px; background:var(--input); border:1px solid var(--emerald); border-radius:9px;">
+          <div style="display:flex; align-items:center; gap:7px;">
+            <button type="button" id="btn-lut-lp-all" class="lut-act-btn">Select All</button>
+            <span id="lbl-lut-lp-cnt" style="font-family:var(--mono); font-size:10px; color:var(--emerald); font-weight:800;">0 selected</span>
+          </div>
+          <div style="display:flex; align-items:center; gap:5px;">
+            <button type="button" id="btn-lut-lp-exp" class="lut-act-btn" style="border-color:rgba(16,185,129,0.55); color:var(--emerald);">Export</button>
+            <button type="button" id="btn-lut-lp-del" class="lut-act-btn" style="border-color:rgba(219,10,64,0.5); color:#fda4af;">Delete</button>
+            <button type="button" id="btn-lut-lp-done" class="lut-act-btn">Done</button>
+          </div>
+        </div>
         <div id="lut-lib-list" style="display:flex; flex-direction:column; gap:8px;"></div>
       </div>
     </div>
@@ -2107,16 +2139,31 @@
       const btnClose = document.getElementById('btn-lut-lib-close');
       const btnImport = document.getElementById('btn-lut-lib-import');
       const listEl = document.getElementById('lut-lib-list');
+      const lpBar = document.getElementById('lut-lp-bar');
+      const btnLpAll = document.getElementById('btn-lut-lp-all');
+      const lblLpCnt = document.getElementById('lbl-lut-lp-cnt');
+      const btnLpExp = document.getElementById('btn-lut-lp-exp');
+      const btnLpDel = document.getElementById('btn-lut-lp-del');
+      const btnLpDone = document.getElementById('btn-lut-lp-done');
       const expModal = document.getElementById('lut-export-modal');
       const expClose = document.getElementById('btn-lut-exp-close');
       const expCancel = document.getElementById('btn-lut-exp-cancel');
       const expConfirm = document.getElementById('btn-lut-exp-confirm');
       const expNameInp = document.getElementById('inp-lut-exp-name');
+      const expNameWrap = expNameInp ? expNameInp.parentElement : null;
       const expFmtGroup = document.getElementById('lut-exp-fmt-group');
-      let pendingExportId = '';
+
+      let pendingExportIds = [];
       let pendingExportFmt = 'cvgrade';
+      let lpMode = false;
+      const lpSel = new Set();
+      let lpTimer = 0;
+      let lpJustTriggered = false;
       if (!btnOpen || !modal || !listEl) return;
 
+      function haptic(k) {
+        try { if (window.AndroidBridge && typeof window.AndroidBridge.haptic === 'function') window.AndroidBridge.haptic(k || 'tap'); } catch (_) {}
+      }
       function notify(msg) { if (typeof showToast === 'function') showToast(msg); }
       function esc(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
       function fmtKb(b) { return b > 0 ? ((b / 1024).toFixed(0) + ' KB') : 'Built-in'; }
@@ -2137,29 +2184,63 @@
           if (b) setExpFmt(b.getAttribute('data-lut-exp-fmt'));
         });
       }
-      function closeExpModal() { if (expModal) expModal.classList.add('hidden'); pendingExportId = ''; }
+      function openExpModal(ids, singleName) {
+        pendingExportIds = ids.slice();
+        if (expNameWrap) expNameWrap.style.display = ids.length === 1 ? '' : 'none';
+        if (expNameInp && ids.length === 1) expNameInp.value = singleName || 'Color_Grade';
+        setExpFmt('cvgrade');
+        if (expModal) expModal.classList.remove('hidden');
+      }
+      function closeExpModal() { if (expModal) expModal.classList.add('hidden'); pendingExportIds = []; }
       if (expClose) expClose.addEventListener('click', closeExpModal);
       if (expCancel) expCancel.addEventListener('click', closeExpModal);
       if (expModal) expModal.addEventListener('click', (e) => { if (e.target === expModal) closeExpModal(); });
       if (expConfirm) {
         expConfirm.addEventListener('click', () => {
-          if (!pendingExportId) return;
-          const nm = expNameInp ? expNameInp.value.trim() : '';
-          let r = null;
-          if (window.AndroidBridge && typeof window.AndroidBridge.exportGradeAs === 'function') {
-            try { r = JSON.parse(window.AndroidBridge.exportGradeAs(String(pendingExportId), String(pendingExportFmt), nm) || '{}'); } catch (_) {}
-          } else if (window.VaultLuts) {
-            r = window.VaultLuts.exportToStorage(pendingExportId, pendingExportFmt);
-          }
+          if (!pendingExportIds.length) return;
+          const isSingle = pendingExportIds.length === 1;
+          const nm = (isSingle && expNameInp) ? expNameInp.value.trim() : '';
+          let okCnt = 0, lastName = '';
+          pendingExportIds.forEach(id => {
+            let r = null;
+            if (window.AndroidBridge && typeof window.AndroidBridge.exportGradeAs === 'function') {
+              try { r = JSON.parse(window.AndroidBridge.exportGradeAs(String(id), String(pendingExportFmt), isSingle ? nm : '') || '{}'); } catch (_) {}
+            } else if (window.VaultLuts) {
+              r = window.VaultLuts.exportToStorage(id, pendingExportFmt);
+            }
+            if (r && r.ok) { okCnt++; lastName = r.name || lastName; }
+          });
           closeExpModal();
-          notify(r && r.ok ? ('Exported to LUTs/' + (r.name || 'grade') + ' ✓') : ((r && r.error) || 'Export failed'));
+          if (lpMode) exitLpMode();
+          if (okCnt > 0) {
+            notify(isSingle ? ('Exported to LUTs/' + (lastName || 'grade') + ' ✓') : ('Exported ' + okCnt + ' grade' + (okCnt === 1 ? '' : 's') + ' (.' + pendingExportFmt + ') → LUTs/ ✓'));
+          } else {
+            notify('Export failed');
+          }
         });
+      }
+
+      function exitLpMode() {
+        lpMode = false;
+        lpSel.clear();
+        if (lpBar) lpBar.classList.add('hidden');
+        renderLutLib();
+      }
+
+      function syncLpBar(customCount) {
+        if (!lpBar) return;
+        lpBar.classList.toggle('hidden', !lpMode);
+        if (lblLpCnt) lblLpCnt.textContent = lpSel.size + ' selected';
+        if (btnLpAll) btnLpAll.textContent = (customCount > 0 && lpSel.size === customCount) ? 'Clear All' : 'Select All';
       }
 
       function renderLutLib() {
         const all = (window.VaultLuts && window.VaultLuts.list()) || [];
         const built = all.filter(x => x.isBuiltIn || x.group === 'builtin');
         const custom = all.filter(x => !x.isBuiltIn && x.group !== 'builtin');
+        const validIds = new Set(custom.map(x => String(x.id)));
+        Array.from(lpSel).forEach(id => { if (!validIds.has(id)) lpSel.delete(id); });
+        if (lpMode && !custom.length) lpMode = false;
         const span = btnOpen.querySelector('span');
         if (span) span.textContent = 'Color Grade (' + all.length + ')';
 
@@ -2168,18 +2249,21 @@
           if (!items.length) return;
           html += '<div class="lut-sec-lbl">' + esc(title) + ' (' + items.length + ')</div>';
           items.forEach(item => {
+            const idStr = String(item.id || '');
+            const isSel = lpMode && lpSel.has(idStr);
             const subInfo = item.fxSummary ? ('<div style="font-family:var(--mono); font-size:10px; color:var(--muted);">' + esc(item.fxSummary) + '</div>') : '';
-            const badgeText = item.isBuiltIn ? 'BUILT-IN' : fmtKb(item.sizeBytes || 0);
-            html += '<div class="lut-item-card">'
+            const badgeText = item.isBuiltIn ? 'BUILT-IN' : (isSel ? 'SELECTED ✓' : fmtKb(item.sizeBytes || 0));
+            const cardStyle = isSel ? ' style="border-color:var(--emerald); background:var(--emerald-soft);"' : '';
+            html += '<div class="lut-item-card"' + (!item.isBuiltIn ? (' data-lut-card-id="' + esc(idStr) + '"') : '') + cardStyle + '>'
               + '<div class="lut-item-top">'
               + '<div class="lut-item-name">' + esc(item.name) + '</div>'
               + '<span class="lut-item-badge">' + esc(badgeText) + '</span>'
               + '</div>' + subInfo;
-            if (!item.isBuiltIn) {
+            if (!item.isBuiltIn && !lpMode) {
               html += '<div class="lut-item-acts">'
-                + '<button type="button" class="lut-act-btn" data-lut-act="export" data-lut-id="' + esc(item.id) + '" data-lut-name="' + esc(item.name) + '" style="border-color:rgba(16,185,129,0.5); color:var(--emerald);">Export</button>'
-                + '<button type="button" class="lut-act-btn" data-lut-act="rename" data-lut-id="' + esc(item.id) + '" data-lut-name="' + esc(item.name) + '">Rename</button>'
-                + '<button type="button" class="lut-act-btn" data-lut-act="delete" data-lut-id="' + esc(item.id) + '" style="border-color:rgba(219,10,64,0.5); color:#fda4af;">Delete</button>'
+                + '<button type="button" class="lut-act-btn" data-lut-act="export" data-lut-id="' + esc(idStr) + '" data-lut-name="' + esc(item.name) + '" style="border-color:rgba(16,185,129,0.5); color:var(--emerald);">Export</button>'
+                + '<button type="button" class="lut-act-btn" data-lut-act="rename" data-lut-id="' + esc(idStr) + '" data-lut-name="' + esc(item.name) + '">Rename</button>'
+                + '<button type="button" class="lut-act-btn" data-lut-act="delete" data-lut-id="' + esc(idStr) + '" style="border-color:rgba(219,10,64,0.5); color:#fda4af;">Delete</button>'
                 + '</div>';
             }
             html += '</div>';
@@ -2191,11 +2275,65 @@
           html = '<div style="font-size:11.5px; color:var(--muted); padding:8px 10px; border:1px dashed var(--border-strong); border-radius:8px;">No saved color grades yet. Tap <strong>+ Import</strong> above or create one in CV Grade Studio.</div>' + html;
         }
         listEl.innerHTML = html;
+        syncLpBar(custom.length);
       }
 
-      btnOpen.addEventListener('click', () => { renderLutLib(); modal.classList.remove('hidden'); });
-      if (btnClose) btnClose.addEventListener('click', () => modal.classList.add('hidden'));
-      modal.addEventListener('click', (e) => { if (e.target === modal) modal.classList.add('hidden'); });
+      btnOpen.addEventListener('click', () => { lpMode = false; lpSel.clear(); renderLutLib(); modal.classList.remove('hidden'); });
+      if (btnClose) btnClose.addEventListener('click', () => { lpMode = false; lpSel.clear(); modal.classList.add('hidden'); });
+      modal.addEventListener('click', (e) => { if (e.target === modal) { lpMode = false; lpSel.clear(); modal.classList.add('hidden'); } });
+
+      if (btnLpDone) btnLpDone.addEventListener('click', exitLpMode);
+      if (btnLpAll) {
+        btnLpAll.addEventListener('click', () => {
+          const custom = ((window.VaultLuts && window.VaultLuts.list()) || []).filter(x => !x.isBuiltIn && x.group !== 'builtin');
+          if (custom.length > 0 && lpSel.size === custom.length) lpSel.clear();
+          else custom.forEach(x => lpSel.add(String(x.id)));
+          haptic('tap');
+          renderLutLib();
+        });
+      }
+      if (btnLpExp) {
+        btnLpExp.addEventListener('click', () => {
+          if (!lpSel.size) { notify('Select at least one Color Grade first'); return; }
+          openExpModal(Array.from(lpSel), '');
+        });
+      }
+      if (btnLpDel) {
+        btnLpDel.addEventListener('click', () => {
+          if (!lpSel.size || !window.VaultLuts) { notify('Select at least one Color Grade first'); return; }
+          let delCnt = 0;
+          Array.from(lpSel).forEach(id => {
+            const r = window.VaultLuts.remove(id);
+            if (r && r.ok) delCnt++;
+          });
+          exitLpMode();
+          if (typeof render === 'function') render();
+          notify(delCnt ? ('Deleted ' + delCnt + ' Color Grade' + (delCnt === 1 ? '' : 's') + ' ✓') : 'Delete failed');
+        });
+      }
+
+      // Long-press on any saved card enters multi-select mode
+      const clearLpTimer = () => { if (lpTimer) { clearTimeout(lpTimer); lpTimer = 0; } };
+      listEl.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('[data-lut-act]')) return;
+        const card = e.target.closest('[data-lut-card-id]');
+        if (!card) return;
+        const cid = card.getAttribute('data-lut-card-id');
+        if (!cid) return;
+        clearLpTimer();
+        lpJustTriggered = false;
+        lpTimer = setTimeout(() => {
+          lpTimer = 0;
+          lpJustTriggered = true;
+          lpMode = true;
+          lpSel.add(cid);
+          haptic('confirm');
+          renderLutLib();
+        }, 420);
+      });
+      listEl.addEventListener('pointerup', clearLpTimer);
+      listEl.addEventListener('pointercancel', clearLpTimer);
+      listEl.addEventListener('pointermove', clearLpTimer);
 
       if (btnImport) {
         btnImport.addEventListener('click', () => {
@@ -2223,15 +2361,23 @@
       }
 
       listEl.addEventListener('click', (e) => {
+        if (lpJustTriggered) { lpJustTriggered = false; return; }
+        if (lpMode) {
+          const card = e.target.closest('[data-lut-card-id]');
+          if (card) {
+            const cid = card.getAttribute('data-lut-card-id');
+            if (lpSel.has(cid)) lpSel.delete(cid); else lpSel.add(cid);
+            haptic('tap');
+            renderLutLib();
+          }
+          return;
+        }
         const btn = e.target && e.target.closest ? e.target.closest('[data-lut-act]') : null;
         if (!btn || !window.VaultLuts) return;
         const act = btn.getAttribute('data-lut-act');
         const id = btn.getAttribute('data-lut-id');
         if (act === 'export') {
-          pendingExportId = id;
-          if (expNameInp) expNameInp.value = btn.getAttribute('data-lut-name') || 'Color_Grade';
-          setExpFmt('cvgrade');
-          if (expModal) expModal.classList.remove('hidden');
+          openExpModal([id], btn.getAttribute('data-lut-name') || 'Color_Grade');
         } else if (act === 'rename') {
           const cur = btn.getAttribute('data-lut-name') || '';
           const next = window.prompt('Rename Color Grade:', cur);
