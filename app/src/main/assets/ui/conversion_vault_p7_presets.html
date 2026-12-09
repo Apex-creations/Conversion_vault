@@ -454,9 +454,9 @@
         <div class="page-sub">TEMPLATES · BUILT-IN &amp; SAVED PRESET HUB</div>
       </div>
       <div class="presets-head-acts">
-        <button type="button" id="btn-open-lut-lib" class="btn-lut-hdr" aria-label="Open 3D LUT Library">
+        <button type="button" id="btn-open-lut-lib" class="btn-lut-hdr" aria-label="Open Color Grade Library">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
-          <span>LUTs</span>
+          <span>Color Grade</span>
         </button>
         <button type="button" id="btn-new-preset" class="btn-new-preset">+ New</button>
       </div>
@@ -711,7 +711,7 @@
                 <div class="tpl-badges">
                   <span class="cat-pill ${catCls}">${catIcon}<span>${catLbl}</span></span>
                   <span class="orig-pill ${t.origin === 'saved' ? 'saved' : ''}">${t.origin === 'saved' ? 'SAVED' : 'BUILT-IN'}</span>
-                  ${(isVid && t.cfg && t.cfg.lut && t.cfg.lut !== 'none') ? `<span class="orig-pill" style="background:rgba(56,189,248,0.14); border-color:rgba(56,189,248,0.5); color:#38bdf8;">LUT: ${resolvePresetLutLabel(t.cfg.lut)}</span>` : ''}
+                  ${(isVid && t.cfg && t.cfg.lut && t.cfg.lut !== 'none') ? `<span class="orig-pill" style="background:rgba(56,189,248,0.14); border-color:rgba(56,189,248,0.5); color:#38bdf8;">${String(t.cfg.lut).endsWith(".cvgrade") ? "CV Grade: " : "LUT: "}${resolvePresetLutLabel(t.cfg.lut)}</span>` : ''}
                 </div>
                 <div class="tpl-name">${t.name}</div>
                 <div class="tpl-desc">${t.desc}</div>
@@ -899,7 +899,7 @@
         const audStr = cfg.audioCodec === 'none' ? 'Muted' : cfg.audioCodec.replace('lib', '').toUpperCase() + ' ' + cfg.audioBr;
         const oriStr = cfg.orient !== 'keep' ? ' · Rot:' + cfg.orient : '';
         const lutLbl = resolvePresetLutLabel(cfg.lut);
-        const lutStr = lutLbl ? ' · LUT:' + lutLbl : '';
+        const lutStr = lutLbl ? ((String(cfg.lut).endsWith('.cvgrade') ? ' · CV Grade:' : ' · LUT:') + lutLbl) : '';
         return `.${cfg.container} · ${cfg.codec.replace('lib', '')} · ${fpsStr} · CRF ${cfg.crf} · ${audStr}${oriStr}${lutStr} · Sub:${cfg.subMode}`;
       }
       if (cat === 'audio') {
@@ -1137,12 +1137,12 @@
               <option value="2.0" ${draft.speed === '2.0' ? 'selected' : ''}>2.0x (Fast)</option>
             </select>
           </div>
-          <div class="field full"><label class="lbl-row"><span>Log → Rec.709 / 3D LUT (.cube)</span><button type="button" class="i-btn" data-info="Log to Rec.709 (3D LUT)" aria-label="Info about 3D LUT">i</button></label>
+          <div class="field full"><label class="lbl-row"><span>Color Grade / LUT (.cvgrade / .cube)</span><button type="button" class="i-btn" data-info="Log to Rec.709 (3D LUT)" aria-label="Info about 3D LUT">i</button></label>
             <div class="lut-row">
               <select data-mc="lut">
                 ${window.VaultLuts ? window.VaultLuts.renderOptionsHtml(draft.lut || 'none') : '<option value="none">None (Keep Original Color)</option>'}
               </select>
-              <button type="button" class="btn-lut-import" title="Import custom .cube 3D LUT">+ .cube</button>
+              <button type="button" class="btn-lut-import" title="Import .cvgrade or .cube">+ Import</button>
             </div>
           </div>
           </div>
@@ -2054,10 +2054,10 @@
       <div class="modal-head">
         <div class="modal-title" style="display:flex; align-items:center; gap:7px; color:#38bdf8;">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
-          <span>3D LUT Library (.cube)</span>
+          <span>Color Grade Library (.cvgrade / .cube)</span>
         </div>
         <div style="display:flex; align-items:center; gap:6px;">
-          <button type="button" id="btn-lut-lib-import" class="btn-lut-hdr" style="padding:5px 10px; font-size:10.5px;">+ Import .cube</button>
+          <button type="button" id="btn-lut-lib-import" class="btn-lut-hdr" style="padding:5px 10px; font-size:10.5px;">+ Import .cvgrade / .cube</button>
           <button type="button" id="btn-lut-lib-close" class="modal-close">×</button>
         </div>
       </div>
@@ -2105,11 +2105,11 @@
       function renderLutLib() {
         const all = (window.VaultLuts && window.VaultLuts.list()) || [];
         const built = all.filter(x => x.isBuiltIn || x.group === 'builtin');
-        const gen = all.filter(x => !x.isBuiltIn && x.group === 'generated');
-        const imp = all.filter(x => !x.isBuiltIn && x.group !== 'generated');
+        const gen = all.filter(x => !x.isBuiltIn && (x.ext === 'cvgrade' || x.group === 'cvgrade'));
+        const imp = all.filter(x => !x.isBuiltIn && x.ext !== 'cvgrade' && x.group !== 'cvgrade');
         const customCount = gen.length + imp.length;
         const span = btnOpen.querySelector('span');
-        if (span) span.textContent = 'LUTs (' + all.length + ')';
+        if (span) span.textContent = 'Color Grade (' + all.length + ')';
 
         let html = '';
         function renderGroup(title, items, badgeLabel) {
@@ -2119,14 +2119,21 @@
             const chkHtml = !item.isBuiltIn
               ? ('<input type="checkbox" data-lut-chk="' + esc(item.id) + '"' + (selLutIds.has(String(item.id)) ? ' checked' : '') + ' style="accent-color:#38bdf8; width:15px; height:15px; flex-shrink:0;">')
               : '';
+            const isCv = item.ext === 'cvgrade' || item.group === 'cvgrade';
+            const subInfo = item.fxSummary ? ('<div style="font-family:var(--mono); font-size:10px; color:var(--muted);">' + esc(item.fxSummary) + '</div>') : '';
+            const typeTag = item.isBuiltIn ? 'BUILT-IN' : (isCv ? (item.hasCube && item.hasFx ? 'CV GRADE · COLOR+FX' : (item.hasFx ? 'CV GRADE · FX' : 'CV GRADE')) : 'CUBE LUT');
             html += '<div class="lut-item-card">'
               + '<div class="lut-item-top">'
               + '<div style="display:flex; align-items:center; gap:7px; min-width:0; flex:1;">' + chkHtml + '<div class="lut-item-name">' + esc(item.name) + '</div></div>'
-              + '<span class="lut-item-badge">' + esc(badgeLabel) + ' · ' + esc(fmtKb(item.sizeBytes || 0)) + '</span>'
-              + '</div>';
+              + '<span class="lut-item-badge">' + esc(typeTag) + ' · ' + esc(fmtKb(item.sizeBytes || 0)) + '</span>'
+              + '</div>' + subInfo;
             if (!item.isBuiltIn) {
+              const expBtns = isCv
+                ? ('<button type="button" class="lut-act-btn" data-lut-act="export-cvgrade" data-lut-id="' + esc(item.id) + '" style="border-color:rgba(16,185,129,0.5); color:var(--emerald);">Export .cvgrade</button>'
+                  + (item.hasCube ? ('<button type="button" class="lut-act-btn" data-lut-act="export-cube" data-lut-id="' + esc(item.id) + '">Export .cube</button>') : ''))
+                : ('<button type="button" class="lut-act-btn" data-lut-act="export" data-lut-id="' + esc(item.id) + '" style="border-color:rgba(16,185,129,0.5); color:var(--emerald);">Export .cube</button>');
               html += '<div class="lut-item-acts">'
-                + '<button type="button" class="lut-act-btn" data-lut-act="export" data-lut-id="' + esc(item.id) + '" style="border-color:rgba(16,185,129,0.5); color:var(--emerald);">Export .cube</button>'
+                + expBtns
                 + '<button type="button" class="lut-act-btn" data-lut-act="rename" data-lut-id="' + esc(item.id) + '" data-lut-name="' + esc(item.name) + '">Rename</button>'
                 + '<button type="button" class="lut-act-btn" data-lut-act="delete" data-lut-id="' + esc(item.id) + '" style="border-color:rgba(219,10,64,0.5); color:#fda4af;">Delete</button>'
                 + '</div>';
@@ -2134,9 +2141,9 @@
             html += '</div>';
           });
         }
-        renderGroup('Generated Custom .cube LUTs', gen, 'Generated');
-        renderGroup('Imported .cube LUTs', imp, 'Imported');
-        renderGroup('Built-in Log → Rec.709', built, 'Built-in');
+        renderGroup('CV Grades (.cvgrade · Color + FX)', gen, 'CV Grade');
+        renderGroup('Custom & Imported LUTs (.cube)', imp, 'Cube');
+        renderGroup('Built-in Log → Rec.709 (.cube)', built, 'Built-in');
         if (!customCount) {
           html = '<div style="font-size:11.5px; color:var(--muted); padding:8px 10px; border:1px dashed var(--border-strong); border-radius:8px;">No custom .cube LUTs yet. Tap <strong>+ Import .cube</strong> above or create one in your Cube Generator module.</div>' + html;
         }
@@ -2152,7 +2159,7 @@
         btnImport.addEventListener('click', () => {
           const inp = document.createElement('input');
           inp.type = 'file';
-          inp.accept = '.cube,text/plain,*/*';
+          inp.accept = '.cvgrade,.cube,application/json,text/plain,*/*';
           inp.style.display = 'none';
           document.body.appendChild(inp);
           inp.addEventListener('change', () => {
@@ -2178,9 +2185,10 @@
         if (!btn || !window.VaultLuts) return;
         const act = btn.getAttribute('data-lut-act');
         const id = btn.getAttribute('data-lut-id');
-        if (act === 'export') {
-          const r = window.VaultLuts.exportToStorage(id);
-          notify(r && r.ok ? ('Exported to LUTs/' + (r.name || 'file.cube') + ' ✓') : ((r && r.error) || 'Export failed'));
+        if (act === 'export' || act === 'export-cvgrade' || act === 'export-cube') {
+          const reqExt = act === 'export-cube' ? 'cube' : (act === 'export-cvgrade' ? 'cvgrade' : '');
+          const r = window.VaultLuts.exportToStorage(id, reqExt);
+          notify(r && r.ok ? ('Exported to LUTs/' + (r.name || 'grade') + ' ✓') : ((r && r.error) || 'Export failed'));
         } else if (act === 'rename') {
           const cur = btn.getAttribute('data-lut-name') || '';
           const next = window.prompt('Rename .cube LUT:', cur);

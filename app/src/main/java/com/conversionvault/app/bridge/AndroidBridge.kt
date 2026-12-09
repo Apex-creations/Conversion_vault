@@ -3863,6 +3863,38 @@ class AndroidBridge(
         return lutRoot
     }
 
+    private fun isGradeFile(name: String): Boolean {
+        val low = name.lowercase(Locale.US)
+        return low.endsWith(".cube") || low.endsWith(".cvgrade")
+    }
+
+    private fun parseCvGradeJson(text: String): JSONObject? {
+        return try {
+            val trimmed = text.trim()
+            if (!trimmed.startsWith("{")) return null
+            val obj = JSONObject(trimmed)
+            if (obj.optString("format").startsWith("cv_grade") || obj.has("cube") || obj.has("fx")) obj else null
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun formatFxSummary(fx: JSONObject?): String {
+        if (fx == null) return ""
+        val parts = mutableListOf<String>()
+        val sh = fx.optDouble("sharpness", 0.0)
+        val cl = fx.optDouble("clarity", 0.0)
+        val gr = fx.optDouble("grain", 0.0)
+        val ha = fx.optDouble("halation", 0.0)
+        val vg = fx.optDouble("vignette", 0.0)
+        if (sh > 0.01) parts.add("Sharp ${Math.round(sh * 100)}%")
+        if (cl > 0.01) parts.add("Clarity ${Math.round(cl * 100)}%")
+        if (gr > 0.01) parts.add("Grain ${Math.round(gr * 100)}%")
+        if (ha > 0.01) parts.add("Halation ${Math.round(ha * 100)}%")
+        if (vg > 0.01) parts.add("Vignette ${Math.round(vg * 100)}%")
+        return parts.joinToString(" · ")
+    }
+
     @JavascriptInterface
     fun listLuts(): String {
         return try {
@@ -3885,40 +3917,45 @@ class AndroidBridge(
                             .put("path", f.absolutePath)
                             .put("isBuiltIn", true)
                             .put("group", "builtin")
+                            .put("ext", "cube")
+                            .put("hasCube", true)
+                            .put("hasFx", false)
+                            .put("fxSummary", "")
                             .put("sizeBytes", f.length())
                     )
                 }
             }
-            val genDir = File(lutRoot, "generated")
-            if (genDir.exists() && genDir.isDirectory) {
-                val files = genDir.listFiles()?.filter { it.isFile && it.name.lowercase(Locale.US).endsWith(".cube") }
+            for ((sub, defGroup) in listOf("generated" to "generated", "custom" to "imported")) {
+                val dir = File(lutRoot, sub)
+                if (!dir.exists() || !dir.isDirectory) continue
+                val files = dir.listFiles()?.filter { it.isFile && isGradeFile(it.name) }
                     ?.sortedByDescending { it.lastModified() } ?: emptyList()
                 for (f in files) {
+                    val isCvGrade = f.name.lowercase(Locale.US).endsWith(".cvgrade")
                     val cleanLabel = f.nameWithoutExtension.replace("_", " ").trim().ifBlank { f.name }
+                    var hasCube = !isCvGrade
+                    var hasFx = false
+                    var fxSummary = ""
+                    if (isCvGrade) {
+                        val obj = parseCvGradeJson(runCatching { f.readText() }.getOrDefault(""))
+                        if (obj != null) {
+                            hasCube = obj.optString("cube", "").contains("LUT_3D_SIZE", ignoreCase = true)
+                            val fxObj = obj.optJSONObject("fx")
+                            fxSummary = formatFxSummary(fxObj)
+                            hasFx = fxSummary.isNotBlank()
+                        }
+                    }
                     arr.put(
                         JSONObject()
-                            .put("id", "generated:${f.name}")
+                            .put("id", "$sub:${f.name}")
                             .put("name", cleanLabel)
                             .put("path", f.absolutePath)
                             .put("isBuiltIn", false)
-                            .put("group", "generated")
-                            .put("sizeBytes", f.length())
-                    )
-                }
-            }
-            val customDir = File(lutRoot, "custom")
-            if (customDir.exists() && customDir.isDirectory) {
-                val files = customDir.listFiles()?.filter { it.isFile && it.name.lowercase(Locale.US).endsWith(".cube") }
-                    ?.sortedBy { it.name.lowercase(Locale.US) } ?: emptyList()
-                for (f in files) {
-                    val cleanLabel = f.nameWithoutExtension.replace("_", " ").trim().ifBlank { f.name }
-                    arr.put(
-                        JSONObject()
-                            .put("id", "custom:${f.name}")
-                            .put("name", cleanLabel)
-                            .put("path", f.absolutePath)
-                            .put("isBuiltIn", false)
-                            .put("group", "imported")
+                            .put("group", if (isCvGrade) "cvgrade" else defGroup)
+                            .put("ext", if (isCvGrade) "cvgrade" else "cube")
+                            .put("hasCube", hasCube)
+                            .put("hasFx", hasFx)
+                            .put("fxSummary", fxSummary)
                             .put("sizeBytes", f.length())
                     )
                 }
@@ -3954,9 +3991,72 @@ class AndroidBridge(
                 }
                 else -> return ""
             }
-            if (target.exists() && target.isFile && target.length() > 0L) target.absolutePath else ""
+            if (!target.exists() || !target.isFile || target.length() <= 0L) return ""
+            if (target.name.lowercase(Locale.US).endsWith(".cvgrade")) {
+                val obj = parseCvGradeJson(target.readText()) ?: return ""
+                val cubeText = obj.optString("cube", "")
+                if (!cubeText.contains("LUT_3D_SIZE", ignoreCase = true)) return ""
+                val cacheDir = File(context.cacheDir, "cvgrade_cubes").apply { if (!exists()) mkdirs() }
+                val safeStem = target.nameWithoutExtension.replace(Regex("[^a-zA-Z0-9_-]"), "_")
+                val tmpCube = File(cacheDir, "${safeStem}_${target.lastModified()}.cube")
+                if (!tmpCube.exists() || tmpCube.length() == 0L) {
+                    tmpCube.writeText(cubeText.replace("\r\n", "\n").replace("\r", "\n"))
+                }
+                return tmpCube.absolutePath
+            }
+            target.absolutePath
         } catch (_: Throwable) {
             ""
+        }
+    }
+
+    @JavascriptInterface
+    fun resolveGradeExecution(lutKey: String): String {
+        return try {
+            val key = lutKey.trim()
+            if (key.isEmpty() || key == "none") return JSONObject().put("ok", false).toString()
+            val lutRoot = ensureBundledLutsExtracted()
+            val builtInMap = mapOf(
+                "sony_slog3" to "sony_slog3_rec709.cube",
+                "sony_slog2" to "sony_slog2_rec709.cube",
+                "apple_log" to "apple_log_rec709.cube",
+                "dji_dlogm" to "dji_dlogm_rec709.cube",
+                "canon_clog3" to "canon_clog3_rec709.cube"
+            )
+            val target = when {
+                builtInMap.containsKey(key) -> File(lutRoot, builtInMap[key]!!)
+                key.startsWith("generated:") -> {
+                    val safeName = File(key.removePrefix("generated:")).name.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                    File(File(lutRoot, "generated"), safeName)
+                }
+                key.startsWith("custom:") -> {
+                    val safeName = File(key.removePrefix("custom:")).name.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                    File(File(lutRoot, "custom"), safeName)
+                }
+                else -> null
+            } ?: return JSONObject().put("ok", false).toString()
+            if (!target.exists() || !target.isFile || target.length() <= 0L) {
+                return JSONObject().put("ok", false).toString()
+            }
+            val cubePath = resolveLutPath(key)
+            var fxObj = JSONObject()
+            var kind = "cube"
+            if (target.name.lowercase(Locale.US).endsWith(".cvgrade")) {
+                kind = "cvgrade"
+                val obj = parseCvGradeJson(target.readText())
+                if (obj != null && obj.optJSONObject("fx") != null) {
+                    fxObj = obj.optJSONObject("fx")!!
+                }
+            }
+            JSONObject()
+                .put("ok", true)
+                .put("kind", kind)
+                .put("name", target.nameWithoutExtension.replace("_", " ").trim())
+                .put("cubePath", cubePath)
+                .put("fx", fxObj)
+                .toString()
+        } catch (t: Throwable) {
+            JSONObject().put("ok", false).put("error", "${t.javaClass.simpleName}: ${t.message}").toString()
         }
     }
 
@@ -3973,15 +4073,45 @@ class AndroidBridge(
         }
     }
 
+    @JavascriptInterface
+    fun readRawGradeContent(lutKey: String): String {
+        return try {
+            val key = lutKey.trim()
+            val lutRoot = ensureBundledLutsExtracted()
+            val target = when {
+                key.startsWith("generated:") -> File(File(lutRoot, "generated"), File(key.removePrefix("generated:")).name.replace(Regex("[^a-zA-Z0-9._-]"), "_"))
+                key.startsWith("custom:") -> File(File(lutRoot, "custom"), File(key.removePrefix("custom:")).name.replace(Regex("[^a-zA-Z0-9._-]"), "_"))
+                else -> File(resolveLutPath(key))
+            }
+            if (!target.exists() || !target.isFile || target.length() > 15 * 1024 * 1024) return ""
+            target.readText()
+        } catch (_: Throwable) {
+            ""
+        }
+    }
+
     private fun writeLutToSubdir(subdir: String, prefix: String, filename: String, content: String): String {
         return try {
             if (content.length > 15 * 1024 * 1024) {
-                return JSONObject().put("ok", false).put("error", "LUT file exceeds 15 MB limit").toString()
+                return JSONObject().put("ok", false).put("error", "Grade file exceeds 15 MB limit").toString()
             }
-            val hasCubeHeader = content.contains("LUT_3D_SIZE", ignoreCase = true) ||
-                content.contains("LUT_1D_SIZE", ignoreCase = true)
-            if (!hasCubeHeader) {
-                return JSONObject().put("ok", false).put("error", "Not a valid .cube LUT (missing LUT_3D_SIZE)").toString()
+            val cvGradeObj = parseCvGradeJson(content)
+            val isCvGrade = cvGradeObj != null || filename.lowercase(Locale.US).endsWith(".cvgrade")
+            if (isCvGrade) {
+                if (cvGradeObj == null) {
+                    return JSONObject().put("ok", false).put("error", "Invalid .cvgrade JSON file").toString()
+                }
+                val hasCube = cvGradeObj.optString("cube", "").contains("LUT_3D_SIZE", ignoreCase = true)
+                val fxSummary = formatFxSummary(cvGradeObj.optJSONObject("fx"))
+                if (!hasCube && fxSummary.isBlank()) {
+                    return JSONObject().put("ok", false).put("error", "CV Grade has neither Color LUT nor FX settings").toString()
+                }
+            } else {
+                val hasCubeHeader = content.contains("LUT_3D_SIZE", ignoreCase = true) ||
+                    content.contains("LUT_1D_SIZE", ignoreCase = true)
+                if (!hasCubeHeader) {
+                    return JSONObject().put("ok", false).put("error", "Not a valid .cube or .cvgrade file").toString()
+                }
             }
             val lutRoot = ensureBundledLutsExtracted()
             val dir = File(lutRoot, subdir)
@@ -3990,9 +4120,10 @@ class AndroidBridge(
                 .replace(Regex("[^a-zA-Z0-9_-]"), "_")
                 .replace(Regex("_+"), "_")
                 .trim('_')
-                .ifBlank { "custom_lut" }
+                .ifBlank { if (isCvGrade) "cv_grade" else "custom_lut" }
                 .take(48)
-            val safeName = "$rawBase.cube"
+            val ext = if (isCvGrade) "cvgrade" else "cube"
+            val safeName = "$rawBase.$ext"
             val target = File(dir, safeName)
             target.writeText(content.replace("\r\n", "\n").replace("\r", "\n"))
             val label = rawBase.replace("_", " ").trim()
@@ -4000,6 +4131,7 @@ class AndroidBridge(
                 .put("ok", true)
                 .put("id", "$prefix:$safeName")
                 .put("name", label)
+                .put("ext", ext)
                 .put("path", target.absolutePath)
                 .toString()
         } catch (t: Throwable) {
@@ -4016,6 +4148,10 @@ class AndroidBridge(
         writeLutToSubdir("generated", "generated", filename, content)
 
     @JavascriptInterface
+    fun saveCvGrade(filename: String, jsonContent: String): String =
+        writeLutToSubdir("generated", "generated", if (filename.lowercase(Locale.US).endsWith(".cvgrade")) filename else "$filename.cvgrade", jsonContent)
+
+    @JavascriptInterface
     fun renameCustomLut(lutId: String, newName: String): String {
         return try {
             val prefix = when {
@@ -4024,19 +4160,20 @@ class AndroidBridge(
                 else -> return JSONObject().put("ok", false).put("error", "Cannot rename built-in LUT").toString()
             }
             val oldSafe = File(lutId.substringAfter(":")).name.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            val ext = if (oldSafe.lowercase(Locale.US).endsWith(".cvgrade")) "cvgrade" else "cube"
             val newBase = newName.trim().replace(Regex("[^a-zA-Z0-9_-]"), "_").replace(Regex("_+"), "_").trim('_').take(48)
             if (newBase.isBlank()) return JSONObject().put("ok", false).put("error", "Invalid name").toString()
             val dir = File(File(context.filesDir, "luts"), prefix)
             val oldFile = File(dir, oldSafe)
-            val newFile = File(dir, "$newBase.cube")
-            if (!oldFile.exists()) return JSONObject().put("ok", false).put("error", "LUT not found").toString()
+            val newFile = File(dir, "$newBase.$ext")
+            if (!oldFile.exists()) return JSONObject().put("ok", false).put("error", "File not found").toString()
             val renamed = oldFile.renameTo(newFile)
             if (renamed) {
                 try {
                     val extDir = VaultStorageManager.getModuleDir(context, "LUTs")
                     val extOld = File(extDir, oldSafe)
                     if (extOld.exists() && extOld.isFile) {
-                        val extNew = VaultStorageManager.resolveNonConflictingFile(extDir, newBase, "cube")
+                        val extNew = VaultStorageManager.resolveNonConflictingFile(extDir, newBase, ext)
                         if (extOld.renameTo(extNew)) {
                             try { MediaScannerConnection.scanFile(context, arrayOf(extOld.absolutePath, extNew.absolutePath), null, null) } catch (_: Throwable) {}
                         }
@@ -4050,16 +4187,41 @@ class AndroidBridge(
     }
 
     @JavascriptInterface
-    fun exportLutToStorage(lutId: String): String {
+    fun exportLutToStorage(lutId: String): String = exportGradeToStorage(lutId, "")
+
+    @JavascriptInterface
+    fun exportGradeToStorage(lutId: String, requestedExt: String): String {
         return try {
-            val srcPath = resolveLutPath(lutId)
-            if (srcPath.isBlank()) return JSONObject().put("ok", false).put("error", "LUT not found").toString()
-            val src = File(srcPath)
+            val lutRoot = ensureBundledLutsExtracted()
+            val src = when {
+                lutId.startsWith("generated:") -> File(File(lutRoot, "generated"), File(lutId.removePrefix("generated:")).name.replace(Regex("[^a-zA-Z0-9._-]"), "_"))
+                lutId.startsWith("custom:") -> File(File(lutRoot, "custom"), File(lutId.removePrefix("custom:")).name.replace(Regex("[^a-zA-Z0-9._-]"), "_"))
+                else -> {
+                    val p = resolveLutPath(lutId)
+                    if (p.isBlank()) return JSONObject().put("ok", false).put("error", "Grade not found").toString()
+                    File(p)
+                }
+            }
+            if (!src.exists() || !src.isFile) return JSONObject().put("ok", false).put("error", "Grade not found").toString()
             val outDir = VaultStorageManager.getModuleDir(context, "LUTs")
-            val target = VaultStorageManager.resolveNonConflictingFile(outDir, src.nameWithoutExtension, "cube")
+            val isSrcCvGrade = src.name.lowercase(Locale.US).endsWith(".cvgrade")
+            val wantCubeOnly = requestedExt.lowercase(Locale.US) == "cube"
+            if (isSrcCvGrade && wantCubeOnly) {
+                val obj = parseCvGradeJson(src.readText())
+                val cubeText = obj?.optString("cube", "") ?: ""
+                if (!cubeText.contains("LUT_3D_SIZE", ignoreCase = true)) {
+                    return JSONObject().put("ok", false).put("error", "This CV Grade is FX-only and has no Color .cube to export").toString()
+                }
+                val target = VaultStorageManager.resolveNonConflictingFile(outDir, src.nameWithoutExtension, "cube")
+                target.writeText(cubeText.replace("\r\n", "\n").replace("\r", "\n"))
+                try { MediaScannerConnection.scanFile(context, arrayOf(target.absolutePath), null, null) } catch (_: Throwable) {}
+                return JSONObject().put("ok", true).put("path", target.absolutePath).put("name", target.name).put("ext", "cube").toString()
+            }
+            val outExt = if (isSrcCvGrade) "cvgrade" else "cube"
+            val target = VaultStorageManager.resolveNonConflictingFile(outDir, src.nameWithoutExtension, outExt)
             src.copyTo(target, overwrite = true)
             try { MediaScannerConnection.scanFile(context, arrayOf(target.absolutePath), null, null) } catch (_: Throwable) {}
-            JSONObject().put("ok", true).put("path", target.absolutePath).put("name", target.name).toString()
+            JSONObject().put("ok", true).put("path", target.absolutePath).put("name", target.name).put("ext", outExt).toString()
         } catch (t: Throwable) {
             JSONObject().put("ok", false).put("error", "${t.javaClass.simpleName}: ${t.message}").toString()
         }
@@ -4083,7 +4245,7 @@ class AndroidBridge(
                 if (extDir.exists() && extDir.isDirectory) {
                     val scannedPaths = mutableListOf<String>()
                     extDir.listFiles()?.forEach { f ->
-                        if (f.isFile && f.name.lowercase(Locale.US).endsWith(".cube")) {
+                        if (f.isFile && isGradeFile(f.name)) {
                             val fnLow = f.name.lowercase(Locale.US)
                             val stemLow = f.nameWithoutExtension.lowercase(Locale.US)
                             if (fnLow == safeName.lowercase(Locale.US) || stemLow == baseStem || stemLow.startsWith("${baseStem}_")) {
@@ -4117,7 +4279,7 @@ class AndroidBridge(
             for (sub in listOf("generated", "custom")) {
                 val dir = File(lutRoot, sub)
                 if (!dir.exists()) continue
-                dir.listFiles()?.filter { it.isFile && it.name.lowercase(Locale.US).endsWith(".cube") && it.length() <= 3 * 1024 * 1024 }
+                dir.listFiles()?.filter { it.isFile && isGradeFile(it.name) && it.length() <= 3 * 1024 * 1024 }
                     ?.forEach { f ->
                         arr.put(
                             JSONObject()

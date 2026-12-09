@@ -1,0 +1,3011 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5">
+  <meta name="description" content="DaVinci-style offline 3D LUT Color Studio: Primaries, 3-Way Color Wheels, RGB Curves, 8-Color HSL, Film Density, Live RGB Scopes, and built-in ? guide — bakes 33x33x33 .cube LUTs.">
+  <meta name="cv-badge" content="Color Studio">
+  <title>CV Grade Studio — Conversion Vault</title>
+  <style>
+    :root, [data-theme="dark"] {
+      --bg: #090d16; --surface: #0f1624; --card: #131c2e; --card-elev: #172236; --input: #0a0f1a;
+      --border: #1e293b; --border-strong: #334155; --text: #f8fafc; --muted: #94a3b8;
+      --crimson: #db0a40; --crimson-soft: rgba(219, 10, 64, 0.14); --crimson-hover: #be0837;
+      --gold: #fcd116; --gold-soft: rgba(252, 209, 22, 0.13);
+      --emerald: #10b981; --emerald-soft: rgba(16, 185, 129, 0.14);
+      --radius: 12px;
+      --sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      --mono: 'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    [data-theme="light"] {
+      --bg: #ffffff; --surface: #f8fafc; --card: #f1f5f9; --card-elev: #e2e8f0; --input: #ffffff;
+      --border: #e2e8f0; --border-strong: #cbd5e1; --text: #0f172a; --muted: #475569;
+      --crimson: #db0a40; --crimson-soft: rgba(219, 10, 64, 0.10); --crimson-hover: #be0837;
+      --gold: #eab308; --gold-soft: rgba(234, 179, 8, 0.14);
+      --emerald: #059669; --emerald-soft: rgba(5, 150, 105, 0.12);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body, .scroll-pane, .tab-bar, .hsl-pills, .help-body {
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+    }
+    html::-webkit-scrollbar, body::-webkit-scrollbar, .scroll-pane::-webkit-scrollbar,
+    .tab-bar::-webkit-scrollbar, .hsl-pills::-webkit-scrollbar, .help-body::-webkit-scrollbar {
+      display: none !important; width: 0 !important; height: 0 !important;
+    }
+    html, body { height: 100%; overflow: hidden; }
+    body {
+      background: var(--bg); color: var(--text); font-family: var(--sans);
+      font-size: 13px; height: 100dvh; display: flex; justify-content: center;
+    }
+    .shell {
+      width: 100%; max-width: 540px; height: 100dvh; display: flex; flex-direction: column;
+      background: var(--bg); overflow: hidden;
+    }
+    .hdr {
+      flex: 0 0 auto; display: flex; align-items: center; gap: 8px;
+      padding: 9px 12px; background: var(--bg); border-bottom: 1px solid var(--border);
+    }
+    .icon-btn {
+      width: 33px; height: 33px; border-radius: 9px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text); font-size: 15px; font-weight: 800;
+      display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0;
+    }
+    .hdr-mid { flex: 1; min-width: 0; }
+    .hdr-title { font-size: 14px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .hdr-sub { font-family: var(--mono); font-size: 9.5px; color: var(--gold); font-weight: 700; letter-spacing: 0.02em; }
+    .btn-sm {
+      padding: 5px 9px; border-radius: 8px; border: 1px solid var(--border-strong);
+      background: var(--surface); color: var(--text); font-family: var(--mono);
+      font-size: 10px; font-weight: 700; cursor: pointer; white-space: nowrap;
+    }
+    .btn-sm.active-pill {
+      border-color: var(--gold); background: var(--gold-soft); color: var(--gold);
+    }
+    .btn-help-hdr {
+      border-color: rgba(252,209,22,0.5); background: var(--gold-soft); color: var(--gold);
+    }
+
+    /* Locked / Greyed-Out State Until Video Is Picked */
+    .locked-ui {
+      opacity: 0.36 !important;
+      filter: grayscale(1) !important;
+      pointer-events: none !important;
+      user-select: none !important;
+      transition: opacity 0.22s ease, filter 0.22s ease;
+    }
+    .locked-ui input[type="range"] { accent-color: #334155 !important; }
+
+    /* Pinned Top Live Preview (Never Scrolls) */
+    .pinned-top {
+      flex: 0 0 auto; padding: 7px 12px 9px; background: var(--bg);
+      border-bottom: 1px solid var(--border); box-shadow: 0 6px 18px rgba(0,0,0,0.42);
+      display: flex; flex-direction: column; gap: 6px; z-index: 20;
+      transition: opacity 0.22s ease, filter 0.22s ease;
+    }
+    .pv-bar { display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: nowrap; min-height: 28px; }
+    #pv-status { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pv-acts { flex: 0 0 auto; display: flex; align-items: center; gap: 4px; }
+    .stage {
+      position: relative; width: 100%; height: clamp(176px, 26vh, 232px); flex: 0 0 auto;
+      background: #141820; border: 1px solid var(--border-strong); border-radius: 10px;
+      overflow: hidden; display: flex; align-items: center; justify-content: center;
+    }
+    .stage.active { background: #05070d; }
+    .stage canvas { width: 100%; height: 100%; object-fit: contain; display: block; }
+    .stage-empty { font-family: var(--mono); font-size: 11px; color: var(--muted); text-align: center; padding: 12px; }
+    .ts-pill {
+      position: absolute; bottom: 6px; right: 6px; padding: 2px 7px; border-radius: 6px;
+      background: rgba(9,13,22,0.86); border: 1px solid rgba(252,209,22,0.45);
+      color: var(--gold); font-family: var(--mono); font-size: 9.5px; font-weight: 800;
+    }
+    .scope-wrap {
+      width: 100%; height: 64px; background: #05070d; border: 1px solid var(--border-strong);
+      border-radius: 8px; overflow: hidden; position: relative;
+    }
+    .scope-wrap canvas { width: 100%; height: 100%; display: block; }
+    .scope-lbl {
+      position: absolute; top: 3px; left: 6px; font-family: var(--mono); font-size: 8.5px;
+      color: var(--muted); font-weight: 700; pointer-events: none;
+    }
+    .scrub-wrap { display: flex; flex-direction: column; gap: 5px; }
+    .pinned-top.compact .scrub-wrap { display: none; }
+    .step-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+    .step-btn {
+      padding: 4px 2px; border-radius: 6px; border: 1px solid var(--border-strong);
+      background: var(--card); color: var(--text); font-family: var(--mono); font-size: 9.5px; font-weight: 800; cursor: pointer;
+    }
+
+    /* Independent Scrollable Controls Area with Single Custom Scrollbar */
+    .scroll-area {
+      position: relative; flex: 1 1 auto; min-height: 0; display: flex; overflow: hidden;
+    }
+    .scroll-pane {
+      flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden;
+      -webkit-overflow-scrolling: touch;
+      padding: 10px 24px 26px 12px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .cv-sb-track {
+      position: absolute; top: 10px; bottom: 10px; right: 5px; width: 8px;
+      border-radius: 999px; background: rgba(148, 163, 184, 0.14);
+      border: 1px solid rgba(148, 163, 184, 0.20); z-index: 15; touch-action: none; cursor: pointer;
+    }
+    .cv-sb-thumb {
+      position: absolute; left: 0; right: 0; top: 0; min-height: 34px; border-radius: 999px;
+      background: linear-gradient(180deg, var(--crimson) 0%, var(--gold) 100%);
+      box-shadow: 0 0 8px rgba(219, 10, 64, 0.45); transition: filter 0.15s ease;
+      cursor: grab; touch-action: none;
+    }
+    .cv-sb-thumb:active, .cv-sb-track.dragging .cv-sb-thumb {
+      cursor: grabbing; filter: brightness(1.16); box-shadow: 0 0 12px rgba(252, 209, 22, 0.55);
+    }
+    .cv-sb-track.hidden-sb { opacity: 0; pointer-events: none; }
+
+    /* Cards & Headers */
+    .card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 11px; display: flex; flex-direction: column; gap: 9px;
+      transition: opacity 0.22s ease, filter 0.22s ease;
+    }
+    .card.accent-top { border-top: 2.5px solid var(--crimson); }
+    .card-hd { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .card-k { font-family: var(--mono); font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: var(--crimson); }
+    .q-btn {
+      width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--border-strong);
+      background: var(--card); color: var(--gold); font-family: var(--mono); font-size: 10px;
+      font-weight: 900; display: inline-flex; align-items: center; justify-content: center;
+      cursor: pointer; flex-shrink: 0; line-height: 1;
+    }
+    .btn-pick {
+      width: 100%; padding: 10px 12px; border-radius: 9px;
+      border: 1px solid rgba(219, 10, 64, 0.55); background: var(--crimson-soft); color: #fda4af;
+      font-family: var(--mono); font-size: 11.5px; font-weight: 800; cursor: pointer;
+    }
+    [data-theme="light"] .btn-pick { color: var(--crimson); }
+    .lut-row { display: flex; gap: 7px; align-items: stretch; }
+    .lut-row select {
+      flex: 1; min-width: 0; height: 36px; padding: 0 10px; border-radius: 8px;
+      border: 1px solid var(--border-strong); background: var(--input); color: var(--text); font-size: 12px;
+    }
+    .btn-cube {
+      height: 36px; padding: 0 11px; border-radius: 8px; border: 1px solid rgba(252,209,22,0.45);
+      background: var(--gold-soft); color: var(--gold); font-family: var(--mono); font-size: 11px; font-weight: 800; cursor: pointer;
+    }
+
+    /* DaVinci Studio Tabs */
+    .tab-bar {
+      display: flex; gap: 5px; overflow-x: auto; padding-bottom: 2px;
+    }
+    .tab-btn {
+      flex: 1 0 auto; padding: 7px 10px; border-radius: 9px; border: 1px solid var(--border-strong);
+      background: var(--card); color: var(--muted); font-family: var(--mono); font-size: 10.5px;
+      font-weight: 800; cursor: pointer; text-align: center; white-space: nowrap;
+    }
+    .tab-btn.active {
+      background: var(--crimson); border-color: var(--crimson); color: #ffffff;
+      box-shadow: 0 2px 10px rgba(219, 10, 64, 0.35);
+    }
+    .tab-panel { display: none; flex-direction: column; gap: 10px; }
+    .tab-panel.active { display: flex; }
+
+    /* Presets-Consistent Clean Gold Sliders (Long-Press Thumb to Move, Never Jump on Tap) */
+    .sl-row { display: flex; flex-direction: column; gap: 3px; }
+    .sl-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-family: var(--mono); font-size: 10.5px; font-weight: 700; color: var(--muted); }
+    .sl-left { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+    .sl-right { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .sl-val { color: var(--gold); flex-shrink: 0; }
+    .rst-btn {
+      width: 20px; height: 20px; border-radius: 999px; border: 1px solid var(--border-strong);
+      background: var(--card); color: var(--muted); font-size: 11px; font-weight: 800; line-height: 1;
+      display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0;
+      padding: 0; transition: border-color 0.14s ease, color 0.14s ease, transform 0.12s ease;
+    }
+    .rst-btn:active:not(:disabled) { border-color: var(--gold); color: var(--gold); transform: scale(0.92); }
+    .rst-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+    .confirm-acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+    .btn-danger {
+      height: 36px; padding: 0 14px; border-radius: 9px; border: 1px solid var(--crimson);
+      background: var(--crimson); color: #ffffff; font-family: var(--mono); font-size: 11.5px; font-weight: 800; cursor: pointer;
+    }
+    .cv-slider {
+      position: relative;
+      width: calc(100% - 12px);
+      margin: 0 6px;
+      height: 28px;
+      display: flex;
+      align-items: center;
+      user-select: none;
+      -webkit-user-select: none;
+      pointer-events: none;
+      touch-action: pan-y;
+    }
+    .scrub-wrap .cv-slider, .wheel-box .cv-slider {
+      width: calc(100% - 8px);
+      margin: 0 4px;
+    }
+    .cv-slider-track {
+      width: 100%;
+      height: 5px;
+      border-radius: 999px;
+      background: var(--border-strong);
+      pointer-events: none;
+    }
+    .cv-slider-thumb {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 17px;
+      height: 17px;
+      border-radius: 50%;
+      background: var(--gold);
+      border: 2px solid var(--bg);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+      transform: translate(-50%, -50%);
+      transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.12s ease;
+      cursor: grab;
+      pointer-events: auto;
+      touch-action: none;
+    }
+    .cv-slider-thumb::after {
+      content: '';
+      position: absolute;
+      inset: -11px;
+      border-radius: 50%;
+    }
+    .cv-slider.armed .cv-slider-thumb {
+      transform: translate(-50%, -50%) scale(1.26);
+      background: var(--gold);
+      box-shadow: 0 0 0 4px rgba(219, 10, 64, 0.45), 0 0 12px rgba(252, 209, 22, 0.75);
+      cursor: grabbing;
+      touch-action: none;
+    }
+    .locked-ui .cv-slider-thumb {
+      background: #64748b !important;
+      box-shadow: none !important;
+    }
+
+    /* 3-Way DaVinci Color Wheels (Stacked Large Precision Layout) */
+    .wheels-grid { display: grid; grid-template-columns: 1fr; gap: 12px; }
+    .wheel-box {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+      padding: 12px 14px; display: flex; flex-direction: column; align-items: center; gap: 10px;
+    }
+    .wheel-hd {
+      width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .wheel-title { font-family: var(--mono); font-size: 11px; font-weight: 800; color: var(--text); display: flex; align-items: center; gap: 6px; }
+    .wheel-sub { font-family: var(--mono); font-size: 9.5px; color: var(--muted); font-weight: 600; }
+    .wheel-pad {
+      position: relative; width: 214px; max-width: 72vw; aspect-ratio: 1 / 1; border-radius: 50%;
+      background: radial-gradient(circle at center, rgba(15,22,36,0.92) 0%, rgba(15,22,36,0.16) 66%, transparent 100%),
+                  conic-gradient(#ff3b30, #ffcc00, #34c759, #00c7be, #007aff, #af52de, #ff2d55, #ff3b30);
+      border: 2.5px solid var(--border-strong); touch-action: pan-y; cursor: grab;
+      user-select: none; -webkit-user-select: none;
+      box-shadow: inset 0 0 18px rgba(0,0,0,0.68), 0 4px 14px rgba(0,0,0,0.32);
+      transition: border-color 0.14s ease, box-shadow 0.14s ease;
+    }
+    .wheel-pad::before, .wheel-pad::after {
+      content: ''; position: absolute; border-radius: 50%;
+      border: 1px dashed rgba(248, 250, 252, 0.18); pointer-events: none;
+    }
+    .wheel-pad::before { inset: 17%; }
+    .wheel-pad::after { inset: 34%; }
+    .wheel-pad.armed {
+      touch-action: none; cursor: grabbing;
+      border-color: var(--gold);
+      box-shadow: 0 0 0 4px rgba(219, 10, 64, 0.45), inset 0 0 18px rgba(0,0,0,0.68);
+    }
+    .wheel-cross-h, .wheel-cross-v {
+      position: absolute; background: rgba(248,250,252,0.28); pointer-events: none;
+    }
+    .wheel-cross-h { left: 8%; right: 8%; top: 50%; height: 1px; }
+    .wheel-cross-v { top: 8%; bottom: 8%; left: 50%; width: 1px; }
+    .wheel-dot {
+      position: absolute; width: 18px; height: 18px; border-radius: 50%;
+      background: #ffffff; border: 3px solid var(--crimson);
+      box-shadow: 0 0 10px rgba(0,0,0,0.85);
+      left: 50%; top: 50%; transform: translate(-50%, -50%); pointer-events: none;
+      transition: transform 0.14s ease, box-shadow 0.14s ease;
+    }
+    .wheel-pad.armed .wheel-dot {
+      transform: translate(-50%, -50%) scale(1.28);
+      box-shadow: 0 0 0 5px rgba(252, 209, 22, 0.55), 0 0 12px rgba(0,0,0,0.9);
+    }
+    .wheel-read {
+      font-family: var(--mono); font-size: 10px; color: var(--gold); font-weight: 700;
+      padding: 2px 7px; border-radius: 6px; background: var(--input); border: 1px solid var(--border);
+    }
+    .wheel-luma { width: 100%; display: flex; flex-direction: column; gap: 3px; }
+
+    /* Interactive Tone Curve Canvas */
+    .curve-ch-row { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+    .ch-pills { display: flex; gap: 4px; }
+    .ch-btn {
+      padding: 4px 9px; border-radius: 7px; border: 1px solid var(--border-strong);
+      background: var(--card); color: var(--muted); font-family: var(--mono); font-size: 10px; font-weight: 800; cursor: pointer;
+    }
+    .ch-btn.active { border-color: var(--gold); background: var(--gold-soft); color: var(--gold); }
+    .curve-box {
+      position: relative; width: 100%; height: 185px; background: var(--input);
+      border: 1.5px solid var(--border-strong); border-radius: 10px; overflow: hidden;
+      touch-action: pan-y; user-select: none; -webkit-user-select: none;
+      transition: border-color 0.14s ease, box-shadow 0.14s ease;
+    }
+    .curve-box.armed {
+      touch-action: none;
+      border-color: var(--gold);
+      box-shadow: 0 0 0 3px rgba(219, 10, 64, 0.35);
+    }
+    .curve-box canvas { width: 100%; height: 100%; display: block; cursor: pointer; touch-action: inherit; }
+    .curve-pt-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;
+    }
+    .curve-pt-btns { display: flex; gap: 6px; }
+    .curve-pt-cnt { font-family: var(--mono); font-size: 10px; color: var(--gold); font-weight: 700; }
+
+    /* 8-Color HSL Pills */
+    .hsl-pills { display: flex; gap: 5px; overflow-x: auto; padding: 2px 0; }
+    .hsl-pill {
+      display: inline-flex; align-items: center; gap: 5px; padding: 5px 9px; border-radius: 999px;
+      border: 1px solid var(--border-strong); background: var(--card); color: var(--muted);
+      font-family: var(--mono); font-size: 10px; font-weight: 800; cursor: pointer; white-space: nowrap;
+    }
+    .hsl-pill.active { border-color: var(--gold); color: var(--text); background: var(--card-elev); }
+    .hsl-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+
+    /* Look Starter Chips */
+    .look-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+    .look-btn {
+      padding: 8px 9px; border-radius: 8px; border: 1px solid var(--border-strong);
+      background: var(--card); color: var(--text); font-family: var(--mono); font-size: 10px;
+      font-weight: 800; cursor: pointer; text-align: left;
+    }
+    .look-btn span { display: block; font-size: 9px; color: var(--muted); font-weight: 600; margin-top: 2px; }
+
+    /* Fixed Bottom Generate Bar */
+    .foot {
+      flex: 0 0 auto; background: var(--surface); border-top: 1px solid var(--border);
+      padding: 9px 12px; display: flex; gap: 7px; align-items: center; z-index: 25;
+      transition: opacity 0.22s ease, filter 0.22s ease;
+    }
+    .name-inp {
+      flex: 1; min-width: 0; height: 37px; padding: 0 10px; border-radius: 9px;
+      border: 1px solid var(--border-strong); background: var(--input); color: var(--text);
+      font-family: var(--mono); font-size: 11.5px;
+    }
+    .btn-gen {
+      height: 37px; padding: 0 13px; border-radius: 9px; border: 1px solid var(--crimson);
+      background: var(--crimson); color: #ffffff; font-family: var(--mono); font-size: 11px; font-weight: 900;
+      cursor: pointer; white-space: nowrap; flex-shrink: 0;
+    }
+    .btn-exp {
+      height: 37px; padding: 0 10px; border-radius: 9px; border: 1px solid rgba(16,185,129,0.55);
+      background: var(--emerald-soft); color: var(--emerald); font-family: var(--mono); font-size: 10.5px; font-weight: 800;
+      cursor: pointer; white-space: nowrap; flex-shrink: 0;
+    }
+
+    /* Built-in ? Help Modal Sheet */
+    .help-backdrop {
+      position: fixed; inset: 0; z-index: 80; background: rgba(5, 8, 15, 0.78);
+      display: flex; align-items: flex-end; justify-content: center; padding: 10px;
+    }
+    .help-sheet {
+      width: 100%; max-width: 520px; max-height: 78vh; background: var(--surface);
+      border: 1px solid var(--border-strong); border-top: 3px solid var(--gold);
+      border-radius: 14px; display: flex; flex-direction: column; overflow: hidden;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.65);
+    }
+    .help-hd {
+      padding: 12px 14px; border-bottom: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .help-title { font-size: 14px; font-weight: 800; color: var(--text); }
+    .help-tag { font-family: var(--mono); font-size: 9.5px; color: var(--gold); font-weight: 800; margin-top: 2px; }
+    .help-body { padding: 12px 14px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; font-size: 12.5px; line-height: 1.5; color: var(--text); }
+    .help-tip {
+      padding: 9px 10px; border-radius: 9px; background: var(--card);
+      border: 1px solid var(--border); font-size: 11.5px; color: var(--muted);
+    }
+    .help-tip strong { color: var(--gold); }
+    .help-dict-item {
+      padding: 9px 10px; border-radius: 9px; background: var(--card); border: 1px solid var(--border);
+      display: flex; flex-direction: column; gap: 3px;
+    }
+    .help-dict-item b { font-size: 12px; color: var(--text); }
+    .help-dict-item small { font-family: var(--mono); font-size: 9.5px; color: var(--gold); }
+    .help-dict-item p { font-size: 11.5px; color: var(--muted); line-height: 1.4; }
+
+
+    /* Save Mode Pills & FX Tab */
+    .mode-pills { display: flex; gap: 6px; flex-wrap: wrap; }
+    .mode-pill {
+      flex: 1; min-width: 88px; height: 32px; border-radius: 8px;
+      border: 1px solid var(--border-strong); background: var(--card); color: var(--muted);
+      font-family: var(--mono); font-size: 10px; font-weight: 800; cursor: pointer;
+    }
+    .mode-pill.active { border-color: var(--gold); color: var(--text); background: var(--card-elev); }
+    .fx-note { font-size: 11px; color: var(--muted); line-height: 1.4; }
+    .btn-conv {
+      height: 37px; padding: 0 11px; border-radius: 9px; border: 1px solid var(--gold);
+      background: var(--gold); color: #0b0f17; font-family: var(--mono); font-size: 11px; font-weight: 900;
+      cursor: pointer; white-space: nowrap; flex-shrink: 0;
+    }
+    .foot { gap: 5px; padding: 8px 10px; }
+    .btn-gen, .btn-exp { padding: 0 9px; font-size: 10.5px; }
+
+    .hidden { display: none !important; }
+    .toast {
+      position: fixed; bottom: 68px; left: 50%; transform: translateX(-50%);
+      background: var(--text); color: var(--bg); padding: 7px 14px; border-radius: 999px;
+      font-size: 11.5px; font-weight: 700; opacity: 0; pointer-events: none; transition: opacity 0.2s; z-index: 99;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header class="hdr">
+      <button type="button" id="btn-back" class="icon-btn" aria-label="Back">←</button>
+      <div class="hdr-mid">
+        <div class="hdr-title">CV Grade Studio</div>
+        <div class="hdr-sub">SINGLE-FILE COLOR + FX → .CVGRADE / .CUBE</div>
+      </div>
+      <button type="button" id="btn-change-file" class="btn-sm active-pill hidden">Change File</button>
+      <button type="button" id="btn-guide-all" class="btn-sm btn-help-hdr">? Guide</button>
+      <button type="button" id="btn-reset" class="btn-sm locked-ui" disabled>Reset</button>
+    </header>
+
+    <section class="pinned-top locked-ui" id="pinned-preview">
+      <div class="pv-bar">
+        <span class="card-k" id="pv-status">Pick a Video or Photo to Unlock</span>
+        <div class="pv-acts">
+          <button type="button" id="btn-pv-qual" class="btn-sm" title="Preview resolution" disabled>1080p</button>
+          <button type="button" id="btn-scope-toggle" class="btn-sm" disabled>Scopes</button>
+          <button type="button" id="btn-hold-orig" class="btn-sm" style="touch-action:none; user-select:none;" disabled>Hold: Orig</button>
+          <button type="button" id="btn-scrub-toggle" class="btn-sm hidden" disabled>Scrub ▴</button>
+        </div>
+      </div>
+      <div class="stage" id="pv-stage">
+        <img id="src-img" class="hidden" alt="Source frame">
+        <canvas id="pv-canvas" class="hidden"></canvas>
+        <div id="stage-empty" class="stage-empty">Pick a video or photo below to unlock preview, scopes &amp; color tools</div>
+        <span class="ts-pill hidden" id="ts-pill">00:00:01.000</span>
+      </div>
+      <div class="scope-wrap hidden" id="scope-wrap" title="Tap to switch scope mode" style="cursor:pointer;">
+        <canvas id="scope-canvas"></canvas>
+        <span class="scope-lbl" id="scope-lbl">RGB PARADE · TAP TO SWITCH</span>
+      </div>
+      <div class="scrub-wrap hidden" id="scrub-wrap">
+        <div class="cv-slider" id="scrub-slider" data-min="0" data-max="10000" data-step="50" data-val="1000"><div class="cv-slider-track"></div><div class="cv-slider-thumb"></div></div>
+        <div class="step-row">
+          <button type="button" class="step-btn" data-step="-5000" disabled>-5s</button>
+          <button type="button" class="step-btn" data-step="-1000" disabled>-1s</button>
+          <button type="button" class="step-btn" data-step="-100" disabled>-0.1s</button>
+          <button type="button" class="step-btn" data-step="100" disabled>+0.1s</button>
+          <button type="button" class="step-btn" data-step="1000" disabled>+1s</button>
+          <button type="button" class="step-btn" data-step="5000" disabled>+5s</button>
+        </div>
+      </div>
+    </section>
+
+    <div class="scroll-area">
+      <main class="scroll-pane" id="scroll-pane">
+        <!-- 1. Video / Photo Picker (Hidden Automatically Once File Is Picked) -->
+        <section class="card accent-top" id="pick-card">
+          <div class="card-hd">
+            <span class="card-k">1. Reference Video or Photo</span>
+            <button type="button" class="q-btn" data-help="video" aria-label="Help">?</button>
+          </div>
+          <button type="button" id="btn-pick-vid" class="btn-pick">+ Pick Video or Photo</button>
+          <div id="picked-lbl" style="font-family:var(--mono); font-size:10.5px; color:var(--muted);">No file selected</div>
+        </section>
+
+        <!-- 2. Base Log -> Rec.709 LUT + Intensity -->
+        <section class="card locked-ui" id="lut-card">
+          <div class="card-hd">
+            <span class="card-k">2. Base Log → Rec.709 / .cube</span>
+            <span class="sl-right">
+              <button type="button" class="rst-btn" data-reset-baselut="1" title="Reset Base LUT" disabled>↺</button>
+              <button type="button" class="q-btn" data-help="baselut" aria-label="Help">?</button>
+            </span>
+          </div>
+          <div class="lut-row">
+            <select id="sel-base-lut" disabled></select>
+            <button type="button" id="btn-imp-cube" class="btn-cube" disabled>+ .cube</button>
+          </div>
+          <div class="sl-row">
+            <div class="sl-head">
+              <span class="sl-left"><span>LUT Strength</span><button type="button" class="q-btn" data-help="lutMix">?</button></span>
+              <span class="sl-right"><span class="sl-val" id="v-lutMix">100%</span><button type="button" class="rst-btn" data-reset-sk="lutMix" title="Reset LUT Strength" disabled>↺</button></span>
+            </div>
+            <div class="cv-slider" data-sk="lutMix" data-min="0" data-max="1" data-step="0.02" data-val="1"><div class="cv-slider-track"></div><div class="cv-slider-thumb"></div></div>
+          </div>
+        </section>
+
+        <!-- 3. DaVinci Color Studio Tabs -->
+        <section class="card locked-ui" id="studio-card">
+          <div class="tab-bar" id="studio-tabs">
+            <button type="button" class="tab-btn active" data-tab="primary">Primary</button>
+            <button type="button" class="tab-btn" data-tab="wheels">Wheels</button>
+            <button type="button" class="tab-btn" data-tab="curves">Curves</button>
+            <button type="button" class="tab-btn" data-tab="hsl">HSL</button>
+            <button type="button" class="tab-btn" data-tab="film">Film</button>
+            <button type="button" class="tab-btn" data-tab="pro">Pro</button>
+            <button type="button" class="tab-btn" data-tab="fx">FX</button>
+          </div>
+
+          <!-- TAB 1: PRIMARY (DaVinci Primaries) -->
+          <div class="tab-panel active" id="panel-primary">
+            <div class="card-hd">
+              <span class="card-k">DaVinci Primaries</span>
+              <button type="button" class="q-btn" data-help="primary">?</button>
+            </div>
+            <div id="primary-sliders" style="display:flex; flex-direction:column; gap:9px;"></div>
+          </div>
+
+          <!-- TAB 2: 3-WAY COLOR WHEELS (Lift / Gamma / Gain + Offset) -->
+          <div class="tab-panel" id="panel-wheels">
+            <div class="card-hd">
+              <span class="card-k">3-Way Color Wheels (Hold to Move · 2×Tap Reset)</span>
+              <button type="button" class="q-btn" data-help="wheels">?</button>
+            </div>
+            <div class="wheels-grid">
+              <div class="wheel-box">
+                <div class="wheel-hd">
+                  <div class="wheel-title"><span>Lift</span><span class="wheel-sub">Shadows</span><button type="button" class="q-btn" data-help="liftWheel">?</button></div>
+                  <span class="sl-right"><div class="wheel-read" id="rd-lift">0.00, 0.00</div><button type="button" class="rst-btn" data-reset-wheel="lift" title="Reset Lift wheel" disabled>↺</button></span>
+                </div>
+                <div class="wheel-pad" data-wheel="lift"><div class="wheel-cross-h"></div><div class="wheel-cross-v"></div><div class="wheel-dot" id="dot-lift"></div></div>
+                <div class="wheel-luma">
+                  <div class="sl-head"><span>Lift Luma (Y)</span><span class="sl-right"><span class="sl-val" id="v-liftY">0.00</span><button type="button" class="rst-btn" data-reset-sk="liftY" title="Reset Lift Luma" disabled>↺</button></span></div>
+                  <div class="cv-slider" data-sk="liftY" data-min="-0.25" data-max="0.25" data-step="0.01" data-val="0"><div class="cv-slider-track"></div><div class="cv-slider-thumb"></div></div>
+                </div>
+              </div>
+              <div class="wheel-box">
+                <div class="wheel-hd">
+                  <div class="wheel-title"><span>Gamma</span><span class="wheel-sub">Midtones</span><button type="button" class="q-btn" data-help="gammaWheel">?</button></div>
+                  <span class="sl-right"><div class="wheel-read" id="rd-gamma">0.00, 0.00</div><button type="button" class="rst-btn" data-reset-wheel="gamma" title="Reset Gamma wheel" disabled>↺</button></span>
+                </div>
+                <div class="wheel-pad" data-wheel="gamma"><div class="wheel-cross-h"></div><div class="wheel-cross-v"></div><div class="wheel-dot" id="dot-gamma"></div></div>
+                <div class="wheel-luma">
+                  <div class="sl-head"><span>Gamma Luma (Y)</span><span class="sl-right"><span class="sl-val" id="v-gammaY">0.00</span><button type="button" class="rst-btn" data-reset-sk="gammaY" title="Reset Gamma Luma" disabled>↺</button></span></div>
+                  <div class="cv-slider" data-sk="gammaY" data-min="-0.40" data-max="0.40" data-step="0.01" data-val="0"><div class="cv-slider-track"></div><div class="cv-slider-thumb"></div></div>
+                </div>
+              </div>
+              <div class="wheel-box">
+                <div class="wheel-hd">
+                  <div class="wheel-title"><span>Gain</span><span class="wheel-sub">Highlights</span><button type="button" class="q-btn" data-help="gainWheel">?</button></div>
+                  <span class="sl-right"><div class="wheel-read" id="rd-gain">0.00, 0.00</div><button type="button" class="rst-btn" data-reset-wheel="gain" title="Reset Gain wheel" disabled>↺</button></span>
+                </div>
+                <div class="wheel-pad" data-wheel="gain"><div class="wheel-cross-h"></div><div class="wheel-cross-v"></div><div class="wheel-dot" id="dot-gain"></div></div>
+                <div class="wheel-luma">
+                  <div class="sl-head"><span>Gain Luma (Y)</span><span class="sl-right"><span class="sl-val" id="v-gainY">0.00</span><button type="button" class="rst-btn" data-reset-sk="gainY" title="Reset Gain Luma" disabled>↺</button></span></div>
+                  <div class="cv-slider" data-sk="gainY" data-min="-0.40" data-max="0.40" data-step="0.01" data-val="0"><div class="cv-slider-track"></div><div class="cv-slider-thumb"></div></div>
+                </div>
+              </div>
+            </div>
+            <div class="card-hd" style="margin-top:4px;">
+              <span class="card-k">Master Offset &amp; RGB Gain Balance</span>
+              <button type="button" class="q-btn" data-help="offset">?</button>
+            </div>
+            <div id="offset-sliders" style="display:flex; flex-direction:column; gap:8px;"></div>
+          </div>
+
+          <!-- TAB 3: TONE CURVES (Y / R / G / B) -->
+          <div class="tab-panel" id="panel-curves">
+            <div class="card-hd">
+              <span class="card-k">Custom RGB / Luma Curve</span>
+              <button type="button" class="q-btn" data-help="curves">?</button>
+            </div>
+            <div class="curve-ch-row">
+              <div class="ch-pills" id="curve-ch-pills">
+                <button type="button" class="ch-btn active" data-ch="y">Y Luma</button>
+                <button type="button" class="ch-btn" data-ch="r" style="color:#fb7185;">Red</button>
+                <button type="button" class="ch-btn" data-ch="g" style="color:#34d399;">Green</button>
+                <button type="button" class="ch-btn" data-ch="b" style="color:#60a5fa;">Blue</button>
+              </div>
+              <button type="button" id="btn-curve-reset" class="btn-sm" disabled>Reset Ch</button>
+            </div>
+            <div class="curve-box" id="curve-box">
+              <canvas id="curve-canvas"></canvas>
+            </div>
+            <div class="curve-pt-bar">
+              <div class="curve-pt-btns">
+                <button type="button" id="btn-curve-add" class="btn-sm" disabled>+ Add Point</button>
+                <button type="button" id="btn-curve-rem" class="btn-sm" disabled>− Remove Point</button>
+              </div>
+              <span class="curve-pt-cnt" id="lbl-curve-pts">Points: 5/12</span>
+            </div>
+            <div style="font-family:var(--mono); font-size:9.5px; color:var(--muted); line-height:1.45;">Long-press a point to move · Double-tap curve or tap <b>+ Add Point</b> to insert · Double-tap a middle point or select + <b>− Remove Point</b> to delete.</div>
+            <div id="curve-sliders" style="display:flex; flex-direction:column; gap:8px;"></div>
+          </div>
+
+          <!-- TAB 4: 8-COLOR HSL (Hue vs Hue / Sat / Lum) -->
+          <div class="tab-panel" id="panel-hsl">
+            <div class="card-hd">
+              <span class="card-k">8-Color HSL Secondary</span>
+              <button type="button" class="q-btn" data-help="hsl">?</button>
+            </div>
+            <div class="hsl-pills" id="hsl-pills"></div>
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <span id="hsl-active-lbl" style="font-family:var(--mono); font-size:10.5px; font-weight:800; color:var(--gold);">Target: Red</span>
+              <button type="button" id="btn-hsl-reset" class="btn-sm" disabled>Reset Color</button>
+            </div>
+            <div class="sl-row">
+              <div class="sl-head"><span class="sl-left"><span>Hue Shift</span><button type="button" class="q-btn" data-help="hslHue">?</button></span><span class="sl-right"><span class="sl-val" id="v-hsl-h">0°</span><button type="button" class="rst-btn" data-reset-hsl="h" title="Reset Hue Shift" disabled>↺</button></span></div>
+              <div class="cv-slider" id="sl-hsl-h" data-hsl-prop="h" data-min="-30" data-max="30" data-step="1" data-val="0"><div class="cv-slider-track"></div><div class="cv-slider-thumb"></div></div>
+            </div>
+            <div class="sl-row">
+              <div class="sl-head"><span class="sl-left"><span>Saturation</span><button type="button" class="q-btn" data-help="hslSat">?</button></span><span class="sl-right"><span class="sl-val" id="v-hsl-s">0%</span><button type="button" class="rst-btn" data-reset-hsl="s" title="Reset Saturation" disabled>↺</button></span></div>
+              <div class="cv-slider" id="sl-hsl-s" data-hsl-prop="s" data-min="-100" data-max="100" data-step="2" data-val="0"><div class="cv-slider-track"></div><div class="cv-slider-thumb"></div></div>
+            </div>
+            <div class="sl-row">
+              <div class="sl-head"><span class="sl-left"><span>Luminance</span><button type="button" class="q-btn" data-help="hslLum">?</button></span><span class="sl-right"><span class="sl-val" id="v-hsl-l">0%</span><button type="button" class="rst-btn" data-reset-hsl="l" title="Reset Luminance" disabled>↺</button></span></div>
+              <div class="cv-slider" id="sl-hsl-l" data-hsl-prop="l" data-min="-100" data-max="100" data-step="2" data-val="0"><div class="cv-slider-track"></div><div class="cv-slider-thumb"></div></div>
+            </div>
+            <div class="card-hd" style="margin-top:6px;">
+              <span class="card-k">Lum vs Sat (Shadow / Highlight Color)</span>
+              <button type="button" class="q-btn" data-help="lumVsSat">?</button>
+            </div>
+            <div id="lumsat-sliders" style="display:flex; flex-direction:column; gap:8px;"></div>
+          </div>
+
+          <!-- TAB 5: FILM LOOKS & SPLIT TONING -->
+          <div class="tab-panel" id="panel-film">
+            <div class="card-hd">
+              <span class="card-k">Film Density &amp; Split Toning</span>
+              <button type="button" class="q-btn" data-help="film">?</button>
+            </div>
+            <div id="film-sliders" style="display:flex; flex-direction:column; gap:9px;"></div>
+            <div class="card-hd" style="margin-top:4px;">
+              <span class="card-k">Quick Look Starters</span>
+              <button type="button" class="q-btn" data-help="looks">?</button>
+            </div>
+            <div class="look-grid" id="look-grid">
+              <button type="button" class="look-btn" data-look="clean" disabled>Clean Rec.709<span>Neutral balanced base</span></button>
+              <button type="button" class="look-btn" data-look="auto" disabled>Automotive Gloss<span>Deep paint + crisp contrast</span></button>
+              <button type="button" class="look-btn" data-look="teal" disabled>Cinema Teal/Orange<span>Cool shadows + warm skin</span></button>
+              <button type="button" class="look-btn" data-look="moody" disabled>Moody Night Clean<span>Rich blacks + soft roll-off</span></button>
+            </div>
+          </div>
+
+          <!-- TAB 6: PRO (RGB Channel Mixer, ColorSlice & Gamut) -->
+          <div class="tab-panel" id="panel-pro">
+            <div class="card-hd">
+              <span class="card-k">RGB Channel Mixer (Neutral-Locked)</span>
+              <button type="button" class="q-btn" data-help="rgbMixer">?</button>
+            </div>
+            <div id="mixer-sliders" style="display:flex; flex-direction:column; gap:8px;"></div>
+            <div class="card-hd" style="margin-top:6px;">
+              <span class="card-k">ColorSlice, Skin &amp; Gamut Control</span>
+              <button type="button" class="q-btn" data-help="proColor">?</button>
+            </div>
+            <div id="pro-sliders" style="display:flex; flex-direction:column; gap:8px;"></div>
+          </div>
+          <!-- TAB 7: FX (Spatial Finishing & Save Mode) -->
+          <div class="tab-panel" id="panel-fx">
+            <div class="card-hd">
+              <span class="card-k">Save &amp; Export Mode</span>
+              <button type="button" class="q-btn" data-help="saveMode">?</button>
+            </div>
+            <div class="mode-pills" id="fx-mode-row">
+              <button type="button" class="mode-pill active" data-save-mode="color_fx">Color + FX</button>
+              <button type="button" class="mode-pill" data-save-mode="color_only">Color Only</button>
+              <button type="button" class="mode-pill" data-save-mode="fx_only">FX Only</button>
+            </div>
+            <div class="fx-note" id="fx-mode-note">.cvgrade saves both 33³ Color LUT and Spatial FX for Conversion Vault. External .cube exports Color Only.</div>
+            <div class="card-hd" style="margin-top:6px;">
+              <span class="card-k">Spatial Finishing FX (Live GPU)</span>
+              <button type="button" class="q-btn" data-help="fx">?</button>
+            </div>
+            <div id="fx-sliders" style="display:flex; flex-direction:column; gap:8px;"></div>
+          </div>
+        </section>
+      </main>
+      <div class="cv-sb-track" id="cv-sb-track" aria-hidden="true">
+        <div class="cv-sb-thumb" id="cv-sb-thumb"></div>
+      </div>
+    </div>
+
+    <footer class="foot locked-ui" id="foot-bar">
+      <input type="text" id="inp-lut-name" class="name-inp" value="" placeholder="Enter grade name" disabled>
+      <button type="button" id="btn-save-cube" class="btn-gen" disabled>Save</button>
+      <button type="button" id="btn-export-cube" class="btn-exp" title="Export Color Only (.cube)" disabled>.cube</button>
+      <button type="button" id="btn-export-cvgrade" class="btn-exp" title="Export .cvgrade (Color + FX)" disabled>.cvgrade</button>
+      <button type="button" id="btn-direct-convert" class="btn-conv" title="Convert this file with grade" disabled>Convert →</button>
+    </footer>
+  </div>
+
+  <!-- Built-in ? Help Guide Modal -->
+  <div class="help-backdrop hidden" id="help-modal">
+    <div class="help-sheet">
+      <div class="help-hd">
+        <div>
+          <div class="help-title" id="help-title">Color Grading Guide</div>
+          <div class="help-tag" id="help-tag">DAVINCI COLOR STUDIO</div>
+        </div>
+        <button type="button" id="btn-help-close" class="btn-sm">Close</button>
+      </div>
+      <div class="help-body" id="help-body"></div>
+    </div>
+  </div>
+
+  <!-- Double-Check Confirmation Modal for Reset All -->
+  <div class="help-backdrop hidden" id="reset-modal">
+    <div class="help-sheet">
+      <div class="help-hd">
+        <div>
+          <div class="help-title">Reset All Settings?</div>
+          <div class="help-tag">DOUBLE-CHECK CONFIRMATION</div>
+        </div>
+        <button type="button" id="btn-reset-close" class="btn-sm">Close</button>
+      </div>
+      <div class="help-body">
+        <p>This will reset every slider, color wheel, tone curve, HSL band, and Base LUT for this file back to default.</p>
+        <div class="confirm-acts">
+          <button type="button" id="btn-reset-cancel" class="btn-sm" style="height:36px; padding:0 14px;">Cancel</button>
+          <button type="button" id="btn-reset-confirm" class="btn-danger">Yes, Reset All</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    (function () {
+      'use strict';
+      try {
+        var th = (window.AndroidBridge && window.AndroidBridge.getAppState && window.AndroidBridge.getAppState('cv_theme')) || localStorage.getItem('cv_theme') || 'dark';
+        document.documentElement.setAttribute('data-theme', th);
+      } catch (_) {}
+
+      // Native Android Haptic Feedback
+      let lastTickTs = 0;
+      function haptic(kind) {
+        try {
+          if (kind === 'tick') {
+            const now = Date.now();
+            if (now - lastTickTs < 45) return;
+            lastTickTs = now;
+          }
+          if (window.AndroidBridge && typeof window.AndroidBridge.haptic === 'function') {
+            window.AndroidBridge.haptic(kind || 'tap');
+          } else if (navigator && typeof navigator.vibrate === 'function') {
+            navigator.vibrate(kind === 'confirm' ? 18 : (kind === 'tick' ? 6 : 10));
+          }
+        } catch (_) {}
+      }
+
+      // === Comprehensive Built-in ? Guide Dictionary ===
+      const HELP = {
+        video: { title: 'Reference Video or Photo', tag: 'PREVIEW ONLY · ZERO CONVERSION', desc: 'Loads a video frame or photo so you can preview your Log → Rec.709 conversion and color grade in real time. Nothing is converted here—only your 33×33×33 .cube file is generated.', tip: 'Once picked, this card hides automatically and a Change File button appears in the top bar.' },
+        baselut: { title: 'Base Log → Rec.709 LUT', tag: 'DAVINCI COLOR SPACE TRANSFORM', desc: 'Converts flat grey camera Log footage (Sony S-Log3, Apple Log, DJI D-Log M, Canon C-Log3) into standard Rec.709 color first, before your sliders are applied.', tip: 'Your final saved .cube combines BOTH this Base LUT and all your edits across all 5 tabs into a single fast 33³ .cube file.' },
+        lutMix: { title: 'LUT Strength (Intensity)', tag: 'DAVINCI KEY OUTPUT GAIN', desc: 'Blends between the untouched image (0%) and full Base LUT (100%).', tip: 'Keep at 100% for Log → Rec.709 technical LUTs; dial to 40–75% when layering a creative look .cube.' },
+        primary: { title: 'DaVinci Primaries', tag: 'GLOBAL EXPOSURE, CONTRAST & COLOR', desc: 'Master exposure, tone, and white balance controls that shape the entire image cleanly before fine wheels or HSL.', tip: 'Fix Exposure and Temp/Tint first, then Contrast + Pivot, then Highlights/Shadows.' },
+        exposure: { title: 'Exposure (EV)', tag: 'PHOTOGRAPHIC STOPS', desc: 'Brightens or darkens the image in camera stops (2^EV), preserving natural highlight-to-shadow ratios.', tip: 'Safe range: -1.0 to +1.0 EV. Avoid pushing dark Log shadows past +1.2 EV to stay noise-free.' },
+        brightness: { title: 'Brightness', tag: 'LINEAR BRIGHTNESS SHIFT', desc: 'Raises or lowers overall image brightness evenly across shadows, midtones, and highlights.', tip: 'Use small adjustments (-0.12 to +0.12) to fine-tune overall lightness after setting Exposure.' },
+        dehaze: { title: 'Dehaze (Tonal)', tag: 'ATMOSPHERIC CLARITY', desc: 'Cuts milky haze and fog by deepening lifted low-contrast blacks while restoring midtone contrast and color richness.', tip: 'Try +0.10 to +0.25 on hazy daylight or misty mountain shots; negative values add a dreamy mist.' },
+        hueRotate: { title: 'Global Hue Rotate', tag: 'DAVINCI PRIMARIES · HUE', desc: 'Rotates the entire color wheel globally in degrees (-180° to +180°).', tip: 'Subtle shifts (±5° to ±12°) can nudge overall skin/foliage harmony; larger values create stylized looks.' },
+        contrast: { title: 'Contrast', tag: 'DAVINCI PRIMARIES · CONTRAST', desc: 'Expands or compresses the distance between darks and brights around the Pivot point.', tip: 'Use 1.05–1.30 for crisp, clean punch without crushing shadow detail.' },
+        pivot: { title: 'Contrast Pivot', tag: 'DAVINCI PRIMARIES · PIVOT', desc: 'Sets the exact brightness midpoint that Contrast expands around. Lower pivot brightens the image as contrast rises; higher pivot makes it moodier.', tip: 'Default 0.44 matches DaVinci film middle grey. Raise to 0.50–0.58 for dark, moody automotive shots.' },
+        highlights: { title: 'Highlights', tag: 'BRIGHT REGION RECOVERY', desc: 'Pulls back bright skies, chrome reflections, and headlights—or boosts specular shine—without moving midtones.', tip: 'Pull to -0.15 to -0.35 to rescue blown-out sky or white car paint.' },
+        shadows: { title: 'Shadows', tag: 'DARK REGION CONTROL', desc: 'Lifts dark wheel wells and interiors or deepens dark areas without shifting highlights.', tip: 'Keep subtle (-0.20 to +0.20). Over-lifting shadows is the #1 cause of visible noise.' },
+        whites: { title: 'Whites', tag: 'UPPER WHITE POINT', desc: 'Controls the very brightest 15% of the image (specular highlights and reflections).', tip: 'Watch the top of the RGB Scope so whites don’t flat-line clip.' },
+        blacks: { title: 'Blacks', tag: 'DEEPEST BLACK POINT', desc: 'Anchors the darkest 15% of the image so blacks feel solid and deep instead of washed-out grey.', tip: 'A tiny -0.04 to -0.10 drop gives Log footage instant cinema depth.' },
+        saturation: { title: 'Saturation', tag: 'GLOBAL COLOR INTENSITY', desc: 'Boosts or reduces all colors equally.', tip: 'Keep between 0.95 and 1.25. For rich deep colors without neon clipping, use Film → Color Density instead.' },
+        colorBoost: { title: 'Color Boost (Vibrance)', tag: 'DAVINCI PRIMARIES · COLOR BOOST', desc: 'Smartly boosts muted/dull colors while protecting already-saturated colors and skin tones from clipping.', tip: 'Ideal for flat Log footage (+0.15 to +0.35) instead of cranking Saturation.' },
+        colorSep: { title: 'Color Separation', tag: 'CHROMA DIFFERENTIATION', desc: 'Separates close, muddy, or low-contrast colors along opponent color axes without crushing blacks or blowing out already-saturated highlights.', tip: 'Try +0.20 to +0.50 when colors blend together in flat footage or high-contrast edits.' },
+        warmth: { title: 'Temperature (Warmth)', tag: 'WHITE BALANCE · BLUE ↔ AMBER', desc: 'Shifts overall color balance cooler (blue) or warmer (golden amber).', tip: 'Use small steps (-0.10 to +0.10) to neutralize cold daylight or warm sunset.' },
+        tint: { title: 'Tint (Green ↔ Magenta)', tag: 'WHITE BALANCE · GREEN ↔ MAGENTA', desc: 'Corrects greenish fluorescent/LED casts or overly magenta camera sensors.', tip: 'Sony S-Log3 sometimes leans slightly green—try +0.02 to +0.05 toward magenta.' },
+        gamma: { title: 'Midtones (Gamma)', tag: 'MID-BRIGHTNESS CURVE', desc: 'Adjusts overall midtone brightness without moving pure black (0) or pure white (1).', tip: 'Great for brightening subjects while keeping blacks rich.' },
+        wheels: { title: '3-Way Color Wheels', tag: 'DAVINCI LIFT · GAMMA · GAIN', desc: 'Push specific color tints independently into Shadows (Lift), Midtones (Gamma), and Highlights (Gain). Long-press any wheel until it glows to drag; double-tap to reset to center.', tip: 'Classic film look: nudge Lift slightly toward Teal/Blue and Gain slightly toward Warm Gold.' },
+        liftWheel: { title: 'Lift Wheel (Shadows)', tag: 'SHADOW COLOR & LUMA', desc: 'Tints the darkest tones of the image. The slider underneath adjusts shadow brightness (Lift Y).', tip: 'Tiny moves go a long way—even 0.05 toward cyan/blue cools down asphalt and shadows cleanly.' },
+        gammaWheel: { title: 'Gamma Wheel (Midtones)', tag: 'MIDTONE COLOR & LUMA', desc: 'Tints midtones where most skin tones and car body panels live. The slider underneath adjusts midtone brightness.', tip: 'Keep near center for natural colors, or warm slightly for golden-hour vibes.' },
+        gainWheel: { title: 'Gain Wheel (Highlights)', tag: 'HIGHLIGHT COLOR & LUMA', desc: 'Tints bright skies, reflections, and light sources. The slider underneath scales highlight brightness.', tip: 'Warm Gain + cool Lift creates instant cinema color separation.' },
+        offset: { title: 'Master Offset & RGB Gain', tag: 'DAVINCI PRIMARIES · OFFSET & GAIN', desc: 'Offset shifts Master/Red/Green/Blue evenly across the whole range; RGB Gain multiplies each channel independently for exact white-balance and tint control.', tip: 'Use tiny Offset steps (-0.04 to +0.04) for shadow casts and RGB Gain (0.95–1.05) for bright highlights.' },
+        curves: { title: 'Custom RGB / Luma Curves', tag: 'DAVINCI CUSTOM CURVES', desc: 'Long-press any control point until it glows to drag it smoothly. Add points (up to 12) by double-tapping empty curve space or tapping + Add Point. Remove any interior point by double-tapping it or selecting it and tapping − Remove Point (left/right endpoints stay anchored).', tip: 'A gentle S-curve on Y Luma (lower shadow point slightly, raise highlight point slightly) gives instant cinema contrast.' },
+        sCurve: { title: 'Filmic S-Curve', tag: 'AUTO CONTRAST CURVE', desc: 'Applies a smooth cinema S-curve across the tonal range without harsh clipping.', tip: '0.15–0.35 adds clean punch to flat footage.' },
+        matteFade: { title: 'Matte Fade (Black Lift)', tag: 'FADED FILM BLACKS', desc: 'Lifts pure black slightly into a soft charcoal matte film look.', tip: '0.03–0.08 gives a subtle vintage/editorial aesthetic.' },
+        hiRoll: { title: 'Highlight Roll-Off', tag: 'CINEMA SHOULDER COMPRESSION', desc: 'Gently compresses the brightest highlights so reflections and skies roll off smoothly like cinema film instead of clipping harshly.', tip: '0.20–0.50 keeps chrome, headlights, and sky clouds smooth.' },
+        shadowToe: { title: 'Shadow Toe Roll-Off', tag: 'CINEMA TOE COMPRESSION', desc: 'Gently cushions the darkest shadows like cinema film negative so dark areas stay smooth instead of crushing abruptly to black.', tip: '0.15–0.40 pairs great with high Contrast.' },
+        midPop: { title: 'Midtone Pop', tag: 'MIDTONE CONTRAST PUNCH', desc: 'Boosts or softens contrast specifically in the middle tones while keeping deep shadows and bright highlights protected.', tip: '0.10–0.25 makes subjects and car paint pop cleanly.' },
+        lumVsSat: { title: 'Lum vs Sat (Shadow / Highlight Sat)', tag: 'DAVINCI LUM VS SAT', desc: 'Controls color saturation independently in dark Shadows and bright Highlights.', tip: 'Pulling Shadow Saturation to -0.25 to -0.50 removes colored shadow noise and keeps darks cinema-clean.' },
+        shSat: { title: 'Shadow Saturation', tag: 'DAVINCI LUM VS SAT · SHADOWS', desc: 'Reduces or boosts color intensity specifically in dark shadow regions.', tip: 'Negative values (-0.20 to -0.50) make dark night/asphalt shadows look ultra-clean and noise-free.' },
+        hiSat: { title: 'Highlight Saturation', tag: 'DAVINCI LUM VS SAT · HIGHLIGHTS', desc: 'Reduces or boosts color intensity specifically in bright highlights.', tip: 'Pulling slightly negative (-0.15 to -0.35) keeps bright skies and headlights crisp white.' },
+        hsl: { title: '8-Color HSL Secondary', tag: 'DAVINCI HUE VS HUE / SAT / LUM', desc: 'Pick any of the 8 color bands (Red, Orange, Yellow, Green, Cyan, Blue, Purple, Magenta) and shift ONLY that color’s Hue, Saturation, or Brightness.', tip: 'For automotive edits: boost your car’s color Saturation/Luminance while pulling down distracting Green trees or Yellow streetlights.' },
+        hslHue: { title: 'HSL Hue Shift', tag: 'HUE VS HUE', desc: 'Rotates the selected color band toward neighboring hues (e.g., shifting Yellow-Green foliage toward deeper Emerald, or Orange toward Red).', tip: 'Keep within ±15° to avoid harsh color edges.' },
+        hslSat: { title: 'HSL Saturation', tag: 'HUE VS SATURATION', desc: 'Increases or reduces the color strength of ONLY the selected color band.', tip: 'Pulling Blue/Cyan down slightly cleans up noisy dark shadows in night shots.' },
+        hslLum: { title: 'HSL Luminance', tag: 'HUE VS LUMINANCE', desc: 'Makes the selected color darker/deeper or brighter.', tip: 'Lowering Blue Luminance (-20% to -40%) makes bright skies look dramatic and rich.' },
+        film: { title: 'Film Density & Split Toning', tag: 'DAVINCI COLORSLICE & FILM LOOK', desc: 'Adds film-style subtractive Color Density (rich, deep colors instead of neon), Bleach Bypass, and independent Shadow/Highlight Split Toning.', tip: 'Color Density + Highlight Roll-Off is the fastest way to make digital Log footage look like cinema film.' },
+        density: { title: 'Color Density', tag: 'DAVINCI COLORSLICE · DENSITY', desc: 'Darkens saturated colors slightly as they get richer—just like 35mm film dye—so reds, blues, and yellows look deep and glossy instead of glowing neon.', tip: 'Try 0.25–0.55 on glossy car paint!' },
+        bleach: { title: 'Bleach Bypass', tag: 'SILVER-RETENTION FILM LOOK', desc: 'Blends a high-contrast monochrome luma pass with the color image for a gritty, metallic cinema look.', tip: '0.15–0.35 looks awesome on dark/silver/matte cars.' },
+        splitShHue: { title: 'Shadow Split Hue', tag: 'SPLIT TONING · SHADOWS', desc: 'Picks the color hue (0° Red, 180° Cyan, 210° Teal/Blue, 30° Warm) injected into dark shadows.', tip: '200°–215° (Teal/Blue) is the classic cinema shadow tint.' },
+        splitShAmt: { title: 'Shadow Tint Strength', tag: 'SPLIT TONING · AMOUNT', desc: 'Controls how strongly the Shadow Split Hue colors the dark tones.', tip: 'Keep at 0.08–0.22 for tasteful film toning.' },
+        splitHiHue: { title: 'Highlight Split Hue', tag: 'SPLIT TONING · HIGHLIGHTS', desc: 'Picks the color hue injected into bright highlights.', tip: '35°–48° (Warm Gold/Amber) pairs naturally with cool teal shadows.' },
+        splitHiAmt: { title: 'Highlight Tint Strength', tag: 'SPLIT TONING · AMOUNT', desc: 'Controls how strongly the Highlight Split Hue colors bright areas.', tip: '0.06–0.18 adds subtle warmth without turning whites yellow.' },
+        splitBal: { title: 'Split Tone Balance', tag: 'SPLIT TONING · CROSSOVER', desc: 'Shifts the balance point between Shadow Split Toning (-1.0 favors highlights) and Highlight Split Toning (+1.0 favors shadows).', tip: 'Keep near 0.00 or shift slightly negative to keep skin highlights clean.' },
+        filmPrint: { title: '2383 Cinema Film Print', tag: 'KODAK 2383 PRINT EMULATION', desc: 'Applies a 2383-inspired film print color matrix (rich deep reds, emerald greens, cool clean shadows, warm golden highlights) with smooth print contrast.', tip: '0.35–0.70 gives instant theatrical movie color.' },
+        bwMix: { title: 'Monochrome (B&W)', tag: 'CINEMA BLACK & WHITE', desc: 'Blends smoothly from full color (0.00) to pure cinema Black & White (1.00). Combine with Contrast, Curves, and Color Filters for pro B&W.', tip: 'At 1.00, tweak RGB Gain or HSL Luminance to darken skies like classic B&W lens filters.' },
+        sepia: { title: 'Sepia Tone', tag: 'VINTAGE WARM FILM', desc: 'Applies a warm archival sepia color tone.', tip: '0.20–0.45 creates a subtle vintage warm memory look.' },
+        looks: { title: 'Quick Look Starters', tag: 'EDITABLE STARTING POINTS', desc: 'Loads a clean starting combination across Primaries, Wheels, and Film tabs so you can tweak from there.', tip: 'Every starter leaves all sliders unlocked so you can customize and bake your own .cube.' },
+        rgbMixer: { title: 'RGB Channel Mixer', tag: 'DAVINCI RGB MIXER · NEUTRAL-LOCKED', desc: 'Blends Red, Green, and Blue channels into one another (auto-normalized so neutral whites and greys never shift). This is how cinema cameras and Kodak/Fuji film stocks shape rich foliage and natural skin.', tip: 'Try Green ← Red (-0.08) + Red ← Green (+0.06) for cinema emerald greens and warm skin.' },
+        proColor: { title: 'ColorSlice, Skin & Gamut', tag: 'DAVINCI STUDIO · COLOR SCIENCE', desc: 'Advanced colorist tools: Skin Tone Protection, Teal/Orange Cinema Axis, Gamut Soft-Clip Knee, Black/White anchors, Technicolor, and Cross-Process.', tip: 'Enable Gamut Soft-Clip Knee (0.35–0.65) when grading bright LED taillights or neon signs.' },
+        skinProtect: { title: 'Skin Tone Protection', tag: 'HUE-SELECTIVE GUARD', desc: 'Shields natural peach/orange skin tones (12°–48°) from harsh saturation or extreme color shifts while still letting you grade the rest of the frame.', tip: 'Set to 0.40–0.75 whenever pushing Teal/Orange or high Saturation.' },
+        tealOrange: { title: 'Teal ↔ Orange Cinema Push', tag: '3D VECTOR AXIS', desc: 'Pushes cool cyan/blue tones toward cinema Teal and warm red/yellow tones toward golden Orange—or reverses the axis when negative.', tip: '0.15–0.35 gives a clean modern cinema separation.' },
+        gamutKnee: { title: 'Gamut Soft-Clip Knee', tag: 'HIGH-SATURATION ROLL-OFF', desc: 'Smoothly compresses extreme neon or out-of-gamut colors before they flat-line clip at 0 or 1.', tip: '0.40–0.70 rescues saturated red car paint and bright blue skies.' },
+        blackClip: { title: 'Black Point Anchor', tag: 'NOISE-FLOOR CRUSH', desc: 'Cleanly anchors lifted grey sensor noise below the threshold to true 0.000 black.', tip: '0.01–0.04 cleans up slightly hazy night footage.' },
+        whiteCeil: { title: 'White Point Ceiling', tag: 'PRINT WHITE LIMIT', desc: 'Sets a smooth maximum white ceiling (0.85–1.00) like cinema print paper so highlights stay creamy.', tip: '0.94–0.98 softens harsh digital specular clipping.' },
+        technicolor: { title: 'Technicolor 3-Strip', tag: 'HOLLYWOOD DYE EMULATION', desc: 'Emulates classic 3-strip Technicolor dye-transfer richness with punchy reds, deep cyans, and warm golden highlights.', tip: '0.25–0.60 looks iconic on classic cars and daylight scenes.' },
+        xProcess: { title: 'Cross-Process (X-Pro)', tag: 'EDITORIAL FILM LAB', desc: 'Simulates developing slide film in print chemicals—cool cyan-emerald shadows with warm golden-magenta highlights.', tip: '0.20–0.50 gives a bold editorial/magazine look.' },
+        saveMode: { title: 'CV Grade Save Mode', tag: '.CVGRADE VS .CUBE', desc: 'Color + FX saves both 33³ color and spatial FX into a .cvgrade file. Color Only disables FX sliders. FX Only keeps original colors and saves only Sharpness, Clarity, Grain, Halation & Vignette.', tip: 'External .cube files only support 3D RGB color—use .cvgrade inside Conversion Vault to keep spatial FX.' },
+        fx: { title: 'Spatial Finishing FX', tag: 'FFMPEG + LIVE GPU PREVIEW', desc: 'Adds spatial detail and optical film texture that cannot fit inside a standard 3D .cube LUT.', tip: 'Applied automatically during Conversion Vault video & photo conversions when using a .cvgrade.' },
+        sharpness: { title: 'Sharpness (CAS)', tag: 'CONTRAST ADAPTIVE SHARPEN', desc: 'Crisps fine edges and details without haloing smooth gradients.', tip: '0.15–0.40 adds clean definition to 1080p/4K footage.' },
+        clarity: { title: 'Clarity (Local Contrast)', tag: 'MIDTONE MICRO-CONTRAST', desc: 'Boosts local midtone punch and surface texture on cars, foliage, and architecture.', tip: '0.15–0.45 adds dramatic depth without crushing blacks.' },
+        grain: { title: 'Film Grain', tag: '35MM TEXTURE', desc: 'Adds organic film grain texture to reduce digital banding and give a cinema finish.', tip: '0.10–0.30 is subtle and clean.' },
+        halation: { title: 'Halation (Warm Glow)', tag: 'OPTICAL HIGHLIGHT BLOOM', desc: 'Adds a warm red-amber glow around bright specular highlights like headlights and sun flares.', tip: '0.15–0.45 creates a classic film negative halation look.' },
+        vignette: { title: 'Vignette', tag: 'EDGE FALLOFF', desc: 'Gently darkens the corners of the frame to draw focus to the center subject.', tip: '0.15–0.40 frames subjects naturally.' }
+      };
+
+      // === Slider Definitions ===
+      const PRIMARY_SLIDERS = [
+        { k: 'exposure',   label: 'Exposure (EV)',           min: -3.0,  max: 3.0,  step: 0.05, def: 0.00 },
+        { k: 'brightness', label: 'Brightness',              min: -0.60, max: 0.60, step: 0.01, def: 0.00 },
+        { k: 'contrast',   label: 'Contrast',                min: 0.40,  max: 2.40, step: 0.02, def: 1.00 },
+        { k: 'pivot',      label: 'Contrast Pivot',          min: 0.15,  max: 0.85, step: 0.01, def: 0.44 },
+        { k: 'highlights', label: 'Highlights',              min: -1.00, max: 1.00, step: 0.02, def: 0.00 },
+        { k: 'shadows',    label: 'Shadows',                 min: -1.00, max: 1.00, step: 0.02, def: 0.00 },
+        { k: 'whites',     label: 'Whites',                  min: -0.70, max: 0.70, step: 0.01, def: 0.00 },
+        { k: 'blacks',     label: 'Blacks',                  min: -0.70, max: 0.70, step: 0.01, def: 0.00 },
+        { k: 'gamma',      label: 'Midtones (Gamma)',        min: 0.40,  max: 2.40, step: 0.02, def: 1.00 },
+        { k: 'dehaze',     label: 'Dehaze (Tonal)',          min: -0.80, max: 0.80, step: 0.02, def: 0.00 },
+        { k: 'saturation', label: 'Saturation',              min: 0.00,  max: 2.50, step: 0.05, def: 1.00 },
+        { k: 'colorBoost', label: 'Vibrance (Color Boost)',  min: -1.00, max: 1.50, step: 0.05, def: 0.00 },
+        { k: 'colorSep',   label: 'Color Separation',        min: 0.00,  max: 1.50, step: 0.02, def: 0.00 },
+        { k: 'warmth',     label: 'Temp (Blue ↔ Warm)',      min: -0.60, max: 0.60, step: 0.01, def: 0.00 },
+        { k: 'tint',       label: 'Tint (Grn ↔ Mag)',        min: -0.60, max: 0.60, step: 0.01, def: 0.00 },
+        { k: 'hueRotate',  label: 'Global Hue Rotate (°)',   min: -180,  max: 180,  step: 1,    def: 0 }
+      ];
+      const OFFSET_SLIDERS = [
+        { k: 'offY',  label: 'Master Offset (Y)', min: -0.25, max: 0.25, step: 0.005, def: 0.00, help: 'offset' },
+        { k: 'offR',  label: 'Offset Red',        min: -0.20, max: 0.20, step: 0.005, def: 0.00, help: 'offset' },
+        { k: 'offG',  label: 'Offset Green',      min: -0.20, max: 0.20, step: 0.005, def: 0.00, help: 'offset' },
+        { k: 'offB',  label: 'Offset Blue',       min: -0.20, max: 0.20, step: 0.005, def: 0.00, help: 'offset' },
+        { k: 'gainR', label: 'RGB Gain Red',      min: 0.50,  max: 1.50, step: 0.01,  def: 1.00, help: 'offset' },
+        { k: 'gainG', label: 'RGB Gain Green',    min: 0.50,  max: 1.50, step: 0.01,  def: 1.00, help: 'offset' },
+        { k: 'gainB', label: 'RGB Gain Blue',     min: 0.50,  max: 1.50, step: 0.01,  def: 1.00, help: 'offset' }
+      ];
+      const CURVE_SLIDERS = [
+        { k: 'sCurve',    label: 'Filmic S-Curve',      min: 0.00,  max: 1.00, step: 0.02, def: 0.00 },
+        { k: 'midPop',    label: 'Midtone Pop',         min: -0.80, max: 0.80, step: 0.02, def: 0.00 },
+        { k: 'hiRoll',    label: 'Highlight Roll-Off',  min: 0.00,  max: 1.00, step: 0.02, def: 0.00 },
+        { k: 'shadowToe', label: 'Shadow Toe Roll-Off', min: 0.00,  max: 1.00, step: 0.02, def: 0.00 },
+        { k: 'matteFade', label: 'Matte Fade Blacks',   min: 0.00,  max: 0.22, step: 0.01, def: 0.00 }
+      ];
+      const LUMSAT_SLIDERS = [
+        { k: 'shSat', label: 'Shadow Saturation',    min: -1.00, max: 1.00, step: 0.02, def: 0.00 },
+        { k: 'hiSat', label: 'Highlight Saturation', min: -1.00, max: 1.00, step: 0.02, def: 0.00 }
+      ];
+      const FILM_SLIDERS = [
+        { k: 'density',    label: 'Color Density (Film)',   min: 0.00,  max: 1.00, step: 0.02, def: 0.00 },
+        { k: 'filmPrint',  label: '2383 Cinema Film Print', min: 0.00,  max: 1.00, step: 0.02, def: 0.00 },
+        { k: 'bleach',     label: 'Bleach Bypass',          min: 0.00,  max: 1.00, step: 0.02, def: 0.00 },
+        { k: 'bwMix',      label: 'Monochrome (B&W)',       min: 0.00,  max: 1.00, step: 0.02, def: 0.00 },
+        { k: 'sepia',      label: 'Sepia Tone',             min: 0.00,  max: 1.00, step: 0.02, def: 0.00 },
+        { k: 'splitShHue', label: 'Shadow Split Hue (°)',   min: 0,     max: 360,  step: 2,    def: 205 },
+        { k: 'splitShAmt', label: 'Shadow Tint Strength',   min: 0.00,  max: 0.80, step: 0.01, def: 0.00 },
+        { k: 'splitHiHue', label: 'Highlight Split Hue (°)',min: 0,     max: 360,  step: 2,    def: 42 },
+        { k: 'splitHiAmt', label: 'Highlight Tint Strength',min: 0.00,  max: 0.80, step: 0.01, def: 0.00 },
+        { k: 'splitBal',   label: 'Split Tone Balance',     min: -1.00, max: 1.00, step: 0.02, def: 0.00 }
+      ];
+      const MIXER_SLIDERS = [
+        { k: 'mixRG', label: 'Red ← Green', min: -0.50, max: 0.50, step: 0.01, def: 0.00, help: 'rgbMixer' },
+        { k: 'mixRB', label: 'Red ← Blue',  min: -0.50, max: 0.50, step: 0.01, def: 0.00, help: 'rgbMixer' },
+        { k: 'mixGR', label: 'Green ← Red', min: -0.50, max: 0.50, step: 0.01, def: 0.00, help: 'rgbMixer' },
+        { k: 'mixGB', label: 'Green ← Blue',min: -0.50, max: 0.50, step: 0.01, def: 0.00, help: 'rgbMixer' },
+        { k: 'mixBR', label: 'Blue ← Red',  min: -0.50, max: 0.50, step: 0.01, def: 0.00, help: 'rgbMixer' },
+        { k: 'mixBG', label: 'Blue ← Green',min: -0.50, max: 0.50, step: 0.01, def: 0.00, help: 'rgbMixer' }
+      ];
+      const PRO_SLIDERS = [
+        { k: 'skinProtect', label: 'Skin Tone Protection',      min: 0.00,  max: 1.00, step: 0.02, def: 0.00 },
+        { k: 'tealOrange',  label: 'Teal ↔ Orange Cinema Push', min: -0.80, max: 0.80, step: 0.02, def: 0.00 },
+        { k: 'gamutKnee',   label: 'Gamut Soft-Clip Knee',      min: 0.00,  max: 1.00, step: 0.02, def: 0.00 },
+        { k: 'blackClip',   label: 'Black Point Anchor',        min: 0.00,  max: 0.15, step: 0.005,def: 0.00 },
+        { k: 'whiteCeil',   label: 'White Point Ceiling',       min: 0.85,  max: 1.00, step: 0.005,def: 1.00 },
+        { k: 'technicolor', label: 'Technicolor 3-Strip',       min: 0.00,  max: 1.00, step: 0.02, def: 0.00 },
+        { k: 'xProcess',    label: 'Cross-Process (X-Pro)',     min: 0.00,  max: 1.00, step: 0.02, def: 0.00 }
+      ];
+      const FX_SLIDERS = [
+        { k: 'sharpness', label: 'Sharpness (CAS)',         min: 0.00, max: 1.00, step: 0.02, def: 0.00, help: 'sharpness' },
+        { k: 'clarity',   label: 'Clarity (Local Contrast)',min: 0.00, max: 1.00, step: 0.02, def: 0.00, help: 'clarity' },
+        { k: 'grain',     label: 'Film Grain',              min: 0.00, max: 1.00, step: 0.02, def: 0.00, help: 'grain' },
+        { k: 'halation',  label: 'Halation (Warm Glow)',    min: 0.00, max: 1.00, step: 0.02, def: 0.00, help: 'halation' },
+        { k: 'vignette',  label: 'Vignette',                min: 0.00, max: 1.00, step: 0.02, def: 0.00, help: 'vignette' }
+      ];
+      const ALL_SLIDERS = PRIMARY_SLIDERS.concat(OFFSET_SLIDERS, CURVE_SLIDERS, LUMSAT_SLIDERS, FILM_SLIDERS, MIXER_SLIDERS, PRO_SLIDERS, FX_SLIDERS);
+      let saveMode = 'color_fx';
+      let pickedFileObj = null;
+
+      const HSL_BANDS = [
+        { k: 'red',     label: 'Red',     center: 0,   color: '#ef4444' },
+        { k: 'orange',  label: 'Orange',  center: 30,  color: '#f97316' },
+        { k: 'yellow',  label: 'Yellow',  center: 60,  color: '#eab308' },
+        { k: 'green',   label: 'Green',   center: 120, color: '#22c55e' },
+        { k: 'cyan',    label: 'Cyan',    center: 180, color: '#06b6d4' },
+        { k: 'blue',    label: 'Blue',    center: 235, color: '#3b82f6' },
+        { k: 'purple',  label: 'Purple',  center: 275, color: '#a855f7' },
+        { k: 'magenta', label: 'Magenta', center: 320, color: '#ec4899' }
+      ];
+
+      // State
+      const vals = { lutMix: 1.0, liftY: 0, gammaY: 0, gainY: 0 };
+      ALL_SLIDERS.forEach(s => { vals[s.k] = s.def; });
+      const wheels = { lift: { x: 0, y: 0 }, gamma: { x: 0, y: 0 }, gain: { x: 0, y: 0 } };
+      function defaultCurvePts() {
+        return [{ x: 0, y: 0 }, { x: 0.25, y: 0.25 }, { x: 0.5, y: 0.5 }, { x: 0.75, y: 0.75 }, { x: 1, y: 1 }];
+      }
+      const curves = {
+        y: defaultCurvePts(),
+        r: defaultCurvePts(),
+        g: defaultCurvePts(),
+        b: defaultCurvePts()
+      };
+      let activeCurveCh = 'y';
+      let selectedCurveIdx = -1;
+      const hsl = {};
+      HSL_BANDS.forEach(b => { hsl[b.k] = { h: 0, s: 0, l: 0 }; });
+      let activeHslKey = 'red';
+
+      function renderSliderGroup(containerId, list) {
+        const el = document.getElementById(containerId);
+        el.innerHTML = list.map(s => {
+          const hk = s.help || s.k;
+          const disp = s.step >= 1 ? (Math.round(s.def) + '°') : s.def.toFixed(2);
+          return '<div class="sl-row">'
+            + '<div class="sl-head"><span class="sl-left"><span>' + s.label + '</span>'
+            + '<button type="button" class="q-btn" data-help="' + hk + '">?</button></span>'
+            + '<span class="sl-right"><span class="sl-val" id="v-' + s.k + '">' + disp + '</span>'
+            + '<button type="button" class="rst-btn" data-reset-sk="' + s.k + '" title="Reset ' + s.label + '" disabled>↺</button></span></div>'
+            + '<div class="cv-slider" data-sk="' + s.k + '" data-min="' + s.min + '" data-max="' + s.max + '" data-step="' + s.step + '" data-val="' + s.def + '"><div class="cv-slider-track"></div><div class="cv-slider-thumb"></div></div>'
+            + '</div>';
+        }).join('');
+      }
+      renderSliderGroup('primary-sliders', PRIMARY_SLIDERS);
+      renderSliderGroup('offset-sliders', OFFSET_SLIDERS);
+      renderSliderGroup('curve-sliders', CURVE_SLIDERS);
+      renderSliderGroup('lumsat-sliders', LUMSAT_SLIDERS);
+      renderSliderGroup('film-sliders', FILM_SLIDERS);
+      renderSliderGroup('mixer-sliders', MIXER_SLIDERS);
+      renderSliderGroup('pro-sliders', PRO_SLIDERS);
+      renderSliderGroup('fx-sliders', FX_SLIDERS);
+
+      // Render HSL color pills
+      const hslPillsEl = document.getElementById('hsl-pills');
+      hslPillsEl.innerHTML = HSL_BANDS.map(b =>
+        '<button type="button" class="hsl-pill' + (b.k === activeHslKey ? ' active' : '') + '" data-hsl="' + b.k + '" disabled>'
+        + '<span class="hsl-dot" style="background:' + b.color + ';"></span>' + b.label + '</button>'
+      ).join('');
+
+
+      // === Long-Press-on-Thumb Slider Engine (Never Jumps on Tap, Zero Scroll Blocking) ===
+      function setCvSliderVal(el, val) {
+        if (!el) return;
+        const mn = parseFloat(el.getAttribute('data-min') || '0');
+        const mx = parseFloat(el.getAttribute('data-max') || '1');
+        const st = parseFloat(el.getAttribute('data-step') || '0.01');
+        let clamped = Math.max(mn, Math.min(mx, Number(val)));
+        if (st > 0) clamped = Math.round((clamped - mn) / st) * st + mn;
+        clamped = Math.max(mn, Math.min(mx, Number(clamped.toFixed(6))));
+        el.setAttribute('data-val', String(clamped));
+        const pct = mx > mn ? ((clamped - mn) / (mx - mn)) * 100 : 0;
+        const thumb = el.querySelector('.cv-slider-thumb');
+        if (thumb) thumb.style.left = pct.toFixed(2) + '%';
+        return clamped;
+      }
+
+      function onCvSliderChanged(el, v) {
+        const k = el.getAttribute('data-sk');
+        if (k) {
+          vals[k] = v;
+          const lbl = document.getElementById('v-' + k);
+          if (lbl) {
+            if (k === 'lutMix') lbl.textContent = Math.round(v * 100) + '%';
+            else if (k === 'splitShHue' || k === 'splitHiHue' || k === 'hueRotate') lbl.textContent = Math.round(v) + '°';
+            else lbl.textContent = v.toFixed(2);
+          }
+          haptic('tick');
+          scheduleRender();
+          return;
+        }
+        const hp = el.getAttribute('data-hsl-prop');
+        if (hp) {
+          hsl[activeHslKey][hp] = v;
+          syncHslInputs();
+          haptic('tick');
+          scheduleRender();
+          return;
+        }
+        if (el.id === 'scrub-slider') {
+          haptic('tick');
+          tsPill.textContent = fmtMs(v);
+          clearTimeout(scDeb);
+          scDeb = setTimeout(() => loadFrame(v), 130);
+        }
+      }
+
+      function bindLongPressSlider(el) {
+        const thumb = el.querySelector('.cv-slider-thumb');
+        if (!thumb) return;
+        setCvSliderVal(el, parseFloat(el.getAttribute('data-val') || '0'));
+
+        let dragging = false, activePtrId = -1;
+        let startX = 0, startVal = 0, dragW = 1, dragMn = 0, dragMx = 1, lastSentVal = NaN;
+
+        function stopDrag() {
+          if (dragging) {
+            dragging = false;
+            el.classList.remove('armed');
+            if (typeof endGesture === 'function') endGesture();
+          }
+          activePtrId = -1;
+        }
+
+        // Only pressing directly on the thumb dot moves the slider (immediately on tap+drag); tapping the track line does nothing!
+        thumb.addEventListener('pointerdown', (e) => {
+          if (!studioUnlocked) return;
+          e.preventDefault();
+          activePtrId = e.pointerId;
+          startX = e.clientX;
+          startVal = parseFloat(el.getAttribute('data-val') || '0');
+          lastSentVal = startVal;
+          dragW = Math.max(1, el.getBoundingClientRect().width);
+          dragMn = parseFloat(el.getAttribute('data-min') || '0');
+          dragMx = parseFloat(el.getAttribute('data-max') || '1');
+          dragging = true;
+          if (typeof beginGesture === 'function') beginGesture();
+          el.classList.add('armed');
+          haptic('tap');
+          try { thumb.setPointerCapture(activePtrId); } catch (_) {}
+        });
+
+        const onMove = (e) => {
+          if (!dragging || activePtrId < 0 || e.pointerId !== activePtrId) return;
+          e.preventDefault();
+          const dx = e.clientX - startX;
+          const nextVal = startVal + (dx / dragW) * (dragMx - dragMn);
+          const applied = setCvSliderVal(el, nextVal);
+          if (applied !== lastSentVal) {
+            lastSentVal = applied;
+            onCvSliderChanged(el, applied);
+          }
+        };
+
+        window.addEventListener('pointermove', onMove, { passive: false });
+        window.addEventListener('pointerup', stopDrag);
+        window.addEventListener('pointercancel', stopDrag);
+        thumb.addEventListener('contextmenu', (e) => e.preventDefault());
+        thumb.addEventListener('touchmove', (e) => { if (dragging) e.preventDefault(); }, { passive: false });
+      }
+
+      function syncHslInputs() {
+        const b = HSL_BANDS.find(x => x.k === activeHslKey) || HSL_BANDS[0];
+        const st = hsl[b.k];
+        document.getElementById('hsl-active-lbl').textContent = 'Target: ' + b.label;
+        setCvSliderVal(document.getElementById('sl-hsl-h'), st.h);
+        setCvSliderVal(document.getElementById('sl-hsl-s'), st.s);
+        setCvSliderVal(document.getElementById('sl-hsl-l'), st.l);
+        document.getElementById('v-hsl-h').textContent = (st.h > 0 ? '+' : '') + st.h + '°';
+        document.getElementById('v-hsl-s').textContent = (st.s > 0 ? '+' : '') + st.s + '%';
+        document.getElementById('v-hsl-l').textContent = (st.l > 0 ? '+' : '') + st.l + '%';
+        hslPillsEl.querySelectorAll('.hsl-pill').forEach(p => p.classList.toggle('active', p.getAttribute('data-hsl') === activeHslKey));
+      }
+
+      // Lock / Unlock entire studio based on video selection
+      let studioUnlocked = false;
+      function setStudioLocked(locked) {
+        studioUnlocked = !locked;
+        ['pinned-preview', 'lut-card', 'studio-card', 'foot-bar', 'btn-reset'].forEach(id => {
+          const el = document.getElementById(id);
+          if (!el) return;
+          el.classList.toggle('locked-ui', locked);
+          if (el.tagName === 'BUTTON') el.disabled = locked;
+          el.querySelectorAll('input, select, button').forEach(ctrl => {
+            if (!ctrl.classList.contains('q-btn')) ctrl.disabled = locked;
+          });
+        });
+        document.getElementById('pv-stage').classList.toggle('active', !locked);
+        document.getElementById('ts-pill').classList.toggle('hidden', locked || pickedIsPhoto);
+        if (typeof syncCurveToolbar === 'function') syncCurveToolbar();
+      }
+
+      // Single custom interactive scrollbar (native scrollbars fully hidden)
+      const scrollPane = document.getElementById('scroll-pane');
+      const sbTrack = document.getElementById('cv-sb-track');
+      const sbThumb = document.getElementById('cv-sb-thumb');
+      let sbDragging = false, sbStartY = 0, sbStartScroll = 0;
+
+      function syncScrollbar() {
+        const ch = scrollPane.clientHeight;
+        const sh = scrollPane.scrollHeight;
+        const maxScroll = sh - ch;
+        if (maxScroll <= 2) { sbTrack.classList.add('hidden-sb'); return; }
+        sbTrack.classList.remove('hidden-sb');
+        const trackH = sbTrack.clientHeight || 1;
+        const thumbH = Math.max(36, Math.round((ch / sh) * trackH));
+        const maxThumbTop = Math.max(1, trackH - thumbH);
+        const top = Math.round((scrollPane.scrollTop / maxScroll) * maxThumbTop);
+        sbThumb.style.height = thumbH + 'px';
+        sbThumb.style.transform = 'translateY(' + top + 'px)';
+      }
+      scrollPane.addEventListener('scroll', syncScrollbar, { passive: true });
+      window.addEventListener('resize', syncScrollbar);
+      sbThumb.addEventListener('pointerdown', (e) => {
+        e.preventDefault(); sbDragging = true; sbStartY = e.clientY; sbStartScroll = scrollPane.scrollTop;
+        sbTrack.classList.add('dragging'); haptic('tap');
+        try { sbThumb.setPointerCapture(e.pointerId); } catch (_) {}
+      });
+      sbThumb.addEventListener('pointermove', (e) => {
+        if (!sbDragging) return;
+        const maxScroll = Math.max(1, scrollPane.scrollHeight - scrollPane.clientHeight);
+        const maxThumbTop = Math.max(1, sbTrack.clientHeight - sbThumb.offsetHeight);
+        scrollPane.scrollTop = sbStartScroll + ((e.clientY - sbStartY) / maxThumbTop) * maxScroll;
+        haptic('tick');
+      });
+      const stopSbDrag = () => { sbDragging = false; sbTrack.classList.remove('dragging'); };
+      sbThumb.addEventListener('pointerup', stopSbDrag);
+      sbThumb.addEventListener('pointercancel', stopSbDrag);
+      sbTrack.addEventListener('pointerdown', (e) => {
+        if (e.target === sbThumb) return;
+        const rect = sbTrack.getBoundingClientRect();
+        const ratio = Math.max(0, Math.min(1, (e.clientY - rect.top) / Math.max(1, rect.height)));
+        scrollPane.scrollTop = ratio * Math.max(0, scrollPane.scrollHeight - scrollPane.clientHeight);
+        haptic('tap');
+      });
+
+      // === Built-in ? Help Modal ===
+      const helpModal = document.getElementById('help-modal');
+      const helpTitle = document.getElementById('help-title');
+      const helpTag = document.getElementById('help-tag');
+      const helpBody = document.getElementById('help-body');
+
+      function openHelp(key) {
+        haptic('tap');
+        if (key === '__ALL__') {
+          helpTitle.textContent = 'DaVinci Color Studio Guide';
+          helpTag.textContent = 'COMPLETE REFERENCE · EVERY CONTROL';
+          helpBody.innerHTML = Object.keys(HELP).map(k => {
+            const it = HELP[k];
+            return '<div class="help-dict-item"><b>' + it.title + '</b><small>' + it.tag + '</small><p>' + it.desc + '</p><p style="color:var(--gold);">Tip: ' + it.tip + '</p></div>';
+          }).join('');
+        } else {
+          const it = HELP[key] || { title: 'Color Control', tag: '3D LUT STUDIO', desc: 'Adjusts this color parameter in real time and bakes it into your 33³ .cube file.', tip: 'Hold "Hold: Orig" to compare before and after.' };
+          helpTitle.textContent = it.title;
+          helpTag.textContent = it.tag;
+          helpBody.innerHTML = '<p>' + it.desc + '</p><div class="help-tip"><strong>Pro Tip:</strong> ' + it.tip + '</div>';
+        }
+        helpModal.classList.remove('hidden');
+      }
+      document.addEventListener('click', (e) => {
+        const qb = e.target.closest('[data-help]');
+        if (qb) { e.stopPropagation(); openHelp(qb.getAttribute('data-help')); }
+      });
+      document.getElementById('btn-guide-all').addEventListener('click', () => openHelp('__ALL__'));
+      document.getElementById('btn-help-close').addEventListener('click', () => { haptic('tap'); helpModal.classList.add('hidden'); });
+      helpModal.addEventListener('click', (e) => { if (e.target === helpModal) helpModal.classList.add('hidden'); });
+
+      // === Tabs ===
+      document.getElementById('studio-tabs').addEventListener('click', (e) => {
+        const b = e.target.closest('.tab-btn');
+        if (!b || !studioUnlocked) return;
+        haptic('tap');
+        const tab = b.getAttribute('data-tab');
+        document.querySelectorAll('.tab-btn').forEach(x => x.classList.toggle('active', x === b));
+        document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === 'panel-' + tab));
+        if (tab === 'curves') drawCurveCanvas();
+        requestAnimationFrame(syncScrollbar);
+      });
+
+      // === 3-Way Color Wheels Interaction ===
+      function updateWheelDot(wk) {
+        const w = wheels[wk];
+        const dot = document.getElementById('dot-' + wk);
+        const rd = document.getElementById('rd-' + wk);
+        if (dot) {
+          dot.style.left = (50 + w.x * 44) + '%';
+          dot.style.top = (50 + w.y * 44) + '%';
+        }
+        if (rd) rd.textContent = w.x.toFixed(2) + ', ' + (-w.y).toFixed(2);
+      }
+      document.querySelectorAll('.wheel-pad').forEach(pad => {
+        const wk = pad.getAttribute('data-wheel');
+        let armTimer = 0, armed = false, activePtrId = -1;
+        let startX = 0, startY = 0, startWx = 0, startWy = 0, lastTap = 0, wheelR = 80;
+
+        function cancelWheel() {
+          clearTimeout(armTimer); armTimer = 0;
+          if (armed) {
+            armed = false;
+            pad.classList.remove('armed');
+            if (typeof endGesture === 'function') endGesture();
+          }
+          activePtrId = -1;
+        }
+
+        pad.addEventListener('pointerdown', (e) => {
+          if (!studioUnlocked) return;
+          const now = Date.now();
+          if (now - lastTap < 300) {
+            lastTap = 0;
+            cancelWheel();
+            wheels[wk].x = 0; wheels[wk].y = 0;
+            updateWheelDot(wk);
+            haptic('tap');
+            scheduleRender();
+            return;
+          }
+          lastTap = now;
+          activePtrId = e.pointerId;
+          startX = e.clientX; startY = e.clientY;
+          startWx = wheels[wk].x; startWy = wheels[wk].y;
+          const rect = pad.getBoundingClientRect();
+          wheelR = Math.max(24, Math.min(rect.width, rect.height) * 0.44);
+          clearTimeout(armTimer);
+          armTimer = setTimeout(() => {
+            if (activePtrId < 0) return;
+            armed = true;
+            if (typeof beginGesture === 'function') beginGesture();
+            pad.classList.add('armed');
+            haptic('confirm');
+            try { pad.setPointerCapture(activePtrId); } catch (_) {}
+          }, 190);
+        });
+
+        const onWheelMove = (e) => {
+          if (activePtrId < 0 || e.pointerId !== activePtrId) return;
+          if (!armed) {
+            if (Math.hypot(e.clientX - startX, e.clientY - startY) > 9) cancelWheel();
+            return;
+          }
+          e.preventDefault();
+          let nx = startWx + (e.clientX - startX) / wheelR;
+          let ny = startWy + (e.clientY - startY) / wheelR;
+          const dist = Math.hypot(nx, ny);
+          if (dist > 1) { nx /= dist; ny /= dist; }
+          wheels[wk].x = nx; wheels[wk].y = ny;
+          updateWheelDot(wk);
+          haptic('tick');
+          scheduleRender();
+        };
+
+        window.addEventListener('pointermove', onWheelMove, { passive: false });
+        window.addEventListener('pointerup', cancelWheel);
+        window.addEventListener('pointercancel', cancelWheel);
+        pad.addEventListener('contextmenu', (e) => e.preventDefault());
+        pad.addEventListener('touchmove', (e) => { if (armed) e.preventDefault(); }, { passive: false });
+      });
+
+      // === Interactive Dynamic Monotone Spline Curve (Long-Press to Move · Add/Remove Points) ===
+      const curveBox = document.getElementById('curve-box');
+      const curveCanvas = document.getElementById('curve-canvas');
+      const curveCtx = curveCanvas.getContext('2d');
+      const btnCurveAdd = document.getElementById('btn-curve-add');
+      const btnCurveRem = document.getElementById('btn-curve-rem');
+      const lblCurvePts = document.getElementById('lbl-curve-pts');
+      const MAX_CURVE_PTS = 12;
+      let curveLutY = new Float32Array(256), curveLutR = new Float32Array(256), curveLutG = new Float32Array(256), curveLutB = new Float32Array(256);
+
+      function buildMonotoneTangents(pts) {
+        const n = pts.length;
+        const dx = new Float64Array(n - 1);
+        const dy = new Float64Array(n - 1);
+        const s = new Float64Array(n - 1);
+        for (let i = 0; i < n - 1; i++) {
+          dx[i] = Math.max(1e-5, pts[i + 1].x - pts[i].x);
+          dy[i] = pts[i + 1].y - pts[i].y;
+          s[i] = dy[i] / dx[i];
+        }
+        const m = new Float64Array(n);
+        m[0] = s[0];
+        m[n - 1] = s[n - 2];
+        for (let i = 1; i < n - 1; i++) {
+          if (s[i - 1] * s[i] <= 0) m[i] = 0;
+          else m[i] = (s[i - 1] + s[i]) * 0.5;
+        }
+        for (let i = 0; i < n - 1; i++) {
+          if (Math.abs(s[i]) < 1e-6) { m[i] = 0; m[i + 1] = 0; continue; }
+          const a = m[i] / s[i], b = m[i + 1] / s[i];
+          const hyp = Math.hypot(a, b);
+          if (hyp > 3) {
+            const tau = 3 / hyp;
+            m[i] = tau * a * s[i];
+            m[i + 1] = tau * b * s[i];
+          }
+        }
+        return { dx, m };
+      }
+
+      function evalDynamicSpline(pts, t, pre) {
+        const n = pts.length;
+        if (n < 2) return t;
+        const x = Math.max(0, Math.min(1, t));
+        if (x <= pts[0].x) return pts[0].y;
+        if (x >= pts[n - 1].x) return pts[n - 1].y;
+        let i = 0;
+        while (i < n - 2 && x > pts[i + 1].x) i++;
+        const { dx, m } = pre || buildMonotoneTangents(pts);
+        const h = dx[i];
+        const u = (x - pts[i].x) / h;
+        const u2 = u * u, u3 = u2 * u;
+        const val = (2*u3 - 3*u2 + 1)*pts[i].y + (u3 - 2*u2 + u)*h*m[i] + (-2*u3 + 3*u2)*pts[i + 1].y + (u3 - u2)*h*m[i + 1];
+        return val <= 0 ? 0 : (val >= 1 ? 1 : val);
+      }
+
+      function rebuildCurveLuts() {
+        const py = buildMonotoneTangents(curves.y);
+        const pr = buildMonotoneTangents(curves.r);
+        const pg = buildMonotoneTangents(curves.g);
+        const pb = buildMonotoneTangents(curves.b);
+        for (let i = 0; i < 256; i++) {
+          const t = i / 255;
+          curveLutY[i] = evalDynamicSpline(curves.y, t, py);
+          curveLutR[i] = evalDynamicSpline(curves.r, t, pr);
+          curveLutG[i] = evalDynamicSpline(curves.g, t, pg);
+          curveLutB[i] = evalDynamicSpline(curves.b, t, pb);
+        }
+      }
+
+      function syncCurveToolbar() {
+        const pts = curves[activeCurveCh];
+        const maxPts = 12;
+        if (selectedCurveIdx >= pts.length) selectedCurveIdx = -1;
+        const lbl = document.getElementById('lbl-curve-pts');
+        const bAdd = document.getElementById('btn-curve-add');
+        const bRem = document.getElementById('btn-curve-rem');
+        if (lbl) lbl.textContent = 'Points: ' + pts.length + '/' + maxPts;
+        const canAdd = studioUnlocked && pts.length < maxPts;
+        const canRem = studioUnlocked && selectedCurveIdx > 0 && selectedCurveIdx < pts.length - 1;
+        if (bAdd) bAdd.disabled = !canAdd;
+        if (bRem) bRem.disabled = !canRem;
+      }
+
+      let curveArmedIdx = -1;
+      function drawCurveCanvas() {
+        const w = Math.max(200, curveBox.clientWidth || 300), h = Math.max(140, curveBox.clientHeight || 185);
+        if (curveCanvas.width !== w || curveCanvas.height !== h) { curveCanvas.width = w; curveCanvas.height = h; }
+        curveCtx.clearRect(0, 0, w, h);
+        // Grid
+        curveCtx.strokeStyle = 'rgba(148,163,184,0.16)'; curveCtx.lineWidth = 1;
+        for (let g = 1; g < 4; g++) {
+          const gx = (w * g) / 4, gy = (h * g) / 4;
+          curveCtx.beginPath(); curveCtx.moveTo(gx, 0); curveCtx.lineTo(gx, h); curveCtx.stroke();
+          curveCtx.beginPath(); curveCtx.moveTo(0, gy); curveCtx.lineTo(w, gy); curveCtx.stroke();
+        }
+        // Diagonal ref
+        curveCtx.strokeStyle = 'rgba(148,163,184,0.28)'; curveCtx.setLineDash([4, 4]);
+        curveCtx.beginPath(); curveCtx.moveTo(0, h); curveCtx.lineTo(w, 0); curveCtx.stroke();
+        curveCtx.setLineDash([]);
+        // Active spline
+        const colMap = { y: '#fcd116', r: '#fb7185', g: '#34d399', b: '#60a5fa' };
+        const pts = curves[activeCurveCh];
+        const pre = buildMonotoneTangents(pts);
+        const col = colMap[activeCurveCh] || '#fcd116';
+        curveCtx.strokeStyle = col; curveCtx.lineWidth = 2.4;
+        curveCtx.beginPath();
+        for (let i = 0; i <= 96; i++) {
+          const t = i / 96, yv = evalDynamicSpline(pts, t, pre);
+          const px = t * w, py = (1 - yv) * h;
+          if (i === 0) curveCtx.moveTo(px, py); else curveCtx.lineTo(px, py);
+        }
+        curveCtx.stroke();
+        // Control nodes
+        for (let i = 0; i < pts.length; i++) {
+          const px = pts[i].x * w, py = (1 - pts[i].y) * h;
+          const isArmed = (i === curveArmedIdx);
+          const isSel = (i === selectedCurveIdx);
+          if (isArmed) {
+            curveCtx.fillStyle = 'rgba(219, 10, 64, 0.35)';
+            curveCtx.beginPath(); curveCtx.arc(px, py, 13, 0, Math.PI * 2); curveCtx.fill();
+          } else if (isSel) {
+            curveCtx.strokeStyle = 'rgba(252, 209, 22, 0.65)'; curveCtx.lineWidth = 2;
+            curveCtx.beginPath(); curveCtx.arc(px, py, 10.5, 0, Math.PI * 2); curveCtx.stroke();
+          }
+          curveCtx.fillStyle = isArmed ? col : '#090d16';
+          curveCtx.strokeStyle = isArmed ? '#ffffff' : col;
+          curveCtx.lineWidth = 2.5;
+          curveCtx.beginPath(); curveCtx.arc(px, py, isArmed ? 7.8 : 6.5, 0, Math.PI * 2); curveCtx.fill(); curveCtx.stroke();
+        }
+        syncCurveToolbar();
+      }
+
+      function findNearestCurvePt(clientX, clientY, maxPx) {
+        const rect = curveCanvas.getBoundingClientRect();
+        const pts = curves[activeCurveCh];
+        let best = -1, bestD = maxPx;
+        for (let i = 0; i < pts.length; i++) {
+          const px = rect.left + pts[i].x * rect.width;
+          const py = rect.top + (1 - pts[i].y) * rect.height;
+          const d = Math.hypot(clientX - px, clientY - py);
+          if (d <= bestD) { bestD = d; best = i; }
+        }
+        return best;
+      }
+
+      function insertCurvePointAt(nx, ny) {
+        const pts = curves[activeCurveCh];
+        if (pts.length >= MAX_CURVE_PTS) { toast('Max 12 points reached'); return -1; }
+        const cx = Math.max(0.04, Math.min(0.96, nx));
+        if (pts.some(p => Math.abs(p.x - cx) < 0.035)) { toast('Too close to an existing point'); return -1; }
+        const cy = (typeof ny === 'number') ? Math.max(0, Math.min(1, ny)) : evalDynamicSpline(pts, cx);
+        pts.push({ x: cx, y: cy });
+        pts.sort((a, b) => a.x - b.x);
+        const idx = pts.findIndex(p => p.x === cx && p.y === cy);
+        selectedCurveIdx = idx;
+        rebuildCurveLuts(); drawCurveCanvas(); haptic('confirm'); scheduleRender();
+        return idx;
+      }
+
+      function removeCurvePointAt(idx) {
+        const pts = curves[activeCurveCh];
+        if (idx <= 0 || idx >= pts.length - 1) return false;
+        pts.splice(idx, 1);
+        selectedCurveIdx = -1;
+        rebuildCurveLuts(); drawCurveCanvas(); haptic('tap'); scheduleRender();
+        return true;
+      }
+
+      let cArmTimer = 0, cArmed = false, cPtrId = -1, cHitIdx = -1;
+      let cStartX = 0, cStartY = 0, cLastTap = 0, cLastTapX = 0, cLastTapY = 0, cRect = null;
+
+      function cancelCurveDrag() {
+        clearTimeout(cArmTimer); cArmTimer = 0;
+        const wasArmed = cArmed;
+        cArmed = false; cPtrId = -1; cHitIdx = -1; curveArmedIdx = -1;
+        curveBox.classList.remove('armed');
+        if (wasArmed) {
+          drawCurveCanvas();
+          if (typeof endGesture === 'function') endGesture();
+        }
+      }
+
+      curveCanvas.addEventListener('pointerdown', (e) => {
+        if (!studioUnlocked) return;
+        const hit = findNearestCurvePt(e.clientX, e.clientY, 24);
+        const now = Date.now();
+        const isDbl = (now - cLastTap < 310) && Math.hypot(e.clientX - cLastTapX, e.clientY - cLastTapY) < 28;
+        cLastTap = now; cLastTapX = e.clientX; cLastTapY = e.clientY;
+
+        if (isDbl) {
+          cLastTap = 0;
+          cancelCurveDrag();
+          if (hit > 0 && hit < curves[activeCurveCh].length - 1) {
+            removeCurvePointAt(hit);
+          } else if (hit < 0) {
+            const rect = curveCanvas.getBoundingClientRect();
+            const nx = (e.clientX - rect.left) / Math.max(1, rect.width);
+            const ny = 1 - (e.clientY - rect.top) / Math.max(1, rect.height);
+            insertCurvePointAt(nx, ny);
+          }
+          return;
+        }
+
+        if (hit < 0) {
+          // Single tap on empty graph space: only deselect if something was selected, otherwise do nothing (no glitch/refresh!)
+          if (selectedCurveIdx !== -1) {
+            selectedCurveIdx = -1;
+            drawCurveCanvas();
+          }
+          return;
+        }
+
+        // Single tap on a point selects it immediately without moving it; holding 190ms arms it for dragging!
+        if (selectedCurveIdx !== hit) {
+          selectedCurveIdx = hit;
+          drawCurveCanvas();
+        }
+        cPtrId = e.pointerId;
+        cHitIdx = hit;
+        cStartX = e.clientX; cStartY = e.clientY;
+        cRect = curveCanvas.getBoundingClientRect();
+        clearTimeout(cArmTimer);
+        cArmTimer = setTimeout(() => {
+          if (cPtrId < 0 || cHitIdx < 0) return;
+          cArmed = true;
+          if (typeof beginGesture === 'function') beginGesture();
+          curveArmedIdx = cHitIdx;
+          curveBox.classList.add('armed');
+          haptic('confirm');
+          try { curveCanvas.setPointerCapture(cPtrId); } catch (_) {}
+          drawCurveCanvas();
+        }, 190);
+      });
+
+      const onCurveMove = (e) => {
+        if (cPtrId < 0 || e.pointerId !== cPtrId) return;
+        if (!cArmed) {
+          if (Math.hypot(e.clientX - cStartX, e.clientY - cStartY) > 9) cancelCurveDrag();
+          return;
+        }
+        e.preventDefault();
+        const pts = curves[activeCurveCh];
+        if (curveArmedIdx < 0 || curveArmedIdx >= pts.length) return;
+        const rect = cRect || curveCanvas.getBoundingClientRect();
+        const ny = Math.max(0, Math.min(1, 1 - (e.clientY - rect.top) / Math.max(1, rect.height)));
+        if (curveArmedIdx === 0) {
+          pts[0].x = 0; pts[0].y = ny;
+        } else if (curveArmedIdx === pts.length - 1) {
+          pts[pts.length - 1].x = 1; pts[pts.length - 1].y = ny;
+        } else {
+          const minX = pts[curveArmedIdx - 1].x + 0.04;
+          const maxX = pts[curveArmedIdx + 1].x - 0.04;
+          const nx = (e.clientX - rect.left) / Math.max(1, rect.width);
+          pts[curveArmedIdx].x = Math.max(minX, Math.min(maxX, nx));
+          pts[curveArmedIdx].y = ny;
+        }
+        rebuildCurveLuts(); drawCurveCanvas(); haptic('tick'); scheduleRender();
+      };
+
+      window.addEventListener('pointermove', onCurveMove, { passive: false });
+      window.addEventListener('pointerup', cancelCurveDrag);
+      window.addEventListener('pointercancel', cancelCurveDrag);
+      curveCanvas.addEventListener('contextmenu', (e) => e.preventDefault());
+      curveCanvas.addEventListener('touchmove', (e) => { if (cArmed) e.preventDefault(); }, { passive: false });
+
+      btnCurveAdd.addEventListener('click', () => {
+        if (!studioUnlocked) return;
+        const pts = curves[activeCurveCh];
+        if (pts.length >= MAX_CURVE_PTS) { toast('Max 12 points reached'); return; }
+        // Find widest horizontal gap between consecutive points and insert cleanly on the curve
+        let bestGap = -1, bestX = 0.5;
+        for (let i = 0; i < pts.length - 1; i++) {
+          const gap = pts[i + 1].x - pts[i].x;
+          if (gap > bestGap) { bestGap = gap; bestX = (pts[i].x + pts[i + 1].x) * 0.5; }
+        }
+        insertCurvePointAt(bestX);
+      });
+
+      btnCurveRem.addEventListener('click', () => {
+        if (!studioUnlocked) return;
+        if (!removeCurvePointAt(selectedCurveIdx)) {
+          toast('Tap a middle point first to remove it');
+        }
+      });
+
+      document.getElementById('curve-ch-pills').addEventListener('click', (e) => {
+        const b = e.target.closest('.ch-btn');
+        if (!b || !studioUnlocked) return;
+        haptic('tap');
+        activeCurveCh = b.getAttribute('data-ch');
+        selectedCurveIdx = -1;
+        document.querySelectorAll('.ch-btn').forEach(x => x.classList.toggle('active', x === b));
+        drawCurveCanvas();
+      });
+      document.getElementById('btn-curve-reset').addEventListener('click', () => {
+        if (!studioUnlocked) return;
+        haptic('tap');
+        curves[activeCurveCh] = defaultCurvePts();
+        selectedCurveIdx = -1;
+        rebuildCurveLuts(); drawCurveCanvas(); scheduleRender();
+      });
+
+      // === HSL Controls ===
+      hslPillsEl.addEventListener('click', (e) => {
+        const p = e.target.closest('.hsl-pill');
+        if (!p || !studioUnlocked) return;
+        haptic('tap');
+        activeHslKey = p.getAttribute('data-hsl');
+        syncHslInputs();
+      });
+
+      document.getElementById('btn-hsl-reset').addEventListener('click', () => {
+        if (!studioUnlocked) return;
+        haptic('tap');
+        hsl[activeHslKey] = { h: 0, s: 0, l: 0 };
+        syncHslInputs(); scheduleRender();
+      });
+
+      // === Preview, Scopes & LUT Engine ===
+      const selLut = document.getElementById('sel-base-lut');
+      const img = document.getElementById('src-img');
+      const canvas = document.getElementById('pv-canvas');
+      const scopeWrap = document.getElementById('scope-wrap');
+      const scopeCanvas = document.getElementById('scope-canvas');
+      const scopeCtx = scopeCanvas.getContext('2d');
+      const stageEmpty = document.getElementById('stage-empty');
+      const pvStatus = document.getElementById('pv-status');
+      const tsPill = document.getElementById('ts-pill');
+      const scrubSlider = document.getElementById('scrub-slider');
+      const btnPvQual = document.getElementById('btn-pv-qual');
+
+      // === WebGL GPU 3D LUT Preview Engine (60-120 FPS Full HD) with 2D Canvas Fallback ===
+      let gl = null, glProg = null, glImgTex = null, glLutTex = null, glLoc = null;
+      let ctx = null;
+      function initWebGL() {
+        try {
+          const opts = { alpha: false, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: false, powerPreference: 'high-performance' };
+          const g = canvas.getContext('webgl', opts) || canvas.getContext('experimental-webgl', opts);
+          if (!g || typeof g.createShader !== 'function') return null;
+          const vsSrc = 'attribute vec2 aPos; varying vec2 vUv; void main(){ vUv = vec2(aPos.x * 0.5 + 0.5, 0.5 - aPos.y * 0.5); gl_Position = vec4(aPos, 0.0, 1.0); }';
+          const fsSrc = [
+            'precision highp float;',
+            'varying vec2 vUv;',
+            'uniform sampler2D uImg;',
+            'uniform sampler2D uLut;',
+            'uniform float uN;',
+            'uniform float uBypass;',
+            'uniform float uColorEnable;',
+            'uniform vec2 uTexel;',
+            'uniform vec4 uFx1;',
+            'uniform float uVignette;',
+            'vec3 sampleLut(vec3 c) {',
+            '  float N = uN;',
+            '  float Nm1 = N - 1.0;',
+            '  float bS = clamp(c.b, 0.0, 1.0) * Nm1;',
+            '  float b0 = floor(bS);',
+            '  float b1 = min(b0 + 1.0, Nm1);',
+            '  float bF = bS - b0;',
+            '  float uOff = (0.5 + clamp(c.r, 0.0, 1.0) * Nm1) / (N * N);',
+            '  float v = (0.5 + clamp(c.g, 0.0, 1.0) * Nm1) / N;',
+            '  vec3 s0 = texture2D(uLut, vec2(b0 / N + uOff, v)).rgb;',
+            '  vec3 s1 = texture2D(uLut, vec2(b1 / N + uOff, v)).rgb;',
+            '  return mix(s0, s1, bF);',
+            '}',
+            'vec3 gradeSample(vec2 uv) {',
+            '  vec3 raw = texture2D(uImg, clamp(uv, 0.0, 1.0)).rgb;',
+            '  return uColorEnable > 0.5 ? sampleLut(raw) : raw;',
+            '}',
+            'void main() {',
+            '  vec3 base = texture2D(uImg, vUv).rgb;',
+            '  if (uBypass > 0.5) { gl_FragColor = vec4(base, 1.0); return; }',
+            '  vec3 c = uColorEnable > 0.5 ? sampleLut(base) : base;',
+            '  float sharp = uFx1.x;',
+            '  float clar = uFx1.y;',
+            '  float grain = uFx1.z;',
+            '  float hal = uFx1.w;',
+            '  if (sharp > 0.001) {',
+            '    vec3 n1 = gradeSample(vUv + vec2(uTexel.x, 0.0));',
+            '    vec3 n2 = gradeSample(vUv - vec2(uTexel.x, 0.0));',
+            '    vec3 n3 = gradeSample(vUv + vec2(0.0, uTexel.y));',
+            '    vec3 n4 = gradeSample(vUv - vec2(0.0, uTexel.y));',
+            '    vec3 blur1 = (n1 + n2 + n3 + n4) * 0.25;',
+            '    c = clamp(c + (c - blur1) * (sharp * 1.15), 0.0, 1.0);',
+            '  }',
+            '  if (clar > 0.001) {',
+            '    vec2 d = uTexel * 4.5;',
+            '    vec3 b = (gradeSample(vUv + vec2(d.x, d.y)) + gradeSample(vUv + vec2(-d.x, d.y)) + gradeSample(vUv + vec2(d.x, -d.y)) + gradeSample(vUv + vec2(-d.x, -d.y))) * 0.25;',
+            '    float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));',
+            '    float midMask = 1.0 - abs(lum * 2.0 - 1.0);',
+            '    c = clamp(c + (c - b) * (clar * 0.85 * (0.35 + 0.65 * midMask)), 0.0, 1.0);',
+            '  }',
+            '  if (hal > 0.001) {',
+            '    vec2 dh = uTexel * 5.0;',
+            '    vec3 hb = (gradeSample(vUv + vec2(dh.x, 0.0)) + gradeSample(vUv - vec2(dh.x, 0.0)) + gradeSample(vUv + vec2(0.0, dh.y)) + gradeSample(vUv - vec2(0.0, dh.y))) * 0.25;',
+            '    float hl = smoothstep(0.62, 1.0, dot(hb, vec3(0.2126, 0.7152, 0.0722)));',
+            '    c = clamp(c + vec3(1.0, 0.34, 0.12) * (hl * hal * 0.45), 0.0, 1.0);',
+            '  }',
+            '  if (grain > 0.001) {',
+            '    float rnd = fract(sin(dot(vUv * 1920.0, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;',
+            '    c = clamp(c + vec3(rnd * grain * 0.14), 0.0, 1.0);',
+            '  }',
+            '  if (uVignette > 0.001) {',
+            '    float dist = length((vUv - 0.5) * vec2(1.15, 1.0));',
+            '    float vig = 1.0 - smoothstep(0.28, 0.92, dist) * (uVignette * 0.85);',
+            '    c *= vig;',
+            '  }',
+            '  gl_FragColor = vec4(c, 1.0);',
+            '}'
+          ].join('\n');
+          const compile = (type, src) => {
+            const sh = g.createShader(type);
+            g.shaderSource(sh, src);
+            g.compileShader(sh);
+            if (!g.getShaderParameter(sh, g.COMPILE_STATUS)) { g.deleteShader(sh); return null; }
+            return sh;
+          };
+          const vs = compile(g.VERTEX_SHADER, vsSrc);
+          const fs = compile(g.FRAGMENT_SHADER, fsSrc);
+          if (!vs || !fs) return null;
+          const prog = g.createProgram();
+          g.attachShader(prog, vs); g.attachShader(prog, fs);
+          g.linkProgram(prog);
+          if (!g.getProgramParameter(prog, g.LINK_STATUS)) return null;
+          g.useProgram(prog);
+
+          const vbo = g.createBuffer();
+          g.bindBuffer(g.ARRAY_BUFFER, vbo);
+          g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), g.STATIC_DRAW);
+          const aPos = g.getAttribLocation(prog, 'aPos');
+          g.enableVertexAttribArray(aPos);
+          g.vertexAttribPointer(aPos, 2, g.FLOAT, false, 0, 0);
+
+          const makeTex = (unit) => {
+            const t = g.createTexture();
+            g.activeTexture(g.TEXTURE0 + unit);
+            g.bindTexture(g.TEXTURE_2D, t);
+            g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE);
+            g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE);
+            g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.LINEAR);
+            g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MAG_FILTER, g.LINEAR);
+            return t;
+          };
+          glImgTex = makeTex(0);
+          glLutTex = makeTex(1);
+          glProg = prog;
+          glLoc = {
+            uImg: g.getUniformLocation(prog, 'uImg'),
+            uLut: g.getUniformLocation(prog, 'uLut'),
+            uN: g.getUniformLocation(prog, 'uN'),
+            uBypass: g.getUniformLocation(prog, 'uBypass'),
+            uColorEnable: g.getUniformLocation(prog, 'uColorEnable'),
+            uTexel: g.getUniformLocation(prog, 'uTexel'),
+            uFx1: g.getUniformLocation(prog, 'uFx1'),
+            uVignette: g.getUniformLocation(prog, 'uVignette')
+          };
+          g.uniform1i(glLoc.uImg, 0);
+          g.uniform1i(glLoc.uLut, 1);
+          g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL, false);
+          return g;
+        } catch (_) { return null; }
+      }
+      gl = initWebGL();
+      if (!gl) ctx = canvas.getContext('2d', { willReadFrequently: true });
+
+      const scaleCanvas = document.createElement('canvas');
+      const scaleCtx = scaleCanvas.getContext('2d', { willReadFrequently: true });
+      const proxyCanvas = document.createElement('canvas');
+      const proxyCtx = proxyCanvas.getContext('2d', { willReadFrequently: true });
+      const scopeSrcCanvas = document.createElement('canvas');
+      const scopeSrcCtx = scopeSrcCanvas.getContext('2d', { willReadFrequently: true });
+
+      const PV_QUAL_PRESETS = [
+        { maxEdge: 1920, label: '1080p' },
+        { maxEdge: 2160, label: 'Max'   },
+        { maxEdge: 1280, label: '720p'  }
+      ];
+      let pvQualIdx = 0;
+      let srcLoaded = false, srcData = null, exactOut = null, proxyData = null, proxyOut = null, proxyW = 0, proxyH = 0;
+      let scopeSrcData = null, scopeOutData = null, scopeW = 0, scopeH = 0, lastScopeTs = 0;
+      let srcW = 0, srcH = 0, pickedPath = '', pickedIsPhoto = false, frameMs = 1000, durMs = 10000;
+      let holdOrig = false, showScopes = false, scopeMode = 0, lastScopeRgba = null, rafId = 0;
+      let activeGestureCount = 0;
+      const lutCache = new Map();
+
+      function toast(msg) {
+        const t = document.getElementById('toast');
+        t.textContent = msg; t.classList.add('show');
+        clearTimeout(window.__ct); window.__ct = setTimeout(() => t.classList.remove('show'), 2400);
+      }
+      function fmtMs(ms) {
+        const s = Math.max(0, Math.round(ms || 0));
+        const h = Math.floor(s / 3600000), m = Math.floor((s % 3600000) / 60000), sec = Math.floor((s % 60000) / 1000), rem = s % 1000;
+        return String(h).padStart(2,'0') + ':' + String(m).padStart(2,'0') + ':' + String(sec).padStart(2,'0') + '.' + String(rem).padStart(3,'0');
+      }
+
+      function parseCube(text) {
+        if (!text) return null;
+        const lines = text.split(/\r?\n/);
+        let size = 0; const data = [];
+        for (let i = 0; i < lines.length; i++) {
+          const line = lines[i].trim();
+          if (!line || line[0] === '#') continue;
+          if (/^LUT_3D_SIZE\s+/i.test(line)) { size = parseInt(line.split(/\s+/)[1], 10) || 0; continue; }
+          if (/^[A-Za-z_]/.test(line)) continue;
+          const p = line.split(/\s+/);
+          if (p.length >= 3) {
+            const r = parseFloat(p[0]), g = parseFloat(p[1]), b = parseFloat(p[2]);
+            if (!isNaN(r) && !isNaN(g) && !isNaN(b)) data.push(r, g, b);
+          }
+        }
+        if (size < 2 || data.length < size * size * size * 3) return null;
+        return { size: size, data: new Float32Array(data) };
+      }
+
+      function getBaseLut() {
+        const key = String(selLut.value || 'none');
+        if (key === 'none') return null;
+        if (lutCache.has(key)) return lutCache.get(key);
+        let parsed = null;
+        if (window.AndroidBridge && typeof window.AndroidBridge.readLutContent === 'function') {
+          try { parsed = parseCube(window.AndroidBridge.readLutContent(key)); } catch (_) {}
+        }
+        lutCache.set(key, parsed);
+        return parsed;
+      }
+
+      function refreshLutList(selectKey) {
+        let items = [
+          { id: 'sony_slog3', name: 'Sony S-Log3 → Rec.709 (Built-in)' },
+          { id: 'sony_slog2', name: 'Sony S-Log2 → Rec.709 (Built-in)' },
+          { id: 'apple_log',  name: 'Apple Log → Rec.709 (Built-in)' },
+          { id: 'dji_dlogm',  name: 'DJI D-Log M → Rec.709 (Built-in)' },
+          { id: 'canon_clog3',name: 'Canon C-Log3 → Rec.709 (Built-in)' }
+        ];
+        if (window.AndroidBridge && typeof window.AndroidBridge.listLuts === 'function') {
+          try {
+            const res = JSON.parse(window.AndroidBridge.listLuts() || '{}');
+            if (res && res.ok && Array.isArray(res.luts) && res.luts.length) items = res.luts;
+          } catch (_) {}
+        }
+        const cur = selectKey || selLut.value || 'none';
+        let html = '<option value="none">None (Identity 3D LUT)</option>';
+        items.forEach(x => { html += '<option value="' + x.id + '"' + (x.id === cur ? ' selected' : '') + '>' + x.name + '</option>'; });
+        selLut.innerHTML = html; selLut.value = cur;
+      }
+
+      function wheelToRgb(wx, wy, strength) {
+        // Wheel polar (x,y) -> balanced RGB push (sum ≈ 0)
+        const ang = Math.atan2(-wy, wx);
+        const mag = Math.min(1, Math.hypot(wx, wy)) * strength;
+        return [
+          Math.cos(ang) * mag,
+          Math.cos(ang - 2.0943951) * mag,
+          Math.cos(ang + 2.0943951) * mag
+        ];
+      }
+      function hueToRgb(deg) {
+        const h = (((deg % 360) + 360) % 360) / 60;
+        const x = 1 - Math.abs((h % 2) - 1);
+        if (h < 1) return [1, x, 0];
+        if (h < 2) return [x, 1, 0];
+        if (h < 3) return [0, 1, x];
+        if (h < 4) return [0, x, 1];
+        if (h < 5) return [x, 0, 1];
+        return [1, 0, x];
+      }
+      function rgbToHsl(r, g, b) {
+        const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn, l = (mx + mn) * 0.5;
+        let h = 0, s = 0;
+        if (d > 1e-6) {
+          s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+          if (mx === r) h = ((g - b) / d + (g < b ? 6 : 0)) * 60;
+          else if (mx === g) h = ((b - r) / d + 2) * 60;
+          else h = ((r - g) / d + 4) * 60;
+        }
+        return [h, s, l];
+      }
+      function hslToRgb(h, s, l) {
+        if (s <= 1e-6) return [l, l, l];
+        const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+        const p = 2 * l - q;
+        const hk = (((h % 360) + 360) % 360) / 360;
+        function tc(t) {
+          if (t < 0) t += 1; if (t > 1) t -= 1;
+          if (t < 1/6) return p + (q - p) * 6 * t;
+          if (t < 0.5) return q;
+          if (t < 2/3) return p + (q - p) * (2/3 - t) * 6;
+          return p;
+        }
+        return [tc(hk + 1/3), tc(hk), tc(hk - 1/3)];
+      }
+      function sampleCurve(lutArr, v) {
+        const clamped = v <= 0 ? 0 : (v >= 1 ? 1 : v);
+        const f = clamped * 255, i0 = f | 0, i1 = i0 < 255 ? i0 + 1 : 255;
+        return lutArr[i0] + (lutArr[i1] - lutArr[i0]) * (f - i0);
+      }
+
+      // Check if any HSL band is active (fast skip when all 0)
+      function isHslActive() {
+        for (let i = 0; i < HSL_BANDS.length; i++) {
+          const st = hsl[HSL_BANDS[i].k];
+          if (st.h !== 0 || st.s !== 0 || st.l !== 0) return true;
+        }
+        return false;
+      }
+
+      // === UNIFIED 32-BIT FLOAT COLOR ENGINE (LIVE PREVIEW + 33x33x33 .CUBE) ===
+      function buildFrameParams() {
+        const liftRgb = wheelToRgb(wheels.lift.x, wheels.lift.y, 0.22);
+        const gammaRgb = wheelToRgb(wheels.gamma.x, wheels.gamma.y, 0.45);
+        const gainRgb = wheelToRgb(wheels.gain.x, wheels.gain.y, 0.45);
+        const wbR0 = Math.max(0.25, 1 + vals.warmth * 0.65 + vals.tint * 0.25);
+        const wbG0 = Math.max(0.25, 1 - vals.tint * 0.50);
+        const wbB0 = Math.max(0.25, 1 - vals.warmth * 0.65 + vals.tint * 0.25);
+        const wbNorm = 1 / Math.max(0.25, 0.2126 * wbR0 + 0.7152 * wbG0 + 0.0722 * wbB0);
+        const invGamma = 1.0 / Math.max(0.15, vals.gamma);
+        return {
+          expMul: Math.pow(2.0, vals.exposure),
+          brPow: vals.brightness !== 0 ? Math.pow(2.0, -vals.brightness * 1.45) : 1.0,
+          wbR: wbR0 * wbNorm,
+          wbG: wbG0 * wbNorm,
+          wbB: wbB0 * wbNorm,
+          invGamma,
+          liftR: liftRgb[0] + vals.liftY,
+          liftG: liftRgb[1] + vals.liftY,
+          liftB: liftRgb[2] + vals.liftY,
+          gainMulR: Math.max(0.05, 1 + gainRgb[0] + vals.gainY),
+          gainMulG: Math.max(0.05, 1 + gainRgb[1] + vals.gainY),
+          gainMulB: Math.max(0.05, 1 + gainRgb[2] + vals.gainY),
+          gmExpR: invGamma / Math.max(0.25, 1 + gammaRgb[0] + vals.gammaY),
+          gmExpG: invGamma / Math.max(0.25, 1 + gammaRgb[1] + vals.gammaY),
+          gmExpB: invGamma / Math.max(0.25, 1 + gammaRgb[2] + vals.gammaY),
+          shTintRgb: hueToRgb(vals.splitShHue),
+          hiTintRgb: hueToRgb(vals.splitHiHue),
+          hslOn: isHslActive()
+        };
+      }
+
+      function evalColor(r, g, b, lut, fp) {
+        // 1. Base Log -> Rec.709 3D LUT + Intensity Blend
+        if (lut && vals.lutMix > 0) {
+          const or = r, og = g, ob = b;
+          const N = lut.size, N1 = N - 1, N2 = N * N, d = lut.data;
+          const rf = r * N1, gf = g * N1, bf = b * N1;
+          const r0 = rf | 0, g0 = gf | 0, b0 = bf | 0;
+          const r1 = r0 < N1 ? r0 + 1 : N1, g1 = g0 < N1 ? g0 + 1 : N1, b1 = b0 < N1 ? b0 + 1 : N1;
+          const dr = rf - r0, dg = gf - g0, db = bf - b0;
+          const i000 = (r0 + g0 * N + b0 * N2) * 3, i100 = (r1 + g0 * N + b0 * N2) * 3;
+          const i010 = (r0 + g1 * N + b0 * N2) * 3, i110 = (r1 + g1 * N + b0 * N2) * 3;
+          const i001 = (r0 + g0 * N + b1 * N2) * 3, i101 = (r1 + g0 * N + b1 * N2) * 3;
+          const i011 = (r0 + g1 * N + b1 * N2) * 3, i111 = (r1 + g1 * N + b1 * N2) * 3;
+          const lr = ((d[i000] + (d[i100]-d[i000])*dr) + ((d[i010] + (d[i110]-d[i010])*dr) - (d[i000] + (d[i100]-d[i000])*dr))*dg)*(1-db)
+                   + ((d[i001] + (d[i101]-d[i001])*dr) + ((d[i011] + (d[i111]-d[i011])*dr) - (d[i001] + (d[i101]-d[i001])*dr))*dg)*db;
+          const lg = ((d[i000+1] + (d[i100+1]-d[i000+1])*dr) + ((d[i010+1] + (d[i110+1]-d[i010+1])*dr) - (d[i000+1] + (d[i100+1]-d[i000+1])*dr))*dg)*(1-db)
+                   + ((d[i001+1] + (d[i101+1]-d[i001+1])*dr) + ((d[i011+1] + (d[i111+1]-d[i011+1])*dr) - (d[i001+1] + (d[i101+1]-d[i001+1])*dr))*dg)*db;
+          const lb = ((d[i000+2] + (d[i100+2]-d[i000+2])*dr) + ((d[i010+2] + (d[i110+2]-d[i010+2])*dr) - (d[i000+2] + (d[i100+2]-d[i000+2])*dr))*dg)*(1-db)
+                   + ((d[i001+2] + (d[i101+2]-d[i001+2])*dr) + ((d[i011+2] + (d[i111+2]-d[i011+2])*dr) - (d[i001+2] + (d[i101+2]-d[i001+2])*dr))*dg)*db;
+          const mix = vals.lutMix;
+          r = or + (lr - or) * mix; g = og + (lg - og) * mix; b = ob + (lb - ob) * mix;
+        }
+
+        // 2. Primaries: Exposure + Multiplicative White Balance (Temp/Tint) + RGB Gain + Offset
+        r = r * fp.expMul * fp.wbR * vals.gainR + vals.offY + vals.offR;
+        g = g * fp.expMul * fp.wbG * vals.gainG + vals.offY + vals.offG;
+        b = b * fp.expMul * fp.wbB * vals.gainB + vals.offY + vals.offB;
+
+        // 2a. Soft-Endpoint Perceptual Brightness (keeps deep blacks & highlight roll-off intact)
+        if (vals.brightness !== 0) {
+          const br = vals.brightness, bp = fp.brPow;
+          r = r <= 0 ? (br > 0 ? br * 0.04 : 0) : (r >= 1 ? (br < 0 ? Math.max(0, 1 + br * 0.12) : 1) : Math.pow(r, bp));
+          g = g <= 0 ? (br > 0 ? br * 0.04 : 0) : (g >= 1 ? (br < 0 ? Math.max(0, 1 + br * 0.12) : 1) : Math.pow(g, bp));
+          b = b <= 0 ? (br > 0 ? br * 0.04 : 0) : (b >= 1 ? (br < 0 ? Math.max(0, 1 + br * 0.12) : 1) : Math.pow(b, bp));
+        }
+
+        // 2b. Dark-Channel Atmospheric Dehaze (strips grey haze veil without crushing blacks)
+        if (vals.dehaze !== 0) {
+          const dh = vals.dehaze;
+          if (dh > 0) {
+            const minCh = Math.max(0, Math.min(r, g, b));
+            const veil = minCh * dh * 0.42;
+            const invT = 1 / Math.max(0.45, 1 - dh * 0.32);
+            r = (r - veil) * invT;
+            g = (g - veil) * invT;
+            b = (b - veil) * invT;
+            const dl = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+            const dSat = 1 + dh * 0.14;
+            r = dl + (r - dl) * dSat;
+            g = dl + (g - dl) * dSat;
+            b = dl + (b - dl) * dSat;
+          } else {
+            const haze = -dh * 0.28;
+            r = r * (1 - haze) + haze * 0.65;
+            g = g * (1 - haze) + haze * 0.65;
+            b = b * (1 - haze) + haze * 0.65;
+          }
+        }
+
+        // 3. DaVinci Shadow-Safe Filmic Pivot Contrast (never crushes dark colors to flat black)
+        if (vals.contrast !== 1.0) {
+          const c = vals.contrast;
+          const pv = Math.max(0.05, Math.min(0.95, vals.pivot));
+          if (c > 1.0) {
+            const rc = r <= 0 ? 0 : (r >= 1 ? 1 : r);
+            const gc = g <= 0 ? 0 : (g >= 1 ? 1 : g);
+            const bc = b <= 0 ? 0 : (b >= 1 ? 1 : b);
+            const lIn = Math.max(1e-5, Math.min(1, 0.2126 * rc + 0.7152 * gc + 0.0722 * bc));
+            const lOut = lIn < pv
+              ? pv * Math.pow(lIn / pv, c)
+              : 1 - (1 - pv) * Math.pow((1 - lIn) / (1 - pv), c);
+            const lScale = lOut / lIn;
+            // 70% luminance-preserving (keeps color separation clean) + 30% per-channel filmic S-curve
+            const rCh = rc < pv ? pv * Math.pow(rc / pv, c) : 1 - (1 - pv) * Math.pow((1 - rc) / (1 - pv), c);
+            const gCh = gc < pv ? pv * Math.pow(gc / pv, c) : 1 - (1 - pv) * Math.pow((1 - gc) / (1 - pv), c);
+            const bCh = bc < pv ? pv * Math.pow(bc / pv, c) : 1 - (1 - pv) * Math.pow((1 - bc) / (1 - pv), c);
+            r = (rc * lScale) * 0.70 + rCh * 0.30;
+            g = (gc * lScale) * 0.70 + gCh * 0.30;
+            b = (bc * lScale) * 0.70 + bCh * 0.30;
+          } else {
+            r = pv + (r - pv) * c;
+            g = pv + (g - pv) * c;
+            b = pv + (b - pv) * c;
+          }
+        }
+
+        // 3b. Color Separation (splits close/muddy hues cleanly without black crush or neon clipping)
+        if (vals.colorSep > 0) {
+          const cs = vals.colorSep;
+          const lc = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+          const dr = r - lc, dg = g - lc, db = b - lc;
+          const cm = Math.max(Math.abs(dr), Math.abs(dg), Math.abs(db));
+          const boost = 1 + cs * 0.85 * (1 - Math.min(1, cm * 1.45));
+          const rgDiff = (dr - dg) * cs * 0.14;
+          const byDiff = (db - (dr + dg) * 0.5) * cs * 0.14;
+          r = lc + dr * boost + rgDiff - byDiff * 0.35;
+          g = lc + dg * boost - rgDiff - byDiff * 0.35;
+          b = lc + db * boost + byDiff * 0.70;
+        }
+
+        // 4. Luminance-Ratio Preserving Shadows / Highlights / Whites / Blacks
+        const l0 = Math.max(0, Math.min(1, 0.2126 * r + 0.7152 * g + 0.0722 * b));
+        const shW = (1 - l0) * (1 - l0), hiW = l0 * l0;
+        const bkW = shW * shW, whW = hiW * hiW;
+        const toneDelta = vals.shadows * shW * 0.42 + vals.highlights * hiW * 0.42 + vals.blacks * bkW * 0.35 + vals.whites * whW * 0.35;
+        if (toneDelta !== 0) {
+          const lTarget = Math.max(0, Math.min(1, l0 + toneDelta));
+          if (l0 > 0.002) {
+            const sc = Math.min(3.0, lTarget / l0);
+            const ratioMix = Math.min(0.80, (l0 / 0.025) * 0.80);
+            const addMix = 1 - ratioMix;
+            r = (r * sc) * ratioMix + (r + toneDelta) * addMix;
+            g = (g * sc) * ratioMix + (g + toneDelta) * addMix;
+            b = (b * sc) * ratioMix + (b + toneDelta) * addMix;
+          } else {
+            r += toneDelta; g += toneDelta; b += toneDelta;
+          }
+        }
+
+        // 5 & 6. ASC CDL 3-Way Color Wheels (Gain * + Lift*(1-c) + Gamma^exp) + Master Midtones Gamma
+        r *= fp.gainMulR;
+        g *= fp.gainMulG;
+        b *= fp.gainMulB;
+        if (fp.liftR !== 0) r = r + fp.liftR * (1 - (r <= 0 ? 0 : (r >= 1 ? 1 : r)));
+        if (fp.liftG !== 0) g = g + fp.liftG * (1 - (g <= 0 ? 0 : (g >= 1 ? 1 : g)));
+        if (fp.liftB !== 0) b = b + fp.liftB * (1 - (b <= 0 ? 0 : (b >= 1 ? 1 : b)));
+        if (fp.gmExpR !== 1.0) r = r <= 0 ? 0 : (r >= 1 ? 1 : Math.pow(r, fp.gmExpR));
+        if (fp.gmExpG !== 1.0) g = g <= 0 ? 0 : (g >= 1 ? 1 : Math.pow(g, fp.gmExpG));
+        if (fp.gmExpB !== 1.0) b = b <= 0 ? 0 : (b >= 1 ? 1 : Math.pow(b, fp.gmExpB));
+
+        // 7. Custom RGB & Luma Curves + Filmic S-Curve + Highlight Roll-Off + Matte Fade
+        r = sampleCurve(curveLutR, sampleCurve(curveLutY, r));
+        g = sampleCurve(curveLutG, sampleCurve(curveLutY, g));
+        b = sampleCurve(curveLutB, sampleCurve(curveLutY, b));
+        if (vals.sCurve > 0) {
+          const sc = vals.sCurve;
+          r = r + sc * (r * r * (3 - 2 * r) - r);
+          g = g + sc * (g * g * (3 - 2 * g) - g);
+          b = b + sc * (b * b * (3 - 2 * b) - b);
+        }
+        if (vals.midPop !== 0) {
+          const lm = Math.max(0, Math.min(1, 0.2126 * r + 0.7152 * g + 0.0722 * b));
+          const mW = 4 * lm * (1 - lm);
+          const dLm = (lm - 0.5) * vals.midPop * 0.52 * mW;
+          if (lm > 0.005) {
+            const sc = Math.max(0, (lm + dLm) / lm);
+            r = (r * sc) * 0.75 + (r + dLm) * 0.25;
+            g = (g * sc) * 0.75 + (g + dLm) * 0.25;
+            b = (b * sc) * 0.75 + (b + dLm) * 0.25;
+          }
+        }
+        if (vals.hiRoll > 0) {
+          const k = vals.hiRoll * 0.85;
+          if (r > 0.65) r = 0.65 + (r - 0.65) / (1 + k * (r - 0.65) * 2.5);
+          if (g > 0.65) g = 0.65 + (g - 0.65) / (1 + k * (g - 0.65) * 2.5);
+          if (b > 0.65) b = 0.65 + (b - 0.65) / (1 + k * (b - 0.65) * 2.5);
+        }
+        if (vals.shadowToe > 0) {
+          const kt = vals.shadowToe * 0.85;
+          if (r < 0.35 && r > 0) r = 0.35 - (0.35 - r) / (1 + kt * (0.35 - r) * 2.4);
+          if (g < 0.35 && g > 0) g = 0.35 - (0.35 - g) / (1 + kt * (0.35 - g) * 2.4);
+          if (b < 0.35 && b > 0) b = 0.35 - (0.35 - b) / (1 + kt * (0.35 - b) * 2.4);
+        }
+        if (vals.matteFade > 0) {
+          const mf = vals.matteFade;
+          r = mf + r * (1 - mf); g = mf + g * (1 - mf); b = mf + b * (1 - mf);
+        }
+
+        // 8. Saturation, Vibrance, Lum-vs-Sat & Film Color Density
+        const lum1 = Math.max(0, Math.min(1, 0.2126 * r + 0.7152 * g + 0.0722 * b));
+        const maxC = Math.max(r, g, b), minC = Math.min(r, g, b), curSat = maxC - minC;
+        const lumSatBoost = 1 + vals.shSat * (1 - lum1) * (1 - lum1) + vals.hiSat * lum1 * lum1;
+        const satMul = Math.max(0, vals.saturation * (1 + vals.colorBoost * (1 - curSat)) * Math.max(0, lumSatBoost));
+        r = lum1 + (r - lum1) * satMul;
+        g = lum1 + (g - lum1) * satMul;
+        b = lum1 + (b - lum1) * satMul;
+        if (vals.density > 0) {
+          const dens = 1 - vals.density * curSat * 0.38;
+          r *= dens; g *= dens; b *= dens;
+        }
+
+        // 9. Global Hue Rotate & 8-Color HSL Secondary
+        if (fp.hslOn || vals.hueRotate !== 0) {
+          r = r <= 0 ? 0 : (r >= 1 ? 1 : r);
+          g = g <= 0 ? 0 : (g >= 1 ? 1 : g);
+          b = b <= 0 ? 0 : (b >= 1 ? 1 : b);
+          const hslV = rgbToHsl(r, g, b);
+          let h = hslV[0], s = hslV[1], l = hslV[2];
+          if (s > 0.02) {
+            let dh = vals.hueRotate, ds = 0, dl = 0;
+            if (fp.hslOn) {
+              for (let i = 0; i < HSL_BANDS.length; i++) {
+                const bd = HSL_BANDS[i], st = hsl[bd.k];
+                if (st.h === 0 && st.s === 0 && st.l === 0) continue;
+                let diff = Math.abs(h - bd.center);
+                if (diff > 180) diff = 360 - diff;
+                if (diff < 42) {
+                  const w = Math.cos((diff / 42) * 1.5707963);
+                  const w2 = w * w;
+                  dh += st.h * w2; ds += (st.s / 100) * w2; dl += (st.l / 100) * w2;
+                }
+              }
+            }
+            if (dh !== 0 || ds !== 0 || dl !== 0) {
+              h = (h + dh + 720) % 360;
+              s = Math.max(0, Math.min(1, s * (1 + ds)));
+              l = Math.max(0, Math.min(1, l + dl * 0.25 * Math.min(1, s * 2.5)));
+              const outRgb = hslToRgb(h, s, l);
+              r = outRgb[0]; g = outRgb[1]; b = outRgb[2];
+            }
+          }
+        }
+
+        // 9b. Pro Tab: RGB Channel Mixer (neutral-locked), Teal/Orange Push, Skin Protection, Technicolor, X-Pro
+        if (vals.mixRG !== 0 || vals.mixRB !== 0 || vals.mixGR !== 0 || vals.mixGB !== 0 || vals.mixBR !== 0 || vals.mixBG !== 0) {
+          const mr = r * (1 - vals.mixRG - vals.mixRB) + g * vals.mixRG + b * vals.mixRB;
+          const mg = r * vals.mixGR + g * (1 - vals.mixGR - vals.mixGB) + b * vals.mixGB;
+          const mb = r * vals.mixBR + g * vals.mixBG + b * (1 - vals.mixBR - vals.mixBG);
+          r = mr; g = mg; b = mb;
+        }
+        if (vals.tealOrange !== 0) {
+          const lto = Math.max(0, Math.min(1, 0.2126 * r + 0.7152 * g + 0.0722 * b));
+          const toW = 4 * lto * (1 - lto);
+          const to = vals.tealOrange * 0.38 * toW;
+          const warmAxis = r - b;
+          // Luminance-balanced opponent push anchored at pure black & pure white
+          r += warmAxis * to * 0.48;
+          b -= warmAxis * to * 0.52;
+          g += ((b - r) * 0.08 - Math.abs(warmAxis) * 0.06) * to;
+        }
+        if (vals.technicolor > 0) {
+          const tc = vals.technicolor;
+          // Row-normalized 3-strip dye matrix (neutral grey stays 100% neutral!)
+          const tr = r * 1.16 - g * 0.10 - b * 0.06;
+          const tg = -r * 0.05 + g * 1.12 - b * 0.07;
+          const tb = -r * 0.08 - g * 0.04 + b * 1.12;
+          r = r + (tr - r) * tc;
+          g = g + (tg - g) * tc;
+          b = b + (tb - b) * tc;
+        }
+        if (vals.xProcess > 0) {
+          const xp = vals.xProcess;
+          const lx = Math.max(0, Math.min(1, 0.2126 * r + 0.7152 * g + 0.0722 * b));
+          // Smooth continuous S-curve transition (zero banding) anchored at 0 and 1
+          const tRaw = Math.max(0, Math.min(1, (lx - 0.18) / 0.64));
+          const tHi = tRaw * tRaw * (3 - 2 * tRaw);
+          const endW = 4 * lx * (1 - lx);
+          const dR = (-0.06 + 0.14 * tHi) * endW * xp;
+          const dG = (0.05 - 0.07 * tHi) * endW * xp;
+          const dB = (0.10 - 0.18 * tHi) * endW * xp;
+          r += dR; g += dG; b += dB;
+        }
+        if (vals.skinProtect > 0) {
+          const skHsl = rgbToHsl(Math.max(0, Math.min(1, r)), Math.max(0, Math.min(1, g)), Math.max(0, Math.min(1, b)));
+          let sd = Math.abs(skHsl[0] - 26);
+          if (sd > 180) sd = 360 - sd;
+          if (sd < 24 && skHsl[1] > 0.08) {
+            const skW = Math.cos((sd / 24) * 1.5707963) * vals.skinProtect;
+            const targetS = Math.min(skHsl[1], 0.52 + skHsl[1] * 0.25);
+            const ns = skHsl[1] + (targetS - skHsl[1]) * skW;
+            const skRgb = hslToRgb(26 + (skHsl[0] - 26) * (1 - skW * 0.45), ns, skHsl[2]);
+            r = r + (skRgb[0] - r) * skW;
+            g = g + (skRgb[1] - g) * skW;
+            b = b + (skRgb[2] - b) * skW;
+          }
+        }
+
+        // 10. 2383 Film Print, Split Toning, Bleach Bypass, B&W, Sepia
+        if (vals.filmPrint > 0) {
+          const fm = vals.filmPrint;
+          // Row-normalized 2383 print matrix (neutral grey stays neutral)
+          const pr = r * 1.06 - g * 0.04 - b * 0.02;
+          const pg = -r * 0.02 + g * 1.01 + b * 0.01;
+          const pb = -r * 0.04 + g * 0.03 + b * 1.01;
+          const fl = Math.max(0, Math.min(1, 0.2126 * pr + 0.7152 * pg + 0.0722 * pb));
+          // Endpoint-anchored shadow cyan / highlight gold (pure black & white stay clean)
+          const shCool = fl * (1 - fl) * (1 - fl) * 0.18;
+          const hiWarm = fl * fl * (1 - fl) * 0.16;
+          const fr = pr - shCool * 0.7 + hiWarm;
+          const fg = pg + shCool * 0.2 + hiWarm * 0.45;
+          const fb = pb + shCool - hiWarm * 0.65;
+          r = r + (fr - r) * fm;
+          g = g + (fg - g) * fm;
+          b = b + (fb - b) * fm;
+        }
+        if (vals.splitShAmt > 0 || vals.splitHiAmt > 0) {
+          const lRaw = Math.max(0, Math.min(1, 0.2126 * r + 0.7152 * g + 0.0722 * b));
+          const endAnchor = 4 * lRaw * (1 - lRaw);
+          const l2 = Math.max(0, Math.min(1, lRaw + vals.splitBal * 0.35));
+          const sw = (1 - l2) * (1 - l2) * endAnchor * vals.splitShAmt * 0.55;
+          const hw = l2 * l2 * endAnchor * vals.splitHiAmt * 0.55;
+          r += (fp.shTintRgb[0] - 0.5) * sw + (fp.hiTintRgb[0] - 0.5) * hw;
+          g += (fp.shTintRgb[1] - 0.5) * sw + (fp.hiTintRgb[1] - 0.5) * hw;
+          b += (fp.shTintRgb[2] - 0.5) * sw + (fp.hiTintRgb[2] - 0.5) * hw;
+        }
+        if (vals.bleach > 0) {
+          const lb = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+          const ovR = lb < 0.5 ? 2 * lb * r : 1 - 2 * (1 - lb) * (1 - r);
+          const ovG = lb < 0.5 ? 2 * lb * g : 1 - 2 * (1 - lb) * (1 - g);
+          const ovB = lb < 0.5 ? 2 * lb * b : 1 - 2 * (1 - lb) * (1 - b);
+          const bl = vals.bleach;
+          r = r + (ovR * 0.65 + lb * 0.35 - r) * bl;
+          g = g + (ovG * 0.65 + lb * 0.35 - g) * bl;
+          b = b + (ovB * 0.65 + lb * 0.35 - b) * bl;
+        }
+        if (vals.bwMix > 0) {
+          const bw = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+          r = r + (bw - r) * vals.bwMix;
+          g = g + (bw - g) * vals.bwMix;
+          b = b + (bw - b) * vals.bwMix;
+        }
+        if (vals.sepia > 0) {
+          const sr = Math.min(1, r * 0.393 + g * 0.769 + b * 0.189);
+          const sg = Math.min(1, r * 0.349 + g * 0.686 + b * 0.168);
+          const sb = Math.min(1, r * 0.272 + g * 0.534 + b * 0.131);
+          r = r + (sr - r) * vals.sepia;
+          g = g + (sg - g) * vals.sepia;
+          b = b + (sb - b) * vals.sepia;
+        }
+
+        // 11. Gamut Soft-Clip Knee, Black Point Anchor & White Point Ceiling
+        if (vals.gamutKnee > 0) {
+          const gk = vals.gamutKnee * 1.6;
+          if (r > 0.85) r = 0.85 + (r - 0.85) / (1 + gk * Math.max(0, r - 0.85));
+          if (g > 0.85) g = 0.85 + (g - 0.85) / (1 + gk * Math.max(0, g - 0.85));
+          if (b > 0.85) b = 0.85 + (b - 0.85) / (1 + gk * Math.max(0, b - 0.85));
+          if (r < 0.08) r = 0.08 - (0.08 - r) / (1 + gk * Math.max(0, 0.08 - r));
+          if (g < 0.08) g = 0.08 - (0.08 - g) / (1 + gk * Math.max(0, 0.08 - g));
+          if (b < 0.08) b = 0.08 - (0.08 - b) / (1 + gk * Math.max(0, 0.08 - b));
+        }
+        if (vals.blackClip > 0) {
+          const bc = vals.blackClip;
+          const sp = 1 / Math.max(0.1, 1 - bc);
+          r = (r - bc) * sp; g = (g - bc) * sp; b = (b - bc) * sp;
+        }
+        if (vals.whiteCeil < 1.0) {
+          const wc = vals.whiteCeil;
+          r *= wc; g *= wc; b *= wc;
+        }
+
+        return [
+          r <= 0 ? 0 : (r >= 1 ? 1 : r),
+          g <= 0 ? 0 : (g >= 1 ? 1 : g),
+          b <= 0 ? 0 : (b >= 1 ? 1 : b)
+        ];
+      }
+
+      function drawScopes(rgba) {
+        if (rgba) lastScopeRgba = rgba;
+        if (!showScopes || !lastScopeRgba) return;
+        const data = lastScopeRgba;
+        const w = scopeWrap.clientWidth || 320, h = scopeWrap.clientHeight || 64;
+        if (scopeCanvas.width !== w || scopeCanvas.height !== h) { scopeCanvas.width = w; scopeCanvas.height = h; }
+        scopeCtx.clearRect(0, 0, w, h);
+        const lblEl = document.getElementById('scope-lbl');
+
+        if (scopeMode === 0) {
+          if (lblEl) lblEl.textContent = 'RGB PARADE · TAP TO SWITCH';
+          const hr = new Uint32Array(64), hg = new Uint32Array(64), hb = new Uint32Array(64);
+          for (let i = 0; i < data.length; i += 16) {
+            hr[data[i] >> 2]++; hg[data[i+1] >> 2]++; hb[data[i+2] >> 2]++;
+          }
+          let peak = 1;
+          for (let i = 1; i < 63; i++) {
+            if (hr[i] > peak) peak = hr[i];
+            if (hg[i] > peak) peak = hg[i];
+            if (hb[i] > peak) peak = hb[i];
+          }
+          const third = w / 3;
+          [
+            { arr: hr, x0: 0, col: 'rgba(251,113,133,0.85)' },
+            { arr: hg, x0: third, col: 'rgba(52,211,153,0.85)' },
+            { arr: hb, x0: third * 2, col: 'rgba(96,165,250,0.85)' }
+          ].forEach(c => {
+            scopeCtx.fillStyle = c.col;
+            const bw = third / 64;
+            for (let i = 0; i < 64; i++) {
+              const bh = Math.min(h - 4, (c.arr[i] / peak) * (h - 8));
+              scopeCtx.fillRect(c.x0 + i * bw, h - bh, Math.max(1, bw), bh);
+            }
+          });
+        } else if (scopeMode === 1) {
+          if (lblEl) lblEl.textContent = 'LUMA WAVEFORM · TAP TO SWITCH';
+          scopeCtx.strokeStyle = 'rgba(148,163,184,0.18)'; scopeCtx.lineWidth = 1;
+          [0.25, 0.5, 0.75].forEach(t => {
+            scopeCtx.beginPath(); scopeCtx.moveTo(0, h * t); scopeCtx.lineTo(w, h * t); scopeCtx.stroke();
+          });
+          scopeCtx.fillStyle = 'rgba(252,209,22,0.55)';
+          const pxStep = Math.max(16, ((data.length / 4) / 2800) | 0) * 4;
+          const totalPx = data.length / 4;
+          for (let i = 0; i < data.length; i += pxStep) {
+            const pIdx = i >> 2;
+            const sw = scopeW || srcW || 1;
+            const x = ((pIdx % sw) / sw) * w;
+            const yNorm = (0.2126 * data[i] + 0.7152 * data[i+1] + 0.0722 * data[i+2]) / 255;
+            const y = h - 3 - yNorm * (h - 6);
+            scopeCtx.fillRect(x, y, 1.5, 1.5);
+            if (totalPx < 1) break;
+          }
+        } else {
+          if (lblEl) lblEl.textContent = 'VECTORSCOPE · SKIN LINE · TAP';
+          const cx = w * 0.5, cy = h * 0.5, rad = Math.min(w, h) * 0.44;
+          scopeCtx.strokeStyle = 'rgba(148,163,184,0.22)'; scopeCtx.lineWidth = 1;
+          scopeCtx.beginPath(); scopeCtx.arc(cx, cy, rad, 0, Math.PI * 2); scopeCtx.stroke();
+          scopeCtx.strokeStyle = 'rgba(252,209,22,0.35)';
+          scopeCtx.beginPath(); scopeCtx.moveTo(cx, cy); scopeCtx.lineTo(cx - rad * 0.52, cy - rad * 0.85); scopeCtx.stroke();
+          const pxStep = Math.max(16, ((data.length / 4) / 2600) | 0) * 4;
+          for (let i = 0; i < data.length; i += pxStep) {
+            const r = data[i] / 255, g = data[i+1] / 255, b = data[i+2] / 255;
+            const cb = -0.1687 * r - 0.3313 * g + 0.5 * b;
+            const cr = 0.5 * r - 0.4187 * g - 0.0813 * b;
+            const vx = cx + cb * rad * 1.9, vy = cy - cr * rad * 1.9;
+            scopeCtx.fillStyle = 'rgba(' + data[i] + ',' + data[i+1] + ',' + data[i+2] + ',0.7)';
+            scopeCtx.fillRect(vx, vy, 1.8, 1.8);
+          }
+        }
+      }
+      scopeWrap.addEventListener('click', () => {
+        if (!studioUnlocked) return;
+        haptic('tap');
+        scopeMode = (scopeMode + 1) % 3;
+        drawScopes();
+      });
+
+      let exactTimer = 0;
+      const pvLut17 = new Float32Array(17 * 17 * 17 * 3);
+      const pvLut17Rgba = new Uint8Array(17 * 17 * 17 * 4);
+      const pvLut33Rgba = new Uint8Array(33 * 33 * 33 * 4);
+
+      function beginGesture() {
+        activeGestureCount++;
+        clearTimeout(exactTimer);
+        exactTimer = 0;
+      }
+      function endGesture() {
+        activeGestureCount = Math.max(0, activeGestureCount - 1);
+        if (activeGestureCount === 0 && srcLoaded && !holdOrig) {
+          clearTimeout(exactTimer);
+          exactTimer = setTimeout(renderPreviewExact, 70);
+        }
+      }
+
+      function buildPreviewLut17(lut, fp) {
+        const N = 17, N2 = 289, inv = 1 / 16;
+        let ptr = 0;
+        for (let bi = 0; bi < N; bi++) {
+          const b = bi * inv;
+          const bOff = bi * N;
+          for (let gi = 0; gi < N; gi++) {
+            const g = gi * inv;
+            const rowOff = gi * N2;
+            for (let ri = 0; ri < N; ri++) {
+              const c = evalColor(ri * inv, g, b, lut, fp);
+              const r0 = c[0], g0 = c[1], b0 = c[2];
+              pvLut17[ptr++] = r0;
+              pvLut17[ptr++] = g0;
+              pvLut17[ptr++] = b0;
+              const ti = (rowOff + bOff + ri) * 4;
+              pvLut17Rgba[ti]     = (r0 * 255 + 0.5) | 0;
+              pvLut17Rgba[ti + 1] = (g0 * 255 + 0.5) | 0;
+              pvLut17Rgba[ti + 2] = (b0 * 255 + 0.5) | 0;
+              pvLut17Rgba[ti + 3] = 255;
+            }
+          }
+        }
+      }
+
+      function buildPreviewLut33Rgba(lut, fp) {
+        const N = 33, N2 = 1089, inv = 1 / 32;
+        for (let bi = 0; bi < N; bi++) {
+          const b = bi * inv;
+          const bOff = bi * N;
+          for (let gi = 0; gi < N; gi++) {
+            const g = gi * inv;
+            const rowOff = gi * N2;
+            for (let ri = 0; ri < N; ri++) {
+              const c = evalColor(ri * inv, g, b, lut, fp);
+              const ti = (rowOff + bOff + ri) * 4;
+              pvLut33Rgba[ti]     = (c[0] * 255 + 0.5) | 0;
+              pvLut33Rgba[ti + 1] = (c[1] * 255 + 0.5) | 0;
+              pvLut33Rgba[ti + 2] = (c[2] * 255 + 0.5) | 0;
+              pvLut33Rgba[ti + 3] = 255;
+            }
+          }
+        }
+      }
+
+      function applyLut17ToRgba(src, dst) {
+        const N = 17, N1 = 16, N2 = 289, scale = 16 / 255;
+        for (let i = 0; i < src.length; i += 4) {
+          const rf = src[i] * scale, gf = src[i+1] * scale, bf = src[i+2] * scale;
+          const r0 = rf | 0, g0 = gf | 0, b0 = bf | 0;
+          const r1 = r0 < N1 ? r0 + 1 : N1, g1 = g0 < N1 ? g0 + 1 : N1, b1 = b0 < N1 ? b0 + 1 : N1;
+          const dr = rf - r0, dg = gf - g0, db = bf - b0;
+          const i000 = (r0 + g0 * N + b0 * N2) * 3;
+          const i100 = (r1 + g0 * N + b0 * N2) * 3;
+          const i010 = (r0 + g1 * N + b0 * N2) * 3;
+          const i110 = (r1 + g1 * N + b0 * N2) * 3;
+          const i001 = (r0 + g0 * N + b1 * N2) * 3;
+          const i101 = (r1 + g0 * N + b1 * N2) * 3;
+          const i011 = (r0 + g1 * N + b1 * N2) * 3;
+          const i111 = (r1 + g1 * N + b1 * N2) * 3;
+          for (let ch = 0; ch < 3; ch++) {
+            const c00 = pvLut17[i000 + ch] + (pvLut17[i100 + ch] - pvLut17[i000 + ch]) * dr;
+            const c10 = pvLut17[i010 + ch] + (pvLut17[i110 + ch] - pvLut17[i010 + ch]) * dr;
+            const c01 = pvLut17[i001 + ch] + (pvLut17[i101 + ch] - pvLut17[i001 + ch]) * dr;
+            const c11 = pvLut17[i011 + ch] + (pvLut17[i111 + ch] - pvLut17[i011 + ch]) * dr;
+            const c0 = c00 + (c10 - c00) * dg;
+            const c1 = c01 + (c11 - c01) * dg;
+            const v = c0 + (c1 - c0) * db;
+            dst[i + ch] = (v <= 0 ? 0 : (v >= 1 ? 255 : (v * 255 + 0.5) | 0));
+          }
+          dst[i + 3] = 255;
+        }
+      }
+
+      function updateScopesFast(force) {
+        if (!showScopes || !scopeSrcData || !scopeOutData) return;
+        const now = Date.now();
+        if (!force && activeGestureCount > 0 && (now - lastScopeTs < 120)) return;
+        lastScopeTs = now;
+        if (holdOrig) {
+          drawScopes(scopeSrcData.data);
+          return;
+        }
+        applyLut17ToRgba(scopeSrcData.data, scopeOutData.data);
+        drawScopes(scopeOutData.data);
+      }
+
+      function drawWebGL(lutBytes, lutN, bypass) {
+        if (!gl || !srcLoaded) return;
+        gl.viewport(0, 0, srcW, srcH);
+        gl.useProgram(glProg);
+        if (!bypass && lutBytes) {
+          gl.activeTexture(gl.TEXTURE1);
+          gl.bindTexture(gl.TEXTURE_2D, glLutTex);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, lutN * lutN, lutN, 0, gl.RGBA, gl.UNSIGNED_BYTE, lutBytes);
+          gl.uniform1f(glLoc.uN, lutN);
+        }
+        gl.uniform1f(glLoc.uBypass, bypass ? 1.0 : 0.0);
+        gl.uniform1f(glLoc.uColorEnable, saveMode === 'fx_only' ? 0.0 : 1.0);
+        gl.uniform2f(glLoc.uTexel, 1.0 / Math.max(1, srcW), 1.0 / Math.max(1, srcH));
+        const fxScale = saveMode === 'color_only' ? 0.0 : 1.0;
+        gl.uniform4f(glLoc.uFx1, (vals.sharpness || 0) * fxScale, (vals.clarity || 0) * fxScale, (vals.grain || 0) * fxScale, (vals.halation || 0) * fxScale);
+        gl.uniform1f(glLoc.uVignette, (vals.vignette || 0) * fxScale);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      }
+
+      function renderPreviewExact() {
+        exactTimer = 0;
+        if (!srcLoaded || holdOrig || activeGestureCount > 0) return;
+        const lut = getBaseLut();
+        const fp = buildFrameParams();
+        if (gl) {
+          buildPreviewLut33Rgba(lut, fp);
+          drawWebGL(pvLut33Rgba, 33, false);
+          updateScopesFast(true);
+          pvStatus.textContent = 'GPU ' + srcW + '×' + srcH + (lut ? (' · 33³ LUT + Grade') : ' · 33³ Exact');
+          return;
+        }
+        if (!srcData || !ctx) return;
+        const src = srcData.data;
+        const out = exactOut || (exactOut = ctx.createImageData(srcW, srcH));
+        const dst = out.data;
+        for (let i = 0; i < src.length; i += 4) {
+          const c = evalColor(src[i] / 255, src[i+1] / 255, src[i+2] / 255, lut, fp);
+          dst[i] = (c[0] * 255 + 0.5) | 0;
+          dst[i+1] = (c[1] * 255 + 0.5) | 0;
+          dst[i+2] = (c[2] * 255 + 0.5) | 0;
+          dst[i+3] = 255;
+        }
+        ctx.putImageData(out, 0, 0);
+        updateScopesFast(true);
+        pvStatus.textContent = 'HD ' + srcW + '×' + srcH + (lut ? (' · LUT (' + lut.size + '³) + Grade') : ' · Exact Grade');
+      }
+
+      function renderPreview() {
+        rafId = 0;
+        if (!srcLoaded) return;
+        clearTimeout(exactTimer);
+        if (holdOrig) {
+          if (gl) {
+            drawWebGL(null, 17, true);
+          } else if (ctx && srcData) {
+            ctx.putImageData(srcData, 0, 0);
+          }
+          updateScopesFast(true);
+          pvStatus.textContent = (gl ? 'GPU ' : 'HD ') + srcW + '×' + srcH + ' · Original';
+          return;
+        }
+        const lut = getBaseLut();
+        const fp = buildFrameParams();
+        buildPreviewLut17(lut, fp);
+        if (gl) {
+          drawWebGL(pvLut17Rgba, 17, false);
+          updateScopesFast(false);
+          pvStatus.textContent = 'GPU ' + srcW + '×' + srcH + (lut ? (' · LUT (' + lut.size + '³) + Grade') : ' · Live Grade');
+        } else if (ctx && srcData) {
+          const useProxy = !!(proxyData && proxyOut);
+          const src = (useProxy ? proxyData : srcData).data;
+          const out = useProxy ? proxyOut : (exactOut || (exactOut = ctx.createImageData(srcW, srcH)));
+          applyLut17ToRgba(src, out.data);
+          if (useProxy) {
+            proxyCtx.putImageData(out, 0, 0);
+            ctx.drawImage(proxyCanvas, 0, 0, srcW, srcH);
+          } else {
+            ctx.putImageData(out, 0, 0);
+          }
+          updateScopesFast(false);
+          pvStatus.textContent = 'HD ' + srcW + '×' + srcH + (lut ? (' · LUT (' + lut.size + '³) + Grade') : ' · Live Grade');
+        }
+        if (activeGestureCount === 0) {
+          exactTimer = setTimeout(renderPreviewExact, 90);
+        }
+      }
+      function scheduleRender() { if (!rafId) rafId = requestAnimationFrame(renderPreview); }
+
+      function applyMediaModeUi(isPhoto) {
+        pickedIsPhoto = !!isPhoto;
+        const scrubWrap = document.getElementById('scrub-wrap') || document.querySelector('.scrub-wrap');
+        const scrubBtn = document.getElementById('btn-scrub-toggle');
+        if (scrubWrap) scrubWrap.classList.toggle('hidden', pickedIsPhoto);
+        if (scrubBtn) scrubBtn.classList.toggle('hidden', pickedIsPhoto);
+        if (tsPill) tsPill.classList.toggle('hidden', !studioUnlocked || pickedIsPhoto);
+        if (!pickedIsPhoto && scrubBtn) {
+          const compact = document.getElementById('pinned-preview').classList.contains('compact');
+          scrubBtn.textContent = compact ? 'Scrub ▾' : 'Scrub ▴';
+        }
+      }
+
+      function loadFrame(ms) {
+        if (!pickedPath || !window.AndroidBridge || typeof window.AndroidBridge.extractVideoFrameBase64 !== 'function') return;
+        frameMs = Math.max(0, Math.min(durMs, Math.round(ms)));
+        tsPill.textContent = fmtMs(frameMs);
+        setCvSliderVal(scrubSlider, frameMs);
+        pvStatus.textContent = pickedIsPhoto ? 'Loading photo...' : 'Loading frame...';
+        try {
+          const res = JSON.parse(window.AndroidBridge.extractVideoFrameBase64(pickedPath, frameMs) || '{}');
+          if (res && res.ok && res.dataUrl) {
+            if (typeof res.isImage === 'boolean') applyMediaModeUi(res.isImage);
+            if (!pickedIsPhoto && res.durationMs > 0) { durMs = res.durationMs; scrubSlider.setAttribute("data-max", String(durMs)); setCvSliderVal(scrubSlider, frameMs); }
+            img.src = res.dataUrl;
+          } else {
+            pvStatus.textContent = (res && res.error) || 'Preview decode failed';
+          }
+        } catch (_) { pvStatus.textContent = 'Frame decode error'; }
+      }
+
+      function applyImageToPreview() {
+        if (!img.naturalWidth || !img.naturalHeight) return;
+        const maxEdge = PV_QUAL_PRESETS[pvQualIdx].maxEdge;
+        const longEdge = Math.max(img.naturalWidth, img.naturalHeight);
+        const sc = longEdge > maxEdge ? (maxEdge / longEdge) : 1;
+        srcW = Math.max(2, Math.round(img.naturalWidth * sc));
+        srcH = Math.max(2, Math.round(img.naturalHeight * sc));
+        canvas.width = srcW; canvas.height = srcH;
+
+        if (gl) {
+          scaleCanvas.width = srcW; scaleCanvas.height = srcH;
+          scaleCtx.imageSmoothingEnabled = true;
+          scaleCtx.imageSmoothingQuality = 'high';
+          scaleCtx.drawImage(img, 0, 0, srcW, srcH);
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D, glImgTex);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, scaleCanvas);
+          srcData = null;
+          exactOut = null;
+        } else if (ctx) {
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(img, 0, 0, srcW, srcH);
+          srcData = ctx.getImageData(0, 0, srcW, srcH);
+          exactOut = ctx.createImageData(srcW, srcH);
+          const pMax = 480;
+          const pSc = longEdge > pMax ? (pMax / longEdge) : 1;
+          proxyW = Math.max(2, Math.round(img.naturalWidth * pSc));
+          proxyH = Math.max(2, Math.round(img.naturalHeight * pSc));
+          proxyCanvas.width = proxyW; proxyCanvas.height = proxyH;
+          proxyCtx.imageSmoothingEnabled = true;
+          proxyCtx.drawImage(img, 0, 0, proxyW, proxyH);
+          proxyData = proxyCtx.getImageData(0, 0, proxyW, proxyH);
+          proxyOut = proxyCtx.createImageData(proxyW, proxyH);
+        }
+
+        // Tiny 160px scope source buffer so live scopes never stutter gestures
+        const sMax = 160;
+        const sSc = longEdge > sMax ? (sMax / longEdge) : 1;
+        scopeW = Math.max(2, Math.round(img.naturalWidth * sSc));
+        scopeH = Math.max(2, Math.round(img.naturalHeight * sSc));
+        scopeSrcCanvas.width = scopeW; scopeSrcCanvas.height = scopeH;
+        scopeSrcCtx.imageSmoothingEnabled = true;
+        scopeSrcCtx.drawImage(img, 0, 0, scopeW, scopeH);
+        scopeSrcData = scopeSrcCtx.getImageData(0, 0, scopeW, scopeH);
+        scopeOutData = scopeSrcCtx.createImageData(scopeW, scopeH);
+
+        srcLoaded = true;
+        stageEmpty.classList.add('hidden');
+        canvas.classList.remove('hidden');
+        scheduleRender();
+      }
+      img.addEventListener('load', applyImageToPreview);
+
+      function buildCubeText(title, size) {
+        const lut = getBaseLut();
+        const fp = buildFrameParams();
+        const lines = [
+          'TITLE "' + title.replace(/"/g, '') + '"',
+          'LUT_3D_SIZE ' + size,
+          'DOMAIN_MIN 0.0 0.0 0.0',
+          'DOMAIN_MAX 1.0 1.0 1.0'
+        ];
+        const inv = 1.0 / (size - 1);
+        for (let bi = 0; bi < size; bi++) {
+          const b = bi * inv;
+          for (let gi = 0; gi < size; gi++) {
+            const g = gi * inv;
+            for (let ri = 0; ri < size; ri++) {
+              const r = ri * inv;
+              const c = evalColor(r, g, b, lut, fp);
+              lines.push(c[0].toFixed(6) + ' ' + c[1].toFixed(6) + ' ' + c[2].toFixed(6));
+            }
+          }
+        }
+        return lines.join('\n') + '\n';
+      }
+
+      function isImageFilename(nameOrPath) {
+        return /\.(jpe?g|png|webp|heic|heif|bmp|gif|dng|avif)$/i.test(String(nameOrPath || '').trim());
+      }
+
+      function handlePickedFiles(files) {
+        if (!Array.isArray(files) || !files.length) return;
+        const f = files[0];
+        pickedFileObj = f;
+        pickedPath = f.path || f.uri || '';
+        if (!pickedPath) return;
+        const fName = f.name || pickedPath;
+        const isImg = isImageFilename(fName) || isImageFilename(pickedPath);
+        document.getElementById('picked-lbl').textContent = (isImg ? 'Photo: ' : 'Video: ') + fName;
+        const pickCard = document.getElementById('pick-card');
+        if (pickCard) pickCard.classList.add('hidden');
+        const changeBtn = document.getElementById('btn-change-file');
+        if (changeBtn) changeBtn.classList.remove('hidden');
+        // Reset all grading controls & Base LUT cleanly so every newly selected file starts untouched
+        holdOrig = false;
+        selLut.value = 'none';
+        lutCache.clear();
+        resetAllGrade();
+        const nameInp = document.getElementById('inp-lut-name');
+        if (nameInp) nameInp.value = '';
+        setStudioLocked(false);
+        applyMediaModeUi(isImg);
+        haptic('confirm');
+        loadFrame(isImg ? 0 : 1000);
+        requestAnimationFrame(syncScrollbar);
+      }
+      window.onVaultFilesPicked = function (payload) {
+        const files = Array.isArray(payload) ? payload : (payload && Array.isArray(payload.files) ? payload.files : []);
+        handlePickedFiles(files);
+      };
+      window.onVaultCustomModuleFilesPicked = function (files) { handlePickedFiles(files); };
+
+
+
+      function syncAllControlsUi() {
+        document.querySelectorAll('.cv-slider[data-sk]').forEach(inp => {
+          const k = inp.getAttribute('data-sk');
+          if (vals[k] === undefined) return;
+          setCvSliderVal(inp, vals[k]);
+          const lbl = document.getElementById('v-' + k);
+          if (lbl) {
+            if (k === 'lutMix') lbl.textContent = Math.round(vals[k] * 100) + '%';
+            else if (k === 'splitShHue' || k === 'splitHiHue' || k === 'hueRotate') lbl.textContent = Math.round(vals[k]) + '°';
+            else lbl.textContent = vals[k].toFixed(2);
+          }
+        });
+        ['lift', 'gamma', 'gain'].forEach(updateWheelDot);
+        rebuildCurveLuts(); drawCurveCanvas(); syncHslInputs();
+      }
+
+      function resetAllGrade() {
+        vals.lutMix = 1.0; vals.liftY = 0; vals.gammaY = 0; vals.gainY = 0;
+        ALL_SLIDERS.forEach(s => { vals[s.k] = s.def; });
+        wheels.lift = { x: 0, y: 0 }; wheels.gamma = { x: 0, y: 0 }; wheels.gain = { x: 0, y: 0 };
+        curves.y = defaultCurvePts(); curves.r = defaultCurvePts();
+        curves.g = defaultCurvePts(); curves.b = defaultCurvePts();
+        selectedCurveIdx = -1;
+        HSL_BANDS.forEach(b => { hsl[b.k] = { h: 0, s: 0, l: 0 }; });
+        saveMode = 'color_fx';
+        document.querySelectorAll('[data-save-mode]').forEach(p => p.classList.toggle('active', p.getAttribute('data-save-mode') === 'color_fx'));
+        syncAllControlsUi();
+      }
+
+      // Quick Look Starters
+      document.getElementById('look-grid').addEventListener('click', (e) => {
+        const b = e.target.closest('[data-look]');
+        if (!b || !studioUnlocked) return;
+        const lk = b.getAttribute('data-look');
+        resetAllGrade();
+        if (lk === 'auto') {
+          vals.contrast = 1.18; vals.pivot = 0.48; vals.blacks = -0.08; vals.highlights = -0.15;
+          vals.colorBoost = 0.25; vals.density = 0.40; vals.hiRoll = 0.30; vals.sCurve = 0.20;
+        } else if (lk === 'teal') {
+          vals.contrast = 1.15; vals.density = 0.30; vals.hiRoll = 0.35;
+          wheels.lift = { x: -0.22, y: 0.14 }; wheels.gain = { x: 0.20, y: -0.12 };
+          vals.splitShHue = 205; vals.splitShAmt = 0.14; vals.splitHiHue = 42; vals.splitHiAmt = 0.10;
+        } else if (lk === 'moody') {
+          vals.exposure = -0.15; vals.contrast = 1.22; vals.pivot = 0.54; vals.blacks = -0.10;
+          vals.matteFade = 0.04; vals.saturation = 0.90; vals.density = 0.45; vals.bleach = 0.18;
+          vals.hiRoll = 0.40;
+        }
+        syncAllControlsUi();
+        haptic('confirm');
+        scheduleRender();
+        toast('Applied look starter ✓');
+      });
+
+      selLut.addEventListener('change', () => {
+        if (!studioUnlocked) return;
+        haptic('tick'); lutCache.clear(); scheduleRender();
+      });
+
+      const resetModal = document.getElementById('reset-modal');
+      const closeResetModal = () => { if (resetModal) resetModal.classList.add('hidden'); };
+      document.getElementById('btn-reset').addEventListener('click', () => {
+        if (!studioUnlocked) return;
+        haptic('tap');
+        if (resetModal) resetModal.classList.remove('hidden');
+      });
+      document.getElementById('btn-reset-close').addEventListener('click', () => { haptic('tap'); closeResetModal(); });
+      document.getElementById('btn-reset-cancel').addEventListener('click', () => { haptic('tap'); closeResetModal(); });
+      if (resetModal) resetModal.addEventListener('click', (e) => { if (e.target === resetModal) closeResetModal(); });
+      document.getElementById('btn-reset-confirm').addEventListener('click', () => {
+        if (!studioUnlocked) return;
+        closeResetModal();
+        haptic('confirm');
+        selLut.value = 'none';
+        lutCache.clear();
+        resetAllGrade();
+        scheduleRender();
+        toast('All settings reset ✓');
+      });
+
+      // Independent per-setting ↺ reset buttons (active only when a file is loaded)
+      document.addEventListener('click', (e) => {
+        const btn = e.target.closest && e.target.closest('.rst-btn');
+        if (!btn || !studioUnlocked || btn.disabled) return;
+        e.stopPropagation();
+        const sk = btn.getAttribute('data-reset-sk');
+        if (sk) {
+          let defVal = 0;
+          if (sk === 'lutMix') defVal = 1.0;
+          else if (sk === 'liftY' || sk === 'gammaY' || sk === 'gainY') defVal = 0;
+          else {
+            const spec = ALL_SLIDERS.find(s => s.k === sk);
+            defVal = spec ? spec.def : 0;
+          }
+          vals[sk] = defVal;
+          const slEl = document.querySelector('.cv-slider[data-sk="' + sk + '"]');
+          if (slEl) setCvSliderVal(slEl, defVal);
+          const lbl = document.getElementById('v-' + sk);
+          if (lbl) {
+            if (sk === 'lutMix') lbl.textContent = Math.round(defVal * 100) + '%';
+            else if (sk === 'splitShHue' || sk === 'splitHiHue' || sk === 'hueRotate') lbl.textContent = Math.round(defVal) + '°';
+            else lbl.textContent = defVal.toFixed(2);
+          }
+          haptic('tap');
+          scheduleRender();
+          return;
+        }
+        const wk = btn.getAttribute('data-reset-wheel');
+        if (wk && wheels[wk]) {
+          wheels[wk].x = 0; wheels[wk].y = 0;
+          updateWheelDot(wk);
+          haptic('tap');
+          scheduleRender();
+          return;
+        }
+        const hp = btn.getAttribute('data-reset-hsl');
+        if (hp && hsl[activeHslKey]) {
+          hsl[activeHslKey][hp] = 0;
+          syncHslInputs();
+          haptic('tap');
+          scheduleRender();
+          return;
+        }
+        if (btn.getAttribute('data-reset-baselut')) {
+          selLut.value = 'none';
+          lutCache.clear();
+          haptic('tap');
+          scheduleRender();
+        }
+      });
+
+      if (btnPvQual) {
+        btnPvQual.addEventListener('click', () => {
+          if (!studioUnlocked) return;
+          haptic('tap');
+          pvQualIdx = (pvQualIdx + 1) % PV_QUAL_PRESETS.length;
+          const q = PV_QUAL_PRESETS[pvQualIdx];
+          btnPvQual.textContent = q.label;
+          applyImageToPreview();
+          toast('Preview quality: ' + q.label + (gl ? ' (GPU)' : ''));
+        });
+      }
+
+      document.getElementById('btn-scope-toggle').addEventListener('click', (e) => {
+        if (!studioUnlocked) return;
+        haptic('tap');
+        showScopes = !showScopes;
+        scopeWrap.classList.toggle('hidden', !showScopes);
+        e.target.classList.toggle('active-pill', showScopes);
+        scheduleRender();
+        requestAnimationFrame(syncScrollbar);
+      });
+
+      document.getElementById('btn-scrub-toggle').addEventListener('click', (e) => {
+        if (!studioUnlocked) return;
+        haptic('tap');
+        const compact = document.getElementById('pinned-preview').classList.toggle('compact');
+        e.target.textContent = compact ? 'Scrub ▾' : 'Scrub ▴';
+        requestAnimationFrame(syncScrollbar);
+      });
+
+      const holdBtn = document.getElementById('btn-hold-orig');
+      const setOrig = (e) => { if (!studioUnlocked) return; if (e) e.preventDefault(); haptic('tap'); holdOrig = true; scheduleRender(); };
+      const clrOrig = () => { if (!studioUnlocked) return; holdOrig = false; scheduleRender(); };
+      holdBtn.addEventListener('pointerdown', setOrig);
+      holdBtn.addEventListener('pointerup', clrOrig);
+      holdBtn.addEventListener('pointercancel', clrOrig);
+      holdBtn.addEventListener('pointerleave', clrOrig);
+      holdBtn.addEventListener('touchstart', setOrig, { passive: false });
+      holdBtn.addEventListener('touchend', clrOrig);
+
+      let scDeb = 0;
+
+      document.querySelectorAll('[data-step]').forEach(b => {
+        b.addEventListener('click', () => {
+          if (!studioUnlocked) return;
+          haptic('tap'); loadFrame(frameMs + (parseInt(b.getAttribute('data-step'), 10) || 0));
+        });
+      });
+
+      function openMediaPicker() {
+        haptic('tap');
+        if (window.AndroidBridge && typeof window.AndroidBridge.pickFiles === 'function') {
+          window.AndroidBridge.pickFiles('single', 'video/*,image/*');
+        } else if (window.AndroidBridge && typeof window.AndroidBridge.pickFile === 'function') {
+          window.AndroidBridge.pickFile();
+        } else { toast('Unable to open file picker'); }
+      }
+      document.getElementById('btn-pick-vid').addEventListener('click', openMediaPicker);
+      document.getElementById('btn-change-file').addEventListener('click', openMediaPicker);
+
+      document.getElementById('btn-imp-cube').addEventListener('click', () => {
+        if (!studioUnlocked) return;
+        haptic('tap');
+        const inp = document.createElement('input');
+        inp.type = 'file'; inp.accept = '.cube,text/plain,*/*'; inp.style.display = 'none';
+        document.body.appendChild(inp);
+        inp.addEventListener('change', () => {
+          const f = inp.files && inp.files[0];
+          if (f && window.AndroidBridge && typeof window.AndroidBridge.saveCustomLut === 'function') {
+            const rd = new FileReader();
+            rd.onload = () => {
+              const r = JSON.parse(window.AndroidBridge.saveCustomLut(f.name, String(rd.result || '')) || '{}');
+              if (r && r.ok) { haptic('confirm'); lutCache.clear(); refreshLutList(r.id); scheduleRender(); toast('Imported ' + r.name + ' ✓'); }
+              else toast((r && r.error) || 'Invalid .cube file');
+            };
+            rd.readAsText(f);
+          }
+          setTimeout(() => { try { inp.remove(); } catch (_) {} }, 400);
+        });
+        inp.click();
+      });
+
+      document.getElementById('fx-mode-row').addEventListener('click', (e) => {
+        const b = e.target.closest('[data-save-mode]');
+        if (!b || !studioUnlocked) return;
+        saveMode = b.getAttribute('data-save-mode') || 'color_fx';
+        document.querySelectorAll('[data-save-mode]').forEach(p => p.classList.toggle('active', p === b));
+        const note = document.getElementById('fx-mode-note');
+        if (note) {
+          if (saveMode === 'color_only') note.textContent = 'Color Only: spatial FX disabled. Compatible with both .cvgrade and external .cube.';
+          else if (saveMode === 'fx_only') note.textContent = 'FX Only: keeps original colors and saves only Sharpness, Clarity, Grain, Halation & Vignette (.cvgrade).';
+          else note.textContent = '.cvgrade saves both 33³ Color LUT and Spatial FX for Conversion Vault. External .cube exports Color Only.';
+        }
+        haptic('tap');
+        scheduleRender();
+      });
+
+      function buildCvGradePayload(rawName) {
+        const includeColor = saveMode !== 'fx_only';
+        const includeFx = saveMode !== 'color_only';
+        return {
+          format: 'cv_grade_v1',
+          name: rawName,
+          mode: saveMode,
+          cube: includeColor ? buildCubeText(rawName, 33) : '',
+          fx: includeFx ? {
+            sharpness: +(vals.sharpness || 0).toFixed(3),
+            clarity: +(vals.clarity || 0).toFixed(3),
+            grain: +(vals.grain || 0).toFixed(3),
+            halation: +(vals.halation || 0).toFixed(3),
+            vignette: +(vals.vignette || 0).toFixed(3)
+          } : { sharpness: 0, clarity: 0, grain: 0, halation: 0, vignette: 0 }
+        };
+      }
+
+      function saveCurrentGrade(exportExt, thenConvert) {
+        if (!studioUnlocked) return;
+        const rawName = (document.getElementById('inp-lut-name').value || 'CV_Custom_Grade').trim();
+        if (exportExt === 'cube') {
+          if (saveMode === 'fx_only') {
+            toast('FX-only grades cannot export as .cube (no color LUT). Use .cvgrade instead.');
+            return;
+          }
+          const cubeText = buildCubeText(rawName, 33);
+          if (window.AndroidBridge && typeof window.AndroidBridge.saveGeneratedLut === 'function') {
+            const res = JSON.parse(window.AndroidBridge.saveGeneratedLut(rawName + '.cube', cubeText) || '{}');
+            if (res && res.ok) {
+              haptic('confirm'); refreshLutList();
+              if (typeof window.AndroidBridge.exportGradeToStorage === 'function') {
+                const er = JSON.parse(window.AndroidBridge.exportGradeToStorage(res.id, 'cube') || '{}');
+                toast(er && er.ok ? ('Exported Color-Only LUTs/' + er.name + ' ✓') : ('Saved .cube ✓'));
+              } else { toast('Saved .cube ✓'); }
+            } else { toast((res && res.error) || 'Export failed'); }
+          }
+          return;
+        }
+        const payload = buildCvGradePayload(rawName);
+        const jsonText = JSON.stringify(payload, null, 2);
+        if (window.AndroidBridge && typeof window.AndroidBridge.saveCvGrade === 'function') {
+          const res = JSON.parse(window.AndroidBridge.saveCvGrade(rawName + '.cvgrade', jsonText) || '{}');
+          if (res && res.ok) {
+            haptic('confirm'); refreshLutList();
+            if (thenConvert) {
+              try {
+                localStorage.setItem('cv_direct_grade_handoff', JSON.stringify({
+                  gradeId: res.id,
+                  file: pickedFileObj || { path: pickedPath, name: (pickedPath.split('/').pop() || 'media') }
+                }));
+              } catch (_) {}
+              if (typeof window.AndroidBridge.navigate === 'function') {
+                window.AndroidBridge.navigate('conversion_vault_p2a_single.html');
+              }
+              return;
+            }
+            if (exportExt === 'cvgrade' && typeof window.AndroidBridge.exportGradeToStorage === 'function') {
+              const er = JSON.parse(window.AndroidBridge.exportGradeToStorage(res.id, 'cvgrade') || '{}');
+              toast(er && er.ok ? ('Saved + Exported LUTs/' + er.name + ' ✓') : ('Saved .cvgrade ✓'));
+            } else {
+              toast('Saved "' + res.name + '" (.cvgrade) ✓');
+            }
+          } else { toast((res && res.error) || 'Save failed'); }
+        } else {
+          try {
+            const bl = new Blob([jsonText], { type: 'application/json' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(bl); a.download = rawName + '.cvgrade'; a.click();
+            haptic('confirm'); toast('Saved ' + rawName + '.cvgrade ✓');
+          } catch (_) { toast('Save failed'); }
+        }
+      }
+
+      document.getElementById('btn-save-cube').addEventListener('click', () => saveCurrentGrade('', false));
+      document.getElementById('btn-export-cube').addEventListener('click', () => saveCurrentGrade('cube', false));
+      document.getElementById('btn-export-cvgrade').addEventListener('click', () => saveCurrentGrade('cvgrade', false));
+      document.getElementById('btn-direct-convert').addEventListener('click', () => saveCurrentGrade('', true));
+      document.getElementById('btn-back').addEventListener('click', () => {
+        haptic('tap');
+        if (window.AndroidBridge && typeof window.AndroidBridge.navigate === 'function') {
+          window.AndroidBridge.navigate('conversion_vault_p1_home.html');
+        }
+      });
+
+      document.querySelectorAll('.cv-slider').forEach(bindLongPressSlider);
+      setStudioLocked(true);
+      rebuildCurveLuts();
+      syncHslInputs();
+      refreshLutList('none');
+      requestAnimationFrame(syncScrollbar);
+    })();
+  </script>
+</body>
+</html>

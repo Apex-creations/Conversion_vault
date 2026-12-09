@@ -2050,7 +2050,19 @@
       const aCodec = args.includes('-an') ? 'none' : (pick(/-c:a\s+(\S+)/) || 'aac');
       const aBr = pick(/-b:a\s+(\S+)/) || (aCodec === 'flac' ? 'lossless' : (aCodec === 'copy' ? 'copy' : '192k'));
       const faststart = args.includes('+faststart') ? 'faststart' : 'standard';
+      const lutMatch = args.match(/lut3d=file=([^:,\s"]+)/);
+      const casMatch = args.match(/cas=strength=([0-9.]+)/);
+      const clMatch = args.match(/unsharp=13:13:([0-9.]+)/);
+      const grMatch = args.match(/noise=alls=(\d+)/);
+      const vgMatch = args.match(/vignette=PI\/([0-9.]+)/);
+      const fxBits = [];
+      if (casMatch) fxBits.push('Sharp ' + Math.round(Number(casMatch[1]) * 100) + '%');
+      if (clMatch) fxBits.push('Clarity ' + Math.round((Number(clMatch[1]) / 1.4) * 100) + '%');
+      if (grMatch) fxBits.push('Grain ' + Math.round((Number(grMatch[1]) / 26) * 100) + '%');
+      if (vgMatch) fxBits.push('Vignette');
       return {
+        lut: lutMatch ? lutMatch[1].split('/').pop() : 'none',
+        fxSummary: fxBits.join(' · '),
         container: ext,
         codec: vCodec,
         rcMode: maxrateRaw ? 'crf_cap' : 'crf_only',
@@ -2076,7 +2088,8 @@
       if (cat === 'audio') {
         return ['.' + (cfg.fmt || 'm4a'), cfg.br || '192k', cfg.ar && cfg.ar !== 'keep' ? (cfg.ar + ' Hz') : null, cfg.af && cfg.af !== 'none' ? cfg.af : null].filter(Boolean).join(' · ');
       }
-      return ['.' + (cfg.container || 'mp4'), cfg.codec || 'libx264', cfg.codec === 'copy' ? 'Stream Copy' : ('CRF ' + (cfg.crf != null ? cfg.crf : 20)), cfg.rcMode === 'crf_cap' && cfg.maxrate ? (cfg.maxrate + 'M cap') : null, cfg.pixfmt && cfg.pixfmt.includes('10') ? '10-bit' : null, cfg.audioCodec ? (cfg.audioCodec + (cfg.audioBr && cfg.audioCodec !== 'none' && cfg.audioCodec !== 'copy' ? (' ' + cfg.audioBr) : '')) : null].filter(Boolean).join(' · ');
+      const _gLbl = (cfg.lut && cfg.lut !== 'none') ? ((String(cfg.lut).endsWith('.cvgrade') ? 'CV Grade: ' : 'LUT: ') + String(cfg.lut).replace(/^(generated|custom):/, '').replace(/\.(cvgrade|cube)$/i, '').replace(/_/g, ' ')) : null;
+      return ['.' + (cfg.container || 'mp4'), cfg.codec || 'libx264', _gLbl, cfg.fxSummary || null, cfg.codec === 'copy' ? 'Stream Copy' : ('CRF ' + (cfg.crf != null ? cfg.crf : 20)), cfg.rcMode === 'crf_cap' && cfg.maxrate ? (cfg.maxrate + 'M cap') : null, cfg.pixfmt && cfg.pixfmt.includes('10') ? '10-bit' : null, cfg.audioCodec ? (cfg.audioCodec + (cfg.audioBr && cfg.audioCodec !== 'none' && cfg.audioCodec !== 'copy' ? (' ' + cfg.audioBr) : '')) : null].filter(Boolean).join(' · ');
     }
 
     function suggestPresetName(cat, cfg) {
@@ -2160,6 +2173,8 @@
         if (cfg.speed && cfg.speed !== '1.0') addRow('Playback Speed', cfg.speed + 'x', false);
         addRow('Metadata Policy', metaMap[cfg.meta] || cfg.meta || 'wipe', false);
       } else {
+        addRow('Color Grade / LUT', (cfg.lut && cfg.lut !== 'none') ? String(cfg.lut).replace(/^(generated|custom):/, '') : 'None (Original)', Boolean(cfg.lut && cfg.lut !== 'none'));
+        if (cfg.fxSummary) addRow('Finishing FX', cfg.fxSummary, true);
         addRow('Container', '.' + String(cfg.container || 'mp4').toUpperCase(), true);
         addRow('Video Codec', cfg.codec || 'libx264', true);
         if (cfg.codec !== 'copy') {

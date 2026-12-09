@@ -534,28 +534,29 @@
   function renderLutOptionsHtml(selectedVal) {
     const sel = String(selectedVal || 'none');
     const all = listLuts();
+    const cvGrades = all.filter(x => !x.isBuiltIn && (x.ext === 'cvgrade' || x.group === 'cvgrade'));
+    const customCubes = all.filter(x => !x.isBuiltIn && x.ext !== 'cvgrade' && x.group !== 'cvgrade');
     const builtIns = all.filter(x => x.isBuiltIn || x.group === 'builtin');
-    const generated = all.filter(x => !x.isBuiltIn && x.group === 'generated');
-    const imported = all.filter(x => !x.isBuiltIn && x.group !== 'generated');
     let html = '<option value="none"' + (sel === 'none' ? ' selected' : '') + '>None (Keep Original Color)</option>';
+    if (cvGrades.length) {
+      html += '<optgroup label="CV Grades (.cvgrade)">';
+      cvGrades.forEach(l => {
+        const tag = (l.hasCube && l.hasFx) ? 'CV Grade · Color+FX' : (l.hasFx ? 'CV Grade · FX Only' : 'CV Grade');
+        html += '<option value="' + escHtml(l.id) + '"' + (sel === l.id ? ' selected' : '') + '>' + escHtml(l.name) + ' (' + tag + ')</option>';
+      });
+      html += '</optgroup>';
+    }
+    if (customCubes.length) {
+      html += '<optgroup label="Custom &amp; Imported LUTs (.cube)">';
+      customCubes.forEach(l => {
+        html += '<option value="' + escHtml(l.id) + '"' + (sel === l.id ? ' selected' : '') + '>' + escHtml(l.name) + ' (.cube)</option>';
+      });
+      html += '</optgroup>';
+    }
     if (builtIns.length) {
-      html += '<optgroup label="Built-in Log → Rec.709">';
+      html += '<optgroup label="Built-in Log → Rec.709 (.cube)">';
       builtIns.forEach(l => {
         html += '<option value="' + escHtml(l.id) + '"' + (sel === l.id ? ' selected' : '') + '>' + escHtml(l.name) + '</option>';
-      });
-      html += '</optgroup>';
-    }
-    if (generated.length) {
-      html += '<optgroup label="Generated Custom .cube">';
-      generated.forEach(l => {
-        html += '<option value="' + escHtml(l.id) + '"' + (sel === l.id ? ' selected' : '') + '>' + escHtml(l.name) + ' (.cube)</option>';
-      });
-      html += '</optgroup>';
-    }
-    if (imported.length) {
-      html += '<optgroup label="Imported .cube LUTs">';
-      imported.forEach(l => {
-        html += '<option value="' + escHtml(l.id) + '"' + (sel === l.id ? ' selected' : '') + '>' + escHtml(l.name) + ' (.cube)</option>';
       });
       html += '</optgroup>';
     }
@@ -589,7 +590,10 @@
     return { ok: false, error: 'Bridge unavailable' };
   }
 
-  function exportLut(lutId) {
+  function exportLut(lutId, requestedExt) {
+    if (global.AndroidBridge && typeof global.AndroidBridge.exportGradeToStorage === 'function') {
+      try { return JSON.parse(global.AndroidBridge.exportGradeToStorage(String(lutId), String(requestedExt || '')) || '{}'); } catch (_) {}
+    }
     if (global.AndroidBridge && typeof global.AndroidBridge.exportLutToStorage === 'function') {
       try { return JSON.parse(global.AndroidBridge.exportLutToStorage(String(lutId)) || '{}'); } catch (_) {}
     }
@@ -623,7 +627,7 @@
       const sel = row ? row.querySelector('select') : null;
       const inp = global.document.createElement('input');
       inp.type = 'file';
-      inp.accept = '.cube,text/plain,*/*';
+      inp.accept = '.cvgrade,.cube,application/json,text/plain,*/*';
       inp.style.display = 'none';
       global.document.body.appendChild(inp);
       inp.addEventListener('change', function () {

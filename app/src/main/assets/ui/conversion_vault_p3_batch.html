@@ -2287,12 +2287,12 @@
               <option value="2.0" ${draft.speed === '2.0' ? 'selected' : ''}>2.0x (Fast)</option>
             </select>
           </div>
-          <div class="field full"><label class="lbl-row"><span>Log → Rec.709 / 3D LUT (.cube)</span><button type="button" class="i-btn" data-info="Log to Rec.709 (3D LUT)" aria-label="Info about 3D LUT">i</button></label>
+          <div class="field full"><label class="lbl-row"><span>Color Grade / LUT (.cvgrade / .cube)</span><button type="button" class="i-btn" data-info="Log to Rec.709 (3D LUT)" aria-label="Info about 3D LUT">i</button></label>
             <div class="lut-row">
               <select data-mf="lut">
                 ${window.VaultLuts ? window.VaultLuts.renderOptionsHtml(draft.lut || 'none') : '<option value="none">None (Keep Original Color)</option>'}
               </select>
-              <button type="button" class="btn-lut-import" title="Import custom .cube 3D LUT">+ .cube</button>
+              <button type="button" class="btn-lut-import" title="Import .cvgrade or .cube">+ Import</button>
             </div>
           </div>
           </div>

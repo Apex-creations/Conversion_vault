@@ -1,3 +1,34 @@
+
+  function buildCvGradeFilters(gradeId) {
+    const out = [];
+    if (!gradeId || gradeId === 'none' || typeof window.AndroidBridge === 'undefined') return out;
+    try {
+      if (typeof window.AndroidBridge.resolveGradeExecution === 'function') {
+        const res = JSON.parse(window.AndroidBridge.resolveGradeExecution(String(gradeId)) || '{}');
+        if (res && res.ok) {
+          if (res.cubePath) out.push('lut3d=file=' + res.cubePath + ':interp=tetrahedral');
+          const fx = res.fx || {};
+          const cl = Number(fx.clarity || 0);
+          const sh = Number(fx.sharpness || 0);
+          const ha = Number(fx.halation || 0);
+          const gr = Number(fx.grain || 0);
+          const vg = Number(fx.vignette || 0);
+          if (cl > 0.01) out.push('unsharp=13:13:' + Math.min(1.5, cl * 1.4).toFixed(2) + ':13:13:0');
+          if (sh > 0.01) out.push('cas=strength=' + Math.min(1, sh).toFixed(2));
+          if (ha > 0.01) out.push('eq=gamma_r=' + (1 + ha * 0.06).toFixed(3) + ':saturation=' + (1 + ha * 0.05).toFixed(3));
+          if (gr > 0.01) out.push('noise=alls=' + Math.max(1, Math.round(gr * 26)) + ':allf=t+u');
+          if (vg > 0.01) out.push('vignette=PI/' + Math.max(2.4, 6.5 - vg * 3.8).toFixed(2));
+          return out;
+        }
+      }
+      if (typeof window.AndroidBridge.resolveLutPath === 'function') {
+        const p = String(window.AndroidBridge.resolveLutPath(String(gradeId)) || '').trim();
+        if (p) out.push('lut3d=file=' + p + ':interp=tetrahedral');
+      }
+    } catch (_) {}
+    return out;
+  }
+
 (function () {
   const hasBridge = typeof window.AndroidBridge !== 'undefined';
   function isPresetFlowMode() {
@@ -37,6 +68,7 @@
 
   const TOOL_ROUTES = {
     converter: 'conversion_vault_p2_select.html',
+    gradestudio: 'conversion_vault_grade_studio.html',
     metadata: 'conversion_vault_t1_metadata.html',
     compressor: 'conversion_vault_t2_compressor.html',
     inspector: 'conversion_vault_t4_inspector.html',
@@ -1316,6 +1348,22 @@
       if (!isPresetFlowMode()) clearStalePendingPreset();
       if (!isWorkflowFlowMode() && typeof clearPendingWorkflow === 'function') clearPendingWorkflow();
     }
+    if (page === 'conversion_vault_p2a_single.html') {
+      try {
+        const rawHandoff = localStorage.getItem('cv_direct_grade_handoff');
+        if (rawHandoff) {
+          localStorage.removeItem('cv_direct_grade_handoff');
+          const ho = JSON.parse(rawHandoff);
+          if (ho && ho.file && ho.file.path) {
+            setActiveFiles('single', [ho.file]);
+          }
+          if (ho && ho.gradeId) {
+            window.__cvDirectGradeId = ho.gradeId;
+          }
+          setTimeout(() => { toast('Loaded file & CV Grade ✓'); }, 180);
+        }
+      } catch (_) {}
+    }
     wireBackButtons(page);
     syncEmptyFileState(page);
 
@@ -2436,9 +2484,8 @@
               else if (vCfg.vfilter === 'hqdn3d') vfList.push('hqdn3d=4:3:6:4.5');
               else if (vCfg.vfilter === 'unsharp') vfList.push('unsharp=5:5:0.8:5:5:0.0');
               else if (vCfg.vfilter === 'yadif') vfList.push('yadif');
-              if (vCfg.lut && vCfg.lut !== 'none' && hasBridge && typeof window.AndroidBridge.resolveLutPath === 'function') {
-                const _lutP = String(window.AndroidBridge.resolveLutPath(String(vCfg.lut)) || '').trim();
-                if (_lutP) vfList.push('lut3d=file=' + _lutP + ':interp=tetrahedral');
+              if (vCfg.lut && vCfg.lut !== 'none' && hasBridge) {
+                buildCvGradeFilters(vCfg.lut).forEach(f => vfList.push(f));
               }
               if (vCfg.speed && vCfg.speed !== '1.0') {
                 const sp = parseFloat(vCfg.speed) || 1.0;
@@ -2722,9 +2769,8 @@
             else if (vCfg.vfilter === 'hqdn3d') vfList.push('hqdn3d=4:3:6:4.5');
             else if (vCfg.vfilter === 'unsharp') vfList.push('unsharp=5:5:0.8:5:5:0.0');
             else if (vCfg.vfilter === 'yadif') vfList.push('yadif');
-            if (vCfg.lut && vCfg.lut !== 'none' && hasBridge && typeof window.AndroidBridge.resolveLutPath === 'function') {
-              const _lutP = String(window.AndroidBridge.resolveLutPath(String(vCfg.lut)) || '').trim();
-              if (_lutP) vfList.push('lut3d=file=' + _lutP + ':interp=tetrahedral');
+            if (vCfg.lut && vCfg.lut !== 'none' && hasBridge) {
+              buildCvGradeFilters(vCfg.lut).forEach(f => vfList.push(f));
             }
             if (vCfg.speed && vCfg.speed !== '1.0') {
               const sp = parseFloat(vCfg.speed) || 1.0;
@@ -3595,7 +3641,7 @@
           ? window.VaultCustomModules.list().length
           : 0;
         lblBakCmSub.textContent = 'All installed sandboxed HTML custom modules (' + n + ' installed)';
-        if (lblBakLutSub && window.VaultLuts) { const ln = window.VaultLuts.list().filter(x => !x.isBuiltIn).length; lblBakLutSub.textContent = 'All generated & imported custom .cube LUTs (' + ln + ' saved)'; }
+        if (lblBakLutSub && window.VaultLuts) { const ln = window.VaultLuts.list().filter(x => !x.isBuiltIn).length; lblBakLutSub.textContent = 'All saved CV Grades & imported .cube LUTs (' + ln + ' saved)'; }
       }
 
       function updateBackupSelectionBadge() {
