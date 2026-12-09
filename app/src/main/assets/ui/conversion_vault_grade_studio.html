@@ -490,14 +490,23 @@
 
     <div class="scroll-area">
       <main class="scroll-pane" id="scroll-pane">
-        <!-- 1. Video / Photo Picker (Hidden Automatically Once File Is Picked) -->
-        <section class="card accent-top" id="pick-card">
+        <!-- Step 1: Module Overview & File Picker (Shown Initially, Hidden Once File Is Picked) -->
+        <section class="card accent-top" id="pick-card" style="gap:12px; padding:16px;">
           <div class="card-hd">
-            <span class="card-k">1. Reference Video or Photo</span>
+            <span class="card-k">Step 1 · About CV Grade Studio</span>
             <button type="button" class="q-btn" data-help="video" aria-label="Help">?</button>
           </div>
-          <button type="button" id="btn-pick-vid" class="btn-pick">+ Pick Video or Photo</button>
-          <div id="picked-lbl" style="font-family:var(--mono); font-size:10.5px; color:var(--muted);">No file selected</div>
+          <div style="font-size:15px; font-weight:800; color:var(--text); line-height:1.3;">Single-File Color Grading &amp; Spatial FX</div>
+          <p style="font-size:12.5px; color:var(--muted); line-height:1.55;">
+            Grade one video or photo with live GPU preview and RGB scopes—combining DaVinci-style color tools with spatial finishing FX (Sharpness, Clarity, Film Grain, Halation &amp; Vignette).
+          </p>
+          <div style="display:flex; flex-direction:column; gap:6px; padding:10px 12px; border-radius:10px; background:var(--surface); border:1px solid var(--border); font-size:11.5px; color:var(--muted); line-height:1.45;">
+            <div><strong style="color:var(--gold);">• .cvgrade (Default):</strong> Saves full Color + Spatial FX for Conversion Vault presets &amp; direct conversion.</div>
+            <div><strong style="color:var(--text);">• .cube Export:</strong> Exports standard 33³ 3D color LUT for external apps (without FX).</div>
+            <div><strong style="color:var(--emerald);">• Change File Anytime:</strong> Switching files keeps your current adjustments intact.</div>
+          </div>
+          <button type="button" id="btn-pick-vid" class="btn-pick" style="height:46px; font-size:13px;">+ Pick File (Video or Photo)</button>
+          <div id="picked-lbl" style="font-family:var(--mono); font-size:10.5px; color:var(--muted); text-align:center;">Step 2 unlocks live preview, FX &amp; color grading once you pick a file</div>
         </section>
 
         <!-- 2. Base Log -> Rec.709 LUT + Intensity -->
@@ -525,17 +534,17 @@
         <!-- 3. DaVinci Color Studio Tabs -->
         <section class="card locked-ui" id="studio-card">
           <div class="tab-bar" id="studio-tabs">
-            <button type="button" class="tab-btn active" data-tab="primary">Primary</button>
+            <button type="button" class="tab-btn active" data-tab="fx">FX</button>
+            <button type="button" class="tab-btn" data-tab="primary">Primary</button>
             <button type="button" class="tab-btn" data-tab="wheels">Wheels</button>
             <button type="button" class="tab-btn" data-tab="curves">Curves</button>
             <button type="button" class="tab-btn" data-tab="hsl">HSL</button>
             <button type="button" class="tab-btn" data-tab="film">Film</button>
             <button type="button" class="tab-btn" data-tab="pro">Pro</button>
-            <button type="button" class="tab-btn" data-tab="fx">FX</button>
           </div>
 
           <!-- TAB 1: PRIMARY (DaVinci Primaries) -->
-          <div class="tab-panel active" id="panel-primary">
+          <div class="tab-panel" id="panel-primary">
             <div class="card-hd">
               <span class="card-k">DaVinci Primaries</span>
               <button type="button" class="q-btn" data-help="primary">?</button>
@@ -682,19 +691,9 @@
             </div>
             <div id="pro-sliders" style="display:flex; flex-direction:column; gap:8px;"></div>
           </div>
-          <!-- TAB 7: FX (Spatial Finishing & Save Mode) -->
-          <div class="tab-panel" id="panel-fx">
+          <!-- TAB 1: FX (Spatial Finishing) -->
+          <div class="tab-panel active" id="panel-fx">
             <div class="card-hd">
-              <span class="card-k">Save &amp; Export Mode</span>
-              <button type="button" class="q-btn" data-help="saveMode">?</button>
-            </div>
-            <div class="mode-pills" id="fx-mode-row">
-              <button type="button" class="mode-pill active" data-save-mode="color_fx">Color + FX</button>
-              <button type="button" class="mode-pill" data-save-mode="color_only">Color Only</button>
-              <button type="button" class="mode-pill" data-save-mode="fx_only">FX Only</button>
-            </div>
-            <div class="fx-note" id="fx-mode-note">.cvgrade saves both 33³ Color LUT and Spatial FX for Conversion Vault. External .cube exports Color Only.</div>
-            <div class="card-hd" style="margin-top:6px;">
               <span class="card-k">Spatial Finishing FX (Live GPU)</span>
               <button type="button" class="q-btn" data-help="fx">?</button>
             </div>
@@ -707,12 +706,9 @@
       </div>
     </div>
 
-    <footer class="foot locked-ui" id="foot-bar">
-      <input type="text" id="inp-lut-name" class="name-inp" value="" placeholder="Enter grade name" disabled>
-      <button type="button" id="btn-save-cube" class="btn-gen" disabled>Save</button>
-      <button type="button" id="btn-export-cube" class="btn-exp" title="Export Color Only (.cube)" disabled>.cube</button>
-      <button type="button" id="btn-export-cvgrade" class="btn-exp" title="Export .cvgrade (Color + FX)" disabled>.cvgrade</button>
-      <button type="button" id="btn-direct-convert" class="btn-conv" title="Convert this file with grade" disabled>Convert →</button>
+    <footer class="foot locked-ui" id="foot-bar" style="gap:8px; padding:9px 12px;">
+      <button type="button" id="btn-export-grade" class="btn-gen" style="flex:1; height:40px; font-size:12px;" disabled>Export Grade</button>
+      <button type="button" id="btn-direct-convert" class="btn-conv" style="flex:1; height:40px; font-size:12px;" disabled>Convert →</button>
     </footer>
   </div>
 
@@ -745,6 +741,43 @@
         <div class="confirm-acts">
           <button type="button" id="btn-reset-cancel" class="btn-sm" style="height:36px; padding:0 14px;">Cancel</button>
           <button type="button" id="btn-reset-confirm" class="btn-danger">Yes, Reset All</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- Save / Export Grade Modal (.cvgrade Default vs .cube Color-Only) -->
+  <div class="help-backdrop hidden" id="export-modal">
+    <div class="help-sheet">
+      <div class="help-hd">
+        <div>
+          <div class="help-title">Save / Export Color Grade</div>
+          <div class="help-tag">NAME &amp; FORMAT</div>
+        </div>
+        <button type="button" id="btn-exp-close" class="btn-sm">Close</button>
+      </div>
+      <div class="help-body" style="gap:12px;">
+        <div>
+          <div style="font-size:11px; font-weight:700; color:var(--muted); margin-bottom:5px;">Grade Name</div>
+          <input type="text" id="exp-grade-name" class="name-inp" style="width:100%;" placeholder="e.g. Midnight_Gloss_Grade">
+        </div>
+        <div>
+          <div style="font-size:11px; font-weight:700; color:var(--muted); margin-bottom:6px;">File Format (Default: .cvgrade)</div>
+          <div style="display:flex; flex-direction:column; gap:7px;" id="exp-fmt-group">
+            <button type="button" class="look-btn active" data-exp-fmt="cvgrade" style="border-color:var(--gold); background:var(--card-elev);">
+              .cvgrade — CV Grade (Default · Color + FX)
+              <span>Saves 33³ Color Grade + Sharpness, Clarity, Grain, Halation &amp; Vignette for Conversion Vault.</span>
+            </button>
+            <button type="button" class="look-btn" data-exp-fmt="cube">
+              .cube — External 3D LUT (Color Only · No FX)
+              <span style="color:#f59e0b;">Warning: .cube cannot store Sharpness, Clarity, Grain, Halation or Vignette—those FX will NOT be included.</span>
+            </button>
+          </div>
+        </div>
+        <div class="confirm-acts" style="display:flex; gap:8px;">
+          <button type="button" id="btn-exp-save-lib" class="btn-exp" style="flex:1; height:40px; font-size:11.5px;">Save to Library</button>
+          <button type="button" id="btn-exp-save-ext" class="btn-gen" style="flex:1; height:40px; font-size:11.5px;">Save &amp; Export</button>
         </div>
       </div>
     </div>
@@ -1108,11 +1141,14 @@
           const el = document.getElementById(id);
           if (!el) return;
           el.classList.toggle('locked-ui', locked);
+          el.classList.toggle('hidden', locked);
           if (el.tagName === 'BUTTON') el.disabled = locked;
           el.querySelectorAll('input, select, button').forEach(ctrl => {
             if (!ctrl.classList.contains('q-btn')) ctrl.disabled = locked;
           });
         });
+        const pickCard = document.getElementById('pick-card');
+        if (pickCard) pickCard.classList.toggle('hidden', !locked);
         document.getElementById('pv-stage').classList.toggle('active', !locked);
         document.getElementById('ts-pill').classList.toggle('hidden', locked || pickedIsPhoto);
         if (typeof syncCurveToolbar === 'function') syncCurveToolbar();
@@ -1662,33 +1698,36 @@
             '  float grain = uFx1.z;',
             '  float hal = uFx1.w;',
             '  if (sharp > 0.001) {',
-            '    vec3 n1 = gradeSample(vUv + vec2(uTexel.x, 0.0));',
-            '    vec3 n2 = gradeSample(vUv - vec2(uTexel.x, 0.0));',
-            '    vec3 n3 = gradeSample(vUv + vec2(0.0, uTexel.y));',
-            '    vec3 n4 = gradeSample(vUv - vec2(0.0, uTexel.y));',
-            '    vec3 blur1 = (n1 + n2 + n3 + n4) * 0.25;',
-            '    c = clamp(c + (c - blur1) * (sharp * 1.15), 0.0, 1.0);',
+            '    vec2 s1 = uTexel * 1.5;',
+            '    vec2 s2 = uTexel * 3.0;',
+            '    vec3 b1 = (gradeSample(vUv + vec2(s1.x, 0.0)) + gradeSample(vUv - vec2(s1.x, 0.0)) + gradeSample(vUv + vec2(0.0, s1.y)) + gradeSample(vUv - vec2(0.0, s1.y))) * 0.25;',
+            '    vec3 b2 = (gradeSample(vUv + vec2(s2.x, s2.y)) + gradeSample(vUv + vec2(-s2.x, s2.y)) + gradeSample(vUv + vec2(s2.x, -s2.y)) + gradeSample(vUv + vec2(-s2.x, -s2.y))) * 0.25;',
+            '    vec3 blurS = mix(b1, b2, 0.4);',
+            '    c = clamp(c + (c - blurS) * (sharp * 2.8), 0.0, 1.0);',
             '  }',
             '  if (clar > 0.001) {',
-            '    vec2 d = uTexel * 4.5;',
-            '    vec3 b = (gradeSample(vUv + vec2(d.x, d.y)) + gradeSample(vUv + vec2(-d.x, d.y)) + gradeSample(vUv + vec2(d.x, -d.y)) + gradeSample(vUv + vec2(-d.x, -d.y))) * 0.25;',
+            '    vec2 d1 = uTexel * 7.5;',
+            '    vec2 d2 = uTexel * 15.0;',
+            '    vec3 b1 = (gradeSample(vUv + vec2(d1.x, d1.y)) + gradeSample(vUv + vec2(-d1.x, d1.y)) + gradeSample(vUv + vec2(d1.x, -d1.y)) + gradeSample(vUv + vec2(-d1.x, -d1.y))) * 0.25;',
+            '    vec3 b2 = (gradeSample(vUv + vec2(d2.x, 0.0)) + gradeSample(vUv - vec2(d2.x, 0.0)) + gradeSample(vUv + vec2(0.0, d2.y)) + gradeSample(vUv - vec2(0.0, d2.y))) * 0.25;',
+            '    vec3 b = (b1 + b2) * 0.5;',
             '    float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));',
             '    float midMask = 1.0 - abs(lum * 2.0 - 1.0);',
-            '    c = clamp(c + (c - b) * (clar * 0.85 * (0.35 + 0.65 * midMask)), 0.0, 1.0);',
+            '    c = clamp(c + (c - b) * (clar * 2.1 * (0.45 + 0.55 * midMask)), 0.0, 1.0);',
             '  }',
             '  if (hal > 0.001) {',
-            '    vec2 dh = uTexel * 5.0;',
+            '    vec2 dh = uTexel * 9.0;',
             '    vec3 hb = (gradeSample(vUv + vec2(dh.x, 0.0)) + gradeSample(vUv - vec2(dh.x, 0.0)) + gradeSample(vUv + vec2(0.0, dh.y)) + gradeSample(vUv - vec2(0.0, dh.y))) * 0.25;',
-            '    float hl = smoothstep(0.62, 1.0, dot(hb, vec3(0.2126, 0.7152, 0.0722)));',
-            '    c = clamp(c + vec3(1.0, 0.34, 0.12) * (hl * hal * 0.45), 0.0, 1.0);',
+            '    float hl = smoothstep(0.55, 0.98, dot(hb, vec3(0.2126, 0.7152, 0.0722)));',
+            '    c = clamp(c + vec3(1.0, 0.34, 0.12) * (hl * hal * 0.85), 0.0, 1.0);',
             '  }',
             '  if (grain > 0.001) {',
             '    float rnd = fract(sin(dot(vUv * 1920.0, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;',
-            '    c = clamp(c + vec3(rnd * grain * 0.14), 0.0, 1.0);',
+            '    c = clamp(c + vec3(rnd * grain * 0.26), 0.0, 1.0);',
             '  }',
             '  if (uVignette > 0.001) {',
             '    float dist = length((vUv - 0.5) * vec2(1.15, 1.0));',
-            '    float vig = 1.0 - smoothstep(0.28, 0.92, dist) * (uVignette * 0.85);',
+            '    float vig = 1.0 - smoothstep(0.25, 0.90, dist) * (uVignette * 0.95);',
             '    c *= vig;',
             '  }',
             '  gl_FragColor = vec4(c, 1.0);',
@@ -2666,17 +2705,13 @@
         if (pickCard) pickCard.classList.add('hidden');
         const changeBtn = document.getElementById('btn-change-file');
         if (changeBtn) changeBtn.classList.remove('hidden');
-        // Reset all grading controls & Base LUT cleanly so every newly selected file starts untouched
+        const hadPreviousFile = studioUnlocked;
         holdOrig = false;
-        selLut.value = 'none';
-        lutCache.clear();
-        resetAllGrade();
-        const nameInp = document.getElementById('inp-lut-name');
-        if (nameInp) nameInp.value = '';
         setStudioLocked(false);
         applyMediaModeUi(isImg);
         haptic('confirm');
         loadFrame(isImg ? 0 : 1000);
+        if (hadPreviousFile) toast('Switched file (adjustments kept) ✓');
         requestAnimationFrame(syncScrollbar);
       }
       window.onVaultFilesPicked = function (payload) {
@@ -2712,7 +2747,6 @@
         selectedCurveIdx = -1;
         HSL_BANDS.forEach(b => { hsl[b.k] = { h: 0, s: 0, l: 0 }; });
         saveMode = 'color_fx';
-        document.querySelectorAll('[data-save-mode]').forEach(p => p.classList.toggle('active', p.getAttribute('data-save-mode') === 'color_fx'));
         syncAllControlsUi();
       }
 
@@ -2899,66 +2933,76 @@
         inp.click();
       });
 
-      document.getElementById('fx-mode-row').addEventListener('click', (e) => {
-        const b = e.target.closest('[data-save-mode]');
-        if (!b || !studioUnlocked) return;
-        saveMode = b.getAttribute('data-save-mode') || 'color_fx';
-        document.querySelectorAll('[data-save-mode]').forEach(p => p.classList.toggle('active', p === b));
-        const note = document.getElementById('fx-mode-note');
-        if (note) {
-          if (saveMode === 'color_only') note.textContent = 'Color Only: spatial FX disabled. Compatible with both .cvgrade and external .cube.';
-          else if (saveMode === 'fx_only') note.textContent = 'FX Only: keeps original colors and saves only Sharpness, Clarity, Grain, Halation & Vignette (.cvgrade).';
-          else note.textContent = '.cvgrade saves both 33³ Color LUT and Spatial FX for Conversion Vault. External .cube exports Color Only.';
-        }
+      let exportFmtChoice = 'cvgrade';
+      let lastSavedGradeName = '';
+      const exportModal = document.getElementById('export-modal');
+      const expNameInp = document.getElementById('exp-grade-name');
+      const closeExportModal = () => { if (exportModal) exportModal.classList.add('hidden'); };
+
+      document.getElementById('exp-fmt-group').addEventListener('click', (e) => {
+        const b = e.target.closest('[data-exp-fmt]');
+        if (!b) return;
+        exportFmtChoice = b.getAttribute('data-exp-fmt') || 'cvgrade';
+        document.querySelectorAll('[data-exp-fmt]').forEach(el => {
+          const on = el === b;
+          el.classList.toggle('active', on);
+          el.style.borderColor = on ? 'var(--gold)' : 'var(--border-strong)';
+          el.style.background = on ? 'var(--card-elev)' : 'var(--card)';
+        });
         haptic('tap');
-        scheduleRender();
       });
 
+      document.getElementById('btn-export-grade').addEventListener('click', () => {
+        if (!studioUnlocked) return;
+        haptic('tap');
+        if (expNameInp && !expNameInp.value.trim()) {
+          expNameInp.value = lastSavedGradeName || 'CV_Custom_Grade';
+        }
+        if (exportModal) exportModal.classList.remove('hidden');
+      });
+      document.getElementById('btn-exp-close').addEventListener('click', () => { haptic('tap'); closeExportModal(); });
+      if (exportModal) exportModal.addEventListener('click', (e) => { if (e.target === exportModal) closeExportModal(); });
+
       function buildCvGradePayload(rawName) {
-        const includeColor = saveMode !== 'fx_only';
-        const includeFx = saveMode !== 'color_only';
         return {
           format: 'cv_grade_v1',
           name: rawName,
-          mode: saveMode,
-          cube: includeColor ? buildCubeText(rawName, 33) : '',
-          fx: includeFx ? {
+          mode: 'color_fx',
+          cube: buildCubeText(rawName, 33),
+          fx: {
             sharpness: +(vals.sharpness || 0).toFixed(3),
             clarity: +(vals.clarity || 0).toFixed(3),
             grain: +(vals.grain || 0).toFixed(3),
             halation: +(vals.halation || 0).toFixed(3),
             vignette: +(vals.vignette || 0).toFixed(3)
-          } : { sharpness: 0, clarity: 0, grain: 0, halation: 0, vignette: 0 }
+          }
         };
       }
 
-      function saveCurrentGrade(exportExt, thenConvert) {
-        if (!studioUnlocked) return;
-        const rawName = (document.getElementById('inp-lut-name').value || 'CV_Custom_Grade').trim();
-        if (exportExt === 'cube') {
-          if (saveMode === 'fx_only') {
-            toast('FX-only grades cannot export as .cube (no color LUT). Use .cvgrade instead.');
-            return;
-          }
-          const cubeText = buildCubeText(rawName, 33);
+      function executeSaveOrExport(fmt, alsoExportToStorage, rawName, thenConvert) {
+        const cleanName = (rawName || 'CV_Custom_Grade').trim() || 'CV_Custom_Grade';
+        lastSavedGradeName = cleanName;
+        if (fmt === 'cube') {
+          const cubeText = buildCubeText(cleanName, 33);
           if (window.AndroidBridge && typeof window.AndroidBridge.saveGeneratedLut === 'function') {
-            const res = JSON.parse(window.AndroidBridge.saveGeneratedLut(rawName + '.cube', cubeText) || '{}');
+            const res = JSON.parse(window.AndroidBridge.saveGeneratedLut(cleanName + '.cube', cubeText) || '{}');
             if (res && res.ok) {
-              haptic('confirm'); refreshLutList();
-              if (typeof window.AndroidBridge.exportGradeToStorage === 'function') {
+              haptic('confirm'); refreshLutList(); closeExportModal();
+              if (alsoExportToStorage && typeof window.AndroidBridge.exportGradeToStorage === 'function') {
                 const er = JSON.parse(window.AndroidBridge.exportGradeToStorage(res.id, 'cube') || '{}');
-                toast(er && er.ok ? ('Exported Color-Only LUTs/' + er.name + ' ✓') : ('Saved .cube ✓'));
-              } else { toast('Saved .cube ✓'); }
-            } else { toast((res && res.error) || 'Export failed'); }
+                toast(er && er.ok ? ('Saved + Exported LUTs/' + er.name + ' (Color Only) ✓') : ('Saved .cube (Color Only) ✓'));
+              } else {
+                toast('Saved "' + res.name + '" (.cube · Color Only) ✓');
+              }
+            } else { toast((res && res.error) || 'Save failed'); }
           }
           return;
         }
-        const payload = buildCvGradePayload(rawName);
-        const jsonText = JSON.stringify(payload, null, 2);
+        const jsonText = JSON.stringify(buildCvGradePayload(cleanName), null, 2);
         if (window.AndroidBridge && typeof window.AndroidBridge.saveCvGrade === 'function') {
-          const res = JSON.parse(window.AndroidBridge.saveCvGrade(rawName + '.cvgrade', jsonText) || '{}');
+          const res = JSON.parse(window.AndroidBridge.saveCvGrade(cleanName + '.cvgrade', jsonText) || '{}');
           if (res && res.ok) {
-            haptic('confirm'); refreshLutList();
+            haptic('confirm'); refreshLutList(); closeExportModal();
             if (thenConvert) {
               try {
                 localStorage.setItem('cv_direct_grade_handoff', JSON.stringify({
@@ -2971,27 +3015,34 @@
               }
               return;
             }
-            if (exportExt === 'cvgrade' && typeof window.AndroidBridge.exportGradeToStorage === 'function') {
+            if (alsoExportToStorage && typeof window.AndroidBridge.exportGradeToStorage === 'function') {
               const er = JSON.parse(window.AndroidBridge.exportGradeToStorage(res.id, 'cvgrade') || '{}');
               toast(er && er.ok ? ('Saved + Exported LUTs/' + er.name + ' ✓') : ('Saved .cvgrade ✓'));
             } else {
-              toast('Saved "' + res.name + '" (.cvgrade) ✓');
+              toast('Saved "' + res.name + '" (.cvgrade · Color + FX) ✓');
             }
           } else { toast((res && res.error) || 'Save failed'); }
         } else {
           try {
             const bl = new Blob([jsonText], { type: 'application/json' });
             const a = document.createElement('a');
-            a.href = URL.createObjectURL(bl); a.download = rawName + '.cvgrade'; a.click();
-            haptic('confirm'); toast('Saved ' + rawName + '.cvgrade ✓');
+            a.href = URL.createObjectURL(bl); a.download = cleanName + '.cvgrade'; a.click();
+            haptic('confirm'); closeExportModal(); toast('Saved ' + cleanName + '.cvgrade ✓');
           } catch (_) { toast('Save failed'); }
         }
       }
 
-      document.getElementById('btn-save-cube').addEventListener('click', () => saveCurrentGrade('', false));
-      document.getElementById('btn-export-cube').addEventListener('click', () => saveCurrentGrade('cube', false));
-      document.getElementById('btn-export-cvgrade').addEventListener('click', () => saveCurrentGrade('cvgrade', false));
-      document.getElementById('btn-direct-convert').addEventListener('click', () => saveCurrentGrade('', true));
+      document.getElementById('btn-exp-save-lib').addEventListener('click', () => {
+        executeSaveOrExport(exportFmtChoice, false, expNameInp ? expNameInp.value : '', false);
+      });
+      document.getElementById('btn-exp-save-ext').addEventListener('click', () => {
+        executeSaveOrExport(exportFmtChoice, true, expNameInp ? expNameInp.value : '', false);
+      });
+      document.getElementById('btn-direct-convert').addEventListener('click', () => {
+        if (!studioUnlocked) return;
+        const nm = (expNameInp && expNameInp.value.trim()) || lastSavedGradeName || 'CV_Direct_Grade';
+        executeSaveOrExport('cvgrade', false, nm, true);
+      });
       document.getElementById('btn-back').addEventListener('click', () => {
         haptic('tap');
         if (window.AndroidBridge && typeof window.AndroidBridge.navigate === 'function') {

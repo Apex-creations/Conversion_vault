@@ -3661,6 +3661,65 @@
       refreshBackupCmCount();
       updateBackupSelectionBadge();
 
+      const bSepImpPresets = document.getElementById('btn-sep-imp-presets');
+      const bSepExpPresets = document.getElementById('btn-sep-exp-presets');
+      const bSepImpGrades = document.getElementById('btn-sep-imp-grades');
+      const bSepExpGrades = document.getElementById('btn-sep-exp-grades');
+
+      function exportOnlyCategory(cat) {
+        const incP = cat === 'presets';
+        const incL = cat === 'grades';
+        const bundle = {
+          format: 'conversion_vault_backup_v1',
+          exportedAt: new Date().toISOString(),
+          included: { settings: false, presets: incP, customLuts: incL, workflows: false, customModules: false }
+        };
+        if (incP) {
+          let prArr = [];
+          try { if (hasBridge && typeof window.AndroidBridge.getPresets === 'function') prArr = JSON.parse(window.AndroidBridge.getPresets(false) || '[]'); } catch (_) {}
+          bundle.presets = Array.isArray(prArr) ? prArr : [];
+        }
+        if (incL) {
+          let lutArr = [];
+          try { if (hasBridge && typeof window.AndroidBridge.exportCustomLutsBackupJson === 'function') lutArr = JSON.parse(window.AndroidBridge.exportCustomLutsBackupJson() || '[]'); } catch (_) {}
+          bundle.customLuts = Array.isArray(lutArr) ? lutArr : [];
+        }
+        const nowD = new Date();
+        const dTag = String(nowD.getFullYear()) + String(nowD.getMonth() + 1).padStart(2, '0') + String(nowD.getDate()).padStart(2, '0');
+        const baseName = (incP ? 'conversion_vault_presets_' : 'conversion_vault_color_grades_') + dTag;
+        const label = incP ? 'Presets' : 'Color Grades';
+        const cnt = incP ? (bundle.presets ? bundle.presets.length : 0) : (bundle.customLuts ? bundle.customLuts.length : 0);
+        const safePayload = JSON.stringify(bundle, null, 2).replace(/<\/script/gi, '<\\/script');
+        const htmlStr = '<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+          + '<title>Conversion Vault ' + label + ' Backup (' + dTag + ')</title></head>'
+          + '<body style="background:#0b0c10;color:#f8fafc;font-family:sans-serif;padding:24px;"><h2>Conversion Vault ' + label + ' Backup</h2>'
+          + '<p>Exported ' + cnt + ' ' + label.toLowerCase() + ' on ' + bundle.exportedAt + '.</p>'
+          + '<script type="application/json" id="cv-vault-backup-data">' + safePayload + '<\/script></body></html>\n';
+        if (hasBridge && typeof window.AndroidBridge.exportVaultBackupHtml === 'function') {
+          try {
+            const res = JSON.parse(window.AndroidBridge.exportVaultBackupHtml(baseName, htmlStr) || '{}');
+            if (res && res.ok) { toast('Exported ' + label + ' → Backups/' + (res.name || (baseName + '.html'))); return; }
+          } catch (_) {}
+        }
+        try {
+          const blob = new Blob([htmlStr], { type: 'text/html' });
+          const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = baseName + '.html'; a.click();
+          toast('Exported ' + label + ' backup ✓');
+        } catch (_) { toast('Export failed'); }
+      }
+
+      function importOnlyCategory(cat) {
+        if (!inpVaultImp) return;
+        window.__cvSepImportCat = cat;
+        inpVaultImp.value = '';
+        inpVaultImp.click();
+      }
+
+      if (bSepExpPresets) bSepExpPresets.addEventListener('click', (e) => { e.preventDefault(); exportOnlyCategory('presets'); });
+      if (bSepExpGrades) bSepExpGrades.addEventListener('click', (e) => { e.preventDefault(); exportOnlyCategory('grades'); });
+      if (bSepImpPresets) bSepImpPresets.addEventListener('click', (e) => { e.preventDefault(); importOnlyCategory('presets'); });
+      if (bSepImpGrades) bSepImpGrades.addEventListener('click', (e) => { e.preventDefault(); importOnlyCategory('grades'); });
+
       if (bVaultExp) {
         bVaultExp.addEventListener('click', (e) => {
           e.preventDefault(); e.stopImmediatePropagation();
@@ -3810,11 +3869,13 @@
                 toast('Invalid Conversion Vault backup file');
                 return;
               }
-              const incSettings = !!(chkBakSettings && chkBakSettings.checked);
-              const incPresets = !!(chkBakPresets && chkBakPresets.checked);
-              const incLuts = !!(chkBakLuts && chkBakLuts.checked);
-              const incWorkflows = !!(chkBakWorkflows && chkBakWorkflows.checked);
-              const incCustomModules = !!(chkBakCustomModules && chkBakCustomModules.checked);
+              const sepCat = window.__cvSepImportCat || '';
+              window.__cvSepImportCat = '';
+              const incSettings = sepCat ? false : !!(chkBakSettings && chkBakSettings.checked);
+              const incPresets = sepCat ? (sepCat === 'presets') : !!(chkBakPresets && chkBakPresets.checked);
+              const incLuts = sepCat ? (sepCat === 'grades') : !!(chkBakLuts && chkBakLuts.checked);
+              const incWorkflows = sepCat ? false : !!(chkBakWorkflows && chkBakWorkflows.checked);
+              const incCustomModules = sepCat ? false : !!(chkBakCustomModules && chkBakCustomModules.checked);
               const restoredParts = [];
               const skippedMissing = [];
 

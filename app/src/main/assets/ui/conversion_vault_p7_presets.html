@@ -380,28 +380,28 @@
     }
     .btn-lut-hdr {
       padding: 7px 11px; border-radius: 9px;
-      border: 1px solid rgba(56, 189, 248, 0.55);
-      background: rgba(14, 165, 233, 0.16);
-      color: #38bdf8;
+      border: 1px solid rgba(16, 185, 129, 0.52);
+      background: var(--emerald-soft);
+      color: var(--emerald);
       font-family: var(--mono); font-size: 11px; font-weight: 800;
       cursor: pointer; white-space: nowrap; flex-shrink: 0;
       display: inline-flex; align-items: center; gap: 5px;
     }
     [data-theme="light"] .btn-lut-hdr {
-      background: rgba(14, 165, 233, 0.12);
-      border-color: rgba(2, 132, 199, 0.45);
-      color: #0284c7;
+      background: rgba(16, 185, 129, 0.12);
+      border-color: rgba(5, 150, 105, 0.45);
+      color: #059669;
     }
     .lut-sec-lbl {
       font-family: var(--mono); font-size: 10px; font-weight: 800;
       text-transform: uppercase; letter-spacing: 0.06em;
-      color: #38bdf8; padding: 6px 2px 4px; border-bottom: 1px solid var(--border);
+      color: var(--emerald); padding: 6px 2px 4px; border-bottom: 1px solid var(--border);
     }
-    [data-theme="light"] .lut-sec-lbl { color: #0284c7; }
+    [data-theme="light"] .lut-sec-lbl { color: #059669; }
     .lut-item-card {
       display: flex; flex-direction: column; gap: 8px;
       background: var(--card); border: 1px solid var(--border);
-      border-left: 3px solid #38bdf8;
+      border-left: 3px solid var(--emerald);
       border-radius: 10px; padding: 10px 12px;
     }
     .lut-item-top {
@@ -414,10 +414,10 @@
     .lut-item-badge {
       font-family: var(--mono); font-size: 9.5px; font-weight: 800;
       padding: 2px 7px; border-radius: 999px; flex-shrink: 0;
-      background: rgba(56, 189, 248, 0.14); color: #38bdf8;
-      border: 1px solid rgba(56, 189, 248, 0.35);
+      background: var(--emerald-soft); color: var(--emerald);
+      border: 1px solid rgba(16, 185, 129, 0.38);
     }
-    [data-theme="light"] .lut-item-badge { color: #0284c7; }
+    [data-theme="light"] .lut-item-badge { color: #059669; }
     .lut-item-acts {
       display: flex; flex-wrap: wrap; gap: 6px;
     }
@@ -711,7 +711,7 @@
                 <div class="tpl-badges">
                   <span class="cat-pill ${catCls}">${catIcon}<span>${catLbl}</span></span>
                   <span class="orig-pill ${t.origin === 'saved' ? 'saved' : ''}">${t.origin === 'saved' ? 'SAVED' : 'BUILT-IN'}</span>
-                  ${(isVid && t.cfg && t.cfg.lut && t.cfg.lut !== 'none') ? `<span class="orig-pill" style="background:rgba(56,189,248,0.14); border-color:rgba(56,189,248,0.5); color:#38bdf8;">${String(t.cfg.lut).endsWith(".cvgrade") ? "CV Grade: " : "LUT: "}${resolvePresetLutLabel(t.cfg.lut)}</span>` : ''}
+                  ${(isVid && t.cfg && t.cfg.lut && t.cfg.lut !== 'none') ? `<span class="orig-pill" style="background:var(--surface); border-color:var(--border-strong); color:var(--text-muted); border-left:2px solid var(--emerald);">Grade: ${resolvePresetLutLabel(t.cfg.lut)}</span>` : ''}
                 </div>
                 <div class="tpl-name">${t.name}</div>
                 <div class="tpl-desc">${t.desc}</div>
@@ -2048,32 +2048,55 @@
   </script>
   <script src="vault-bridge.js"></script>
 
-  <!-- Separated 3D LUT (.cube) Common Library Modal -->
-  <div class="modal-backdrop hidden" id="lut-lib-modal" role="dialog" aria-modal="true" aria-label="3D LUT Library">
+  <!-- Color Grade Library Modal -->
+  <div class="modal-backdrop hidden" id="lut-lib-modal" role="dialog" aria-modal="true" aria-label="Color Grade Library">
     <div class="modal-sheet">
-      <div class="modal-head">
-        <div class="modal-title" style="display:flex; align-items:center; gap:7px; color:#38bdf8;">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
-          <span>Color Grade Library (.cvgrade / .cube)</span>
+      <div class="modal-head" style="gap:8px;">
+        <div class="modal-title" style="display:flex; align-items:center; gap:7px; color:var(--emerald); flex:1; min-width:0; font-size:14px; line-height:1.25;">
+          <svg width="16" height="16" style="flex-shrink:0;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+          <span style="white-space:normal;">Color Grade Library</span>
         </div>
-        <div style="display:flex; align-items:center; gap:6px;">
-          <button type="button" id="btn-lut-lib-import" class="btn-lut-hdr" style="padding:5px 10px; font-size:10.5px;">+ Import .cvgrade / .cube</button>
+        <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+          <button type="button" id="btn-lut-lib-import" class="btn-lut-hdr" style="padding:5px 10px; font-size:10.5px;">+ Import</button>
           <button type="button" id="btn-lut-lib-close" class="modal-close">×</button>
         </div>
       </div>
       <div class="modal-body" id="lut-lib-body" style="display:flex; flex-direction:column; gap:10px;">
-        <div style="font-size:11.5px; color:var(--muted);">Synced across Single File, Batch, Presets &amp; HTML Modules. Deleting a LUT also removes its exported .cube from File Manager.</div>
-        <div id="lut-sel-bar" style="display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap; padding:6px 8px; background:var(--input); border:1px solid var(--border); border-radius:8px;">
-          <div style="display:flex; align-items:center; gap:7px;">
-            <button type="button" id="btn-lut-sel-all" class="lut-act-btn">Select All</button>
-            <span id="lbl-lut-sel-cnt" style="font-family:var(--mono); font-size:10px; color:var(--muted);">0 selected</span>
-          </div>
-          <div style="display:flex; align-items:center; gap:5px;">
-            <button type="button" id="btn-lut-exp-sel" class="lut-act-btn" style="border-color:rgba(16,185,129,0.5); color:var(--emerald);">Export Selected</button>
-            <button type="button" id="btn-lut-del-sel" class="lut-act-btn" style="border-color:rgba(219,10,64,0.5); color:#fda4af;">Delete Selected</button>
+        <div style="font-size:11.5px; color:var(--muted);">Synced across Single File, Batch, Presets &amp; CV Grade Studio.</div>
+        <div id="lut-lib-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Export Color Grade Format Modal (.cvgrade Default vs .cube Color Only) -->
+  <div class="modal-backdrop hidden" id="lut-export-modal" role="dialog" aria-modal="true" aria-label="Export Color Grade">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <div class="modal-title" style="color:var(--emerald);">Export Color Grade</div>
+        <button type="button" id="btn-lut-exp-close" class="modal-close">×</button>
+      </div>
+      <div class="modal-body" style="display:flex; flex-direction:column; gap:12px;">
+        <div>
+          <div style="font-size:11px; font-weight:700; color:var(--muted); margin-bottom:5px;">File Name</div>
+          <input type="text" id="inp-lut-exp-name" style="width:100%; height:38px; padding:0 10px; border-radius:9px; border:1px solid var(--border-strong); background:var(--input); color:var(--text); font-family:var(--mono); font-size:12px;" placeholder="Enter grade name">
+        </div>
+        <div>
+          <div style="font-size:11px; font-weight:700; color:var(--muted); margin-bottom:6px;">File Format (Default: .cvgrade)</div>
+          <div id="lut-exp-fmt-group" style="display:flex; flex-direction:column; gap:7px;">
+            <button type="button" class="lut-act-btn active" data-lut-exp-fmt="cvgrade" style="text-align:left; padding:9px 11px; border-color:var(--emerald); background:var(--emerald-soft); color:var(--text);">
+              <div style="font-weight:800; font-size:11.5px; color:var(--emerald);">.cvgrade — CV Grade (Default · Color + FX)</div>
+              <div style="font-size:10.5px; color:var(--muted); margin-top:2px; font-family:inherit; font-weight:500;">Includes 33³ Color Grade and any Spatial FX (Sharpness, Clarity, Grain, Halation &amp; Vignette).</div>
+            </button>
+            <button type="button" class="lut-act-btn" data-lut-exp-fmt="cube" style="text-align:left; padding:9px 11px;">
+              <div style="font-weight:800; font-size:11.5px; color:var(--text);">.cube — External 3D LUT (Color Only · No FX)</div>
+              <div style="font-size:10.5px; color:#f59e0b; margin-top:2px; font-family:inherit; font-weight:500;">Warning: .cube files do NOT include Spatial FX settings—only 3D RGB color is exported.</div>
+            </button>
           </div>
         </div>
-        <div id="lut-lib-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+        <div style="display:flex; gap:8px; justify-content:flex-end;">
+          <button type="button" id="btn-lut-exp-cancel" class="lut-act-btn" style="padding:8px 14px;">Cancel</button>
+          <button type="button" id="btn-lut-exp-confirm" class="btn-lut-hdr" style="padding:8px 16px;">Export</button>
+        </div>
       </div>
     </div>
   </div>
@@ -2084,56 +2107,77 @@
       const btnClose = document.getElementById('btn-lut-lib-close');
       const btnImport = document.getElementById('btn-lut-lib-import');
       const listEl = document.getElementById('lut-lib-list');
-      const btnSelAll = document.getElementById('btn-lut-sel-all');
-      const lblSelCnt = document.getElementById('lbl-lut-sel-cnt');
-      const btnExpSel = document.getElementById('btn-lut-exp-sel');
-      const btnDelSel = document.getElementById('btn-lut-del-sel');
-      const selLutIds = new Set();
+      const expModal = document.getElementById('lut-export-modal');
+      const expClose = document.getElementById('btn-lut-exp-close');
+      const expCancel = document.getElementById('btn-lut-exp-cancel');
+      const expConfirm = document.getElementById('btn-lut-exp-confirm');
+      const expNameInp = document.getElementById('inp-lut-exp-name');
+      const expFmtGroup = document.getElementById('lut-exp-fmt-group');
+      let pendingExportId = '';
+      let pendingExportFmt = 'cvgrade';
       if (!btnOpen || !modal || !listEl) return;
-
-      function updateLutSelBar(customList) {
-        const valid = new Set(customList.map(x => String(x.id)));
-        Array.from(selLutIds).forEach(id => { if (!valid.has(id)) selLutIds.delete(id); });
-        if (lblSelCnt) lblSelCnt.textContent = selLutIds.size + ' selected';
-        if (btnSelAll) btnSelAll.textContent = (customList.length > 0 && selLutIds.size === customList.length) ? 'Unselect All' : 'Select All';
-      }
 
       function notify(msg) { if (typeof showToast === 'function') showToast(msg); }
       function esc(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
       function fmtKb(b) { return b > 0 ? ((b / 1024).toFixed(0) + ' KB') : 'Built-in'; }
 
+      function setExpFmt(fmt) {
+        pendingExportFmt = fmt || 'cvgrade';
+        if (!expFmtGroup) return;
+        expFmtGroup.querySelectorAll('[data-lut-exp-fmt]').forEach(el => {
+          const on = el.getAttribute('data-lut-exp-fmt') === pendingExportFmt;
+          el.classList.toggle('active', on);
+          el.style.borderColor = on ? 'var(--emerald)' : 'var(--border-strong)';
+          el.style.background = on ? 'var(--emerald-soft)' : 'transparent';
+        });
+      }
+      if (expFmtGroup) {
+        expFmtGroup.addEventListener('click', (e) => {
+          const b = e.target.closest('[data-lut-exp-fmt]');
+          if (b) setExpFmt(b.getAttribute('data-lut-exp-fmt'));
+        });
+      }
+      function closeExpModal() { if (expModal) expModal.classList.add('hidden'); pendingExportId = ''; }
+      if (expClose) expClose.addEventListener('click', closeExpModal);
+      if (expCancel) expCancel.addEventListener('click', closeExpModal);
+      if (expModal) expModal.addEventListener('click', (e) => { if (e.target === expModal) closeExpModal(); });
+      if (expConfirm) {
+        expConfirm.addEventListener('click', () => {
+          if (!pendingExportId) return;
+          const nm = expNameInp ? expNameInp.value.trim() : '';
+          let r = null;
+          if (window.AndroidBridge && typeof window.AndroidBridge.exportGradeAs === 'function') {
+            try { r = JSON.parse(window.AndroidBridge.exportGradeAs(String(pendingExportId), String(pendingExportFmt), nm) || '{}'); } catch (_) {}
+          } else if (window.VaultLuts) {
+            r = window.VaultLuts.exportToStorage(pendingExportId, pendingExportFmt);
+          }
+          closeExpModal();
+          notify(r && r.ok ? ('Exported to LUTs/' + (r.name || 'grade') + ' ✓') : ((r && r.error) || 'Export failed'));
+        });
+      }
+
       function renderLutLib() {
         const all = (window.VaultLuts && window.VaultLuts.list()) || [];
         const built = all.filter(x => x.isBuiltIn || x.group === 'builtin');
-        const gen = all.filter(x => !x.isBuiltIn && (x.ext === 'cvgrade' || x.group === 'cvgrade'));
-        const imp = all.filter(x => !x.isBuiltIn && x.ext !== 'cvgrade' && x.group !== 'cvgrade');
-        const customCount = gen.length + imp.length;
+        const custom = all.filter(x => !x.isBuiltIn && x.group !== 'builtin');
         const span = btnOpen.querySelector('span');
         if (span) span.textContent = 'Color Grade (' + all.length + ')';
 
         let html = '';
-        function renderGroup(title, items, badgeLabel) {
+        function renderGroup(title, items) {
           if (!items.length) return;
           html += '<div class="lut-sec-lbl">' + esc(title) + ' (' + items.length + ')</div>';
           items.forEach(item => {
-            const chkHtml = !item.isBuiltIn
-              ? ('<input type="checkbox" data-lut-chk="' + esc(item.id) + '"' + (selLutIds.has(String(item.id)) ? ' checked' : '') + ' style="accent-color:#38bdf8; width:15px; height:15px; flex-shrink:0;">')
-              : '';
-            const isCv = item.ext === 'cvgrade' || item.group === 'cvgrade';
             const subInfo = item.fxSummary ? ('<div style="font-family:var(--mono); font-size:10px; color:var(--muted);">' + esc(item.fxSummary) + '</div>') : '';
-            const typeTag = item.isBuiltIn ? 'BUILT-IN' : (isCv ? (item.hasCube && item.hasFx ? 'CV GRADE · COLOR+FX' : (item.hasFx ? 'CV GRADE · FX' : 'CV GRADE')) : 'CUBE LUT');
+            const badgeText = item.isBuiltIn ? 'BUILT-IN' : fmtKb(item.sizeBytes || 0);
             html += '<div class="lut-item-card">'
               + '<div class="lut-item-top">'
-              + '<div style="display:flex; align-items:center; gap:7px; min-width:0; flex:1;">' + chkHtml + '<div class="lut-item-name">' + esc(item.name) + '</div></div>'
-              + '<span class="lut-item-badge">' + esc(typeTag) + ' · ' + esc(fmtKb(item.sizeBytes || 0)) + '</span>'
+              + '<div class="lut-item-name">' + esc(item.name) + '</div>'
+              + '<span class="lut-item-badge">' + esc(badgeText) + '</span>'
               + '</div>' + subInfo;
             if (!item.isBuiltIn) {
-              const expBtns = isCv
-                ? ('<button type="button" class="lut-act-btn" data-lut-act="export-cvgrade" data-lut-id="' + esc(item.id) + '" style="border-color:rgba(16,185,129,0.5); color:var(--emerald);">Export .cvgrade</button>'
-                  + (item.hasCube ? ('<button type="button" class="lut-act-btn" data-lut-act="export-cube" data-lut-id="' + esc(item.id) + '">Export .cube</button>') : ''))
-                : ('<button type="button" class="lut-act-btn" data-lut-act="export" data-lut-id="' + esc(item.id) + '" style="border-color:rgba(16,185,129,0.5); color:var(--emerald);">Export .cube</button>');
               html += '<div class="lut-item-acts">'
-                + expBtns
+                + '<button type="button" class="lut-act-btn" data-lut-act="export" data-lut-id="' + esc(item.id) + '" data-lut-name="' + esc(item.name) + '" style="border-color:rgba(16,185,129,0.5); color:var(--emerald);">Export</button>'
                 + '<button type="button" class="lut-act-btn" data-lut-act="rename" data-lut-id="' + esc(item.id) + '" data-lut-name="' + esc(item.name) + '">Rename</button>'
                 + '<button type="button" class="lut-act-btn" data-lut-act="delete" data-lut-id="' + esc(item.id) + '" style="border-color:rgba(219,10,64,0.5); color:#fda4af;">Delete</button>'
                 + '</div>';
@@ -2141,14 +2185,12 @@
             html += '</div>';
           });
         }
-        renderGroup('CV Grades (.cvgrade · Color + FX)', gen, 'CV Grade');
-        renderGroup('Custom & Imported LUTs (.cube)', imp, 'Cube');
-        renderGroup('Built-in Log → Rec.709 (.cube)', built, 'Built-in');
-        if (!customCount) {
-          html = '<div style="font-size:11.5px; color:var(--muted); padding:8px 10px; border:1px dashed var(--border-strong); border-radius:8px;">No custom .cube LUTs yet. Tap <strong>+ Import .cube</strong> above or create one in your Cube Generator module.</div>' + html;
+        renderGroup('Saved Color Grades', custom);
+        renderGroup('Built-in Log → Rec.709', built);
+        if (!custom.length) {
+          html = '<div style="font-size:11.5px; color:var(--muted); padding:8px 10px; border:1px dashed var(--border-strong); border-radius:8px;">No saved color grades yet. Tap <strong>+ Import</strong> above or create one in CV Grade Studio.</div>' + html;
         }
         listEl.innerHTML = html;
-        updateLutSelBar(gen.concat(imp));
       }
 
       btnOpen.addEventListener('click', () => { renderLutLib(); modal.classList.remove('hidden'); });
@@ -2168,9 +2210,9 @@
               window.VaultLuts.importCubeFile(f, (res) => {
                 if (res && res.ok) {
                   renderLutLib();
-                  notify('Imported LUT: ' + (res.name || f.name) + ' ✓');
+                  notify('Imported Color Grade: ' + (res.name || f.name) + ' ✓');
                 } else {
-                  notify((res && res.error) || 'Invalid .cube file');
+                  notify((res && res.error) || 'Invalid color grade file');
                 }
               });
             }
@@ -2185,76 +2227,31 @@
         if (!btn || !window.VaultLuts) return;
         const act = btn.getAttribute('data-lut-act');
         const id = btn.getAttribute('data-lut-id');
-        if (act === 'export' || act === 'export-cvgrade' || act === 'export-cube') {
-          const reqExt = act === 'export-cube' ? 'cube' : (act === 'export-cvgrade' ? 'cvgrade' : '');
-          const r = window.VaultLuts.exportToStorage(id, reqExt);
-          notify(r && r.ok ? ('Exported to LUTs/' + (r.name || 'grade') + ' ✓') : ((r && r.error) || 'Export failed'));
+        if (act === 'export') {
+          pendingExportId = id;
+          if (expNameInp) expNameInp.value = btn.getAttribute('data-lut-name') || 'Color_Grade';
+          setExpFmt('cvgrade');
+          if (expModal) expModal.classList.remove('hidden');
         } else if (act === 'rename') {
           const cur = btn.getAttribute('data-lut-name') || '';
-          const next = window.prompt('Rename .cube LUT:', cur);
+          const next = window.prompt('Rename Color Grade:', cur);
           if (next && next.trim()) {
             const r = window.VaultLuts.rename(id, next.trim());
-            if (r && r.ok) { renderLutLib(); notify('Renamed LUT ✓'); }
+            if (r && r.ok) { renderLutLib(); notify('Renamed Color Grade ✓'); }
             else notify((r && r.error) || 'Rename failed');
           }
         } else if (act === 'delete') {
           const r = window.VaultLuts.remove(id);
           if (r && r.ok) {
-            selLutIds.delete(String(id));
             renderLutLib();
             if (typeof render === 'function') render();
-            notify(r.deletedExternal > 0 ? 'Deleted LUT (app + File Manager)' : 'Deleted LUT');
+            notify(r.deletedExternal > 0 ? 'Deleted Color Grade (app + File Manager)' : 'Deleted Color Grade');
           } else notify((r && r.error) || 'Delete failed');
         }
       });
-
-      listEl.addEventListener('change', (e) => {
-        const chk = e.target && e.target.closest ? e.target.closest('[data-lut-chk]') : null;
-        if (!chk) return;
-        const id = String(chk.getAttribute('data-lut-chk') || '');
-        if (chk.checked) selLutIds.add(id); else selLutIds.delete(id);
-        const allCustom = ((window.VaultLuts && window.VaultLuts.list()) || []).filter(x => !x.isBuiltIn);
-        updateLutSelBar(allCustom);
-      });
-
-      if (btnSelAll) {
-        btnSelAll.addEventListener('click', () => {
-          const allCustom = ((window.VaultLuts && window.VaultLuts.list()) || []).filter(x => !x.isBuiltIn);
-          if (allCustom.length > 0 && selLutIds.size === allCustom.length) selLutIds.clear();
-          else allCustom.forEach(x => selLutIds.add(String(x.id)));
-          renderLutLib();
-        });
-      }
-      if (btnExpSel) {
-        btnExpSel.addEventListener('click', () => {
-          if (!selLutIds.size || !window.VaultLuts) { notify('Select at least one LUT first'); return; }
-          let okCnt = 0;
-          Array.from(selLutIds).forEach(id => {
-            const r = window.VaultLuts.exportToStorage(id);
-            if (r && r.ok) okCnt++;
-          });
-          notify(okCnt > 0 ? ('Exported ' + okCnt + ' LUT' + (okCnt === 1 ? '' : 's') + ' → LUTs/ ✓') : 'Export failed');
-        });
-      }
-      if (btnDelSel) {
-        btnDelSel.addEventListener('click', () => {
-          if (!selLutIds.size || !window.VaultLuts) { notify('Select at least one LUT first'); return; }
-          let delCnt = 0, extCnt = 0;
-          Array.from(selLutIds).forEach(id => {
-            const r = window.VaultLuts.remove(id);
-            if (r && r.ok) { delCnt++; extCnt += (r.deletedExternal || 0); }
-          });
-          selLutIds.clear();
-          renderLutLib();
-          if (typeof render === 'function') render();
-          notify('Deleted ' + delCnt + ' LUT' + (delCnt === 1 ? '' : 's') + (extCnt > 0 ? ' (app + File Manager)' : ''));
-        });
-      }
-
       renderLutLib();
       if (window.VaultLuts && window.VaultLuts.bindAutoSync) window.VaultLuts.bindAutoSync(renderLutLib);
     })();
   </script>
-
 </body>
 </html>

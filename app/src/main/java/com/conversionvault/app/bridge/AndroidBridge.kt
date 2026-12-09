@@ -4190,7 +4190,11 @@ class AndroidBridge(
     fun exportLutToStorage(lutId: String): String = exportGradeToStorage(lutId, "")
 
     @JavascriptInterface
-    fun exportGradeToStorage(lutId: String, requestedExt: String): String {
+    fun exportGradeToStorage(lutId: String, requestedExt: String): String =
+        exportGradeAs(lutId, requestedExt, "")
+
+    @JavascriptInterface
+    fun exportGradeAs(lutId: String, requestedExt: String, customName: String): String {
         return try {
             val lutRoot = ensureBundledLutsExtracted()
             val src = when {
@@ -4204,21 +4208,34 @@ class AndroidBridge(
             }
             if (!src.exists() || !src.isFile) return JSONObject().put("ok", false).put("error", "Grade not found").toString()
             val outDir = VaultStorageManager.getModuleDir(context, "LUTs")
+            val safeStem = customName.trim().replace(Regex("[^a-zA-Z0-9_-]"), "_").replace(Regex("_+"), "_").trim('_').take(48)
+                .ifBlank { src.nameWithoutExtension }
             val isSrcCvGrade = src.name.lowercase(Locale.US).endsWith(".cvgrade")
-            val wantCubeOnly = requestedExt.lowercase(Locale.US) == "cube"
+            val reqLow = requestedExt.lowercase(Locale.US)
+            val wantCubeOnly = reqLow == "cube"
+            val wantCvGrade = reqLow == "cvgrade"
             if (isSrcCvGrade && wantCubeOnly) {
                 val obj = parseCvGradeJson(src.readText())
                 val cubeText = obj?.optString("cube", "") ?: ""
                 if (!cubeText.contains("LUT_3D_SIZE", ignoreCase = true)) {
                     return JSONObject().put("ok", false).put("error", "This CV Grade is FX-only and has no Color .cube to export").toString()
                 }
-                val target = VaultStorageManager.resolveNonConflictingFile(outDir, src.nameWithoutExtension, "cube")
+                val target = VaultStorageManager.resolveNonConflictingFile(outDir, safeStem, "cube")
                 target.writeText(cubeText.replace("\r\n", "\n").replace("\r", "\n"))
                 try { MediaScannerConnection.scanFile(context, arrayOf(target.absolutePath), null, null) } catch (_: Throwable) {}
                 return JSONObject().put("ok", true).put("path", target.absolutePath).put("name", target.name).put("ext", "cube").toString()
             }
+            if (!isSrcCvGrade && wantCvGrade) {
+                val cubeText = src.readText().replace("\r\n", "\n").replace("\r", "\n")
+                val fxObj = JSONObject().put("sharpness", 0.0).put("clarity", 0.0).put("grain", 0.0).put("halation", 0.0).put("vignette", 0.0)
+                val cvObj = JSONObject().put("format", "cv_grade_v1").put("name", safeStem).put("mode", "color_only").put("cube", cubeText).put("fx", fxObj)
+                val target = VaultStorageManager.resolveNonConflictingFile(outDir, safeStem, "cvgrade")
+                target.writeText(cvObj.toString(2))
+                try { MediaScannerConnection.scanFile(context, arrayOf(target.absolutePath), null, null) } catch (_: Throwable) {}
+                return JSONObject().put("ok", true).put("path", target.absolutePath).put("name", target.name).put("ext", "cvgrade").toString()
+            }
             val outExt = if (isSrcCvGrade) "cvgrade" else "cube"
-            val target = VaultStorageManager.resolveNonConflictingFile(outDir, src.nameWithoutExtension, outExt)
+            val target = VaultStorageManager.resolveNonConflictingFile(outDir, safeStem, outExt)
             src.copyTo(target, overwrite = true)
             try { MediaScannerConnection.scanFile(context, arrayOf(target.absolutePath), null, null) } catch (_: Throwable) {}
             JSONObject().put("ok", true).put("path", target.absolutePath).put("name", target.name).put("ext", outExt).toString()

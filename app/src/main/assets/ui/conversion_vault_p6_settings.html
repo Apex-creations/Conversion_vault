@@ -853,10 +853,10 @@
             </div>
           </label>
           <label class="cap-row" style="cursor:pointer; align-items:center; gap:10px;">
-            <input type="checkbox" id="chk-bak-luts" checked style="accent-color:#38bdf8; width:16px; height:16px; flex-shrink:0;">
+            <input type="checkbox" id="chk-bak-luts" checked style="accent-color:var(--crimson); width:16px; height:16px; flex-shrink:0;">
             <div class="cap-l" style="flex:1; min-width:0;">
-              <span class="cap-name" style="color:#38bdf8;">CV Grades &amp; Custom LUTs</span>
-              <span class="cap-sub" id="lbl-bak-lut-sub">All saved .cvgrade (Color + FX) &amp; imported .cube files</span>
+              <span class="cap-name">Color Grades &amp; LUTs</span>
+              <span class="cap-sub" id="lbl-bak-lut-sub">All saved CV Grades (.cvgrade) &amp; imported .cube files</span>
             </div>
           </label>
           <label class="cap-row" style="cursor:pointer; align-items:center; gap:10px;">
@@ -882,8 +882,37 @@
         </div>
       </section>
 
+      <section class="set-card" aria-label="Separated Presets and Color Grades Backup">
+        <div>
+          <span class="toggle-title">Presets &amp; Color Grades (Separated)</span>
+          <span class="toggle-sub">Import or export Presets and Color Grades independently as .html backups</span>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:8px;">
+          <div class="cap-row" style="justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+            <div class="cap-l" style="flex:1; min-width:120px;">
+              <span class="cap-name">Presets</span>
+              <span class="cap-sub">Video, Audio &amp; Photo presets only</span>
+            </div>
+            <div style="display:flex; gap:6px;">
+              <button type="button" id="btn-sep-imp-presets" class="btn-sm">Import</button>
+              <button type="button" id="btn-sep-exp-presets" class="btn-sm" style="border-color:rgba(16,185,129,0.5); background:var(--emerald-soft); color:var(--emerald);">Export</button>
+            </div>
+          </div>
+          <div class="cap-row" style="justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+            <div class="cap-l" style="flex:1; min-width:120px;">
+              <span class="cap-name">Color Grades</span>
+              <span class="cap-sub">Saved Color Grades (.cvgrade &amp; .cube)</span>
+            </div>
+            <div style="display:flex; gap:6px;">
+              <button type="button" id="btn-sep-imp-grades" class="btn-sm">Import</button>
+              <button type="button" id="btn-sep-exp-grades" class="btn-sm" style="border-color:rgba(16,185,129,0.5); background:var(--emerald-soft); color:var(--emerald);">Export</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <div class="about-foot">
-        Conversion Vault v2.1.6 · FFmpeg 8.1 Full-GPL · Native Photo Engine · 100% Offline
+        Conversion Vault v2.2.2 · FFmpeg 8.1 Full-GPL · Native Photo Engine · 100% Offline
       </div>
     </main>
 

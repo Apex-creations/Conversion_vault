@@ -640,7 +640,7 @@
                 sel.value = res.id;
                 sel.dispatchEvent(new Event('change', { bubbles: true }));
               }
-              if (typeof global.showToast === 'function') global.showToast('Imported LUT: ' + (res.name || res.id) + ' ✓');
+              if (typeof global.showToast === 'function') global.showToast('Imported Color Grade: ' + (res.name || res.id) + ' ✓');
             } else {
               if (typeof global.showToast === 'function') global.showToast((res && res.error) ? res.error : 'Invalid .cube LUT file');
             }
