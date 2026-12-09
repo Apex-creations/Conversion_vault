@@ -177,7 +177,7 @@ object HardwareProfiler {
         if (raw.isBlank()) return ""
         val s = raw.lowercase(Locale.ROOT)
         // Strict token matching only — never guess opaque vendor integers
-        val m = Regex("(?:lp)?ddr\s*([345])\s*(x)?").find(s) ?: return ""
+        val m = Regex("""(?:lp)?ddr\s*([345])\s*(x)?""").find(s) ?: return ""
         val gen = m.groupValues[1]
         val hasX = m.groupValues[2] == "x"
         return when {
@@ -243,11 +243,11 @@ object HardwareProfiler {
     private fun normalizeUfsString(raw: String): String {
         if (raw.isBlank()) return ""
         val s = raw.lowercase(Locale.ROOT)
-        val ufsVer = Regex("ufs[\s_\-]*([1-9])\.([0-9])").find(s)
+        val ufsVer = Regex("""ufs[\s_\-]*([1-9])\.([0-9])""").find(s)
         if (ufsVer != null) {
             return "UFS ${ufsVer.groupValues[1]}.${ufsVer.groupValues[2]}"
         }
-        val emmcVer = Regex("emmc[\s_\-]*([4-6])\.([0-9])").find(s)
+        val emmcVer = Regex("""emmc[\s_\-]*([4-6])\.([0-9])""").find(s)
         if (emmcVer != null) {
             return "eMMC ${emmcVer.groupValues[1]}.${emmcVer.groupValues[2]}"
         }
