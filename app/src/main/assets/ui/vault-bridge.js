@@ -1361,9 +1361,27 @@
           }
           if (ho && ho.gradeId) {
             window.__cvDirectGradeId = ho.gradeId;
+            window.__cvDirectGradeName = ho.gradeName || String(ho.gradeId).replace(/^(generated|custom):/, '').replace(/\.(cvgrade|cube)$/i, '').replace(/_/g, ' ');
           }
           localStorage.setItem('cv_single_back_to_grade_studio', '1');
-          setTimeout(() => { toast('Loaded file & CV Grade ✓'); }, 180);
+          setTimeout(() => {
+            const secBody = document.querySelector('.s-format .sec-body');
+            if (secBody && window.__cvDirectGradeId && !document.getElementById('cv-direct-grade-banner')) {
+              const b = document.createElement('div');
+              b.id = 'cv-direct-grade-banner';
+              b.style.cssText = 'padding:11px 13px; border-radius:11px; border:1.5px solid rgba(16,185,129,0.65); background:linear-gradient(135deg, rgba(16,185,129,0.16), rgba(16,185,129,0.06)); display:flex; flex-direction:column; gap:3px; margin-bottom:2px;';
+              const gNameEsc = String(window.__cvDirectGradeName || 'CV Grade').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+              b.innerHTML =
+                '<div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">' +
+                  '<span style="font-size:12px; font-weight:800; color:var(--emerald);">✓ Active Color Grade Locked In</span>' +
+                  '<span style="font-family:var(--mono); font-size:9.5px; font-weight:800; padding:2px 7px; border-radius:999px; background:var(--emerald-soft); border:1px solid rgba(16,185,129,0.5); color:var(--emerald);">CV GRADE STUDIO</span>' +
+                '</div>' +
+                '<div style="font-size:11px; color:var(--text); font-family:var(--mono); font-weight:700;">' + gNameEsc + ' · Color + Spatial FX</div>' +
+                '<div style="font-size:10.5px; color:var(--muted); line-height:1.4;">Already attached from CV Grade Studio — choose your output format or preset below.</div>';
+              secBody.insertBefore(b, secBody.firstChild);
+            }
+            toast('Loaded file & CV Grade ✓');
+          }, 120);
         }
       } catch (_) {}
     }
@@ -2362,6 +2380,7 @@
         const uiPsTxt = uiPsEl ? String(uiPsEl.textContent || '').trim() : '';
         if (singlePhotoCfg) {
           if (!singlePhotoCfg.presetName && uiPsTxt) singlePhotoCfg.presetName = uiPsTxt;
+          if (window.__cvDirectGradeId) singlePhotoCfg.lut = window.__cvDirectGradeId;
           safeSet('cv_pending_convert_cfg', JSON.stringify({ mode: 'single_photo', photo: singlePhotoCfg }));
         } else if (singleAudioCfg) {
           if (!singleAudioCfg.presetName && uiPsTxt) singleAudioCfg.presetName = uiPsTxt;
@@ -2435,7 +2454,28 @@
                 filter: String(pCfg.filter || 'none'),
                 brightness: parseInt(pCfg.brightness || 0, 10) || 0
               };
+              if (pCfg.lut && pCfg.lut !== 'none' && hasBridge) {
+              const pVf = [];
+              const pSc = String(photoSpec.scale || 'original').toLowerCase().replace(/p$/, '');
+              if (pSc === '2160' || pSc === '1440' || pSc === '1080' || pSc === '720' || pSc === '480') {
+                pVf.push("scale=if(gt(iw\\,ih)\\,-2\\," + pSc + "):if(gt(iw\\,ih)\\," + pSc + "\\,-2):flags=lanczos");
+              }
+              if (photoSpec.orient === '90cw') pVf.push('transpose=1');
+              else if (photoSpec.orient === '90ccw') pVf.push('transpose=2');
+              else if (photoSpec.orient === '180') pVf.push('transpose=1,transpose=1');
+              else if (photoSpec.orient === 'hflip') pVf.push('hflip');
+              else if (photoSpec.orient === 'vflip') pVf.push('vflip');
+              buildCvGradeFilters(pCfg.lut).forEach(gf => pVf.push(gf));
+              const pVfFlag = pVf.length ? (' -vf "' + pVf.join(',') + '"') : '';
+              const pMetaFlag = photoSpec.meta === 'deep' ? ' -map_metadata -1 -fflags +bitexact' : (photoSpec.meta === 'wipe' ? ' -map_metadata -1' : '');
+              const pQual = Math.max(10, Math.min(100, photoSpec.quality || 88));
+              const pEncFlag = (ext === 'jpg' || ext === 'jpeg')
+                ? (' -q:v ' + Math.max(2, Math.min(31, Math.round(2 + (100 - pQual) * 0.25))))
+                : (ext === 'webp' ? (' -c:v libwebp -quality ' + pQual) : '');
+              args = '-y -i {INPUT}' + pVfFlag + ' -frames:v 1' + pEncFlag + pMetaFlag + ' {OUTPUT}';
+            } else {
               args = 'NATIVE_PHOTO:' + JSON.stringify(photoSpec);
+            }
               outDir = (activeWf.image && activeWf.image.outputDir) || '';
             } else if (c === 'a') {
               const aCfg = f.cfg || {};
@@ -2465,7 +2505,7 @@
             } else {
               const vCfg = f.cfg || {};
               ext = (vCfg.container || 'mp4').replace(/^\./, '').toLowerCase();
-              const vCodec = vCfg.codec || 'libx264';
+              const vCodec = (vCfg.codec === 'copy' && vCfg.lut && vCfg.lut !== 'none') ? 'libx264' : (vCfg.codec || 'libx264');
               const crf = vCfg.crf != null ? vCfg.crf : 20;
               const preset = vCfg.preset || 'fast';
               const aCodec = vCfg.audioCodec || 'aac';

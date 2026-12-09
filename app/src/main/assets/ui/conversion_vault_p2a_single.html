@@ -1363,13 +1363,18 @@
             <option value="2.0" ${draft.speed === '2.0' ? 'selected' : ''}>2.0x (Fast)</option>
           </select>
         </div>
-          <div class="field full"><label class="lbl-row"><span>Color Grade / LUT (.cvgrade / .cube)</span><button type="button" class="i-btn" data-info="Log to Rec.709 (3D LUT)" aria-label="Info about 3D LUT">i</button></label>
+          <div class="field full"><label class="lbl-row"><span>Color Grade (.cvgrade / .cube)</span><button type="button" class="i-btn" data-info="Log to Rec.709 (3D LUT)" aria-label="Info about Color Grade">i</button></label>
+            ${window.__cvDirectGradeId ? `
+            <div style="padding:10px 12px; border-radius:9px; border:1.5px solid rgba(16,185,129,0.62); background:rgba(16,185,129,0.12); display:flex; flex-direction:column; gap:3px;">
+              <div style="font-size:11.5px; font-weight:800; color:var(--emerald);">✓ Active Color Grade Locked from CV Grade Studio</div>
+              <div style="font-size:10.5px; color:var(--text); font-family:var(--mono);">${String(window.__cvDirectGradeName || window.__cvDirectGradeId).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')} · Color + Spatial FX</div>
+            </div>` : `
             <div class="lut-row">
               <select data-mf="lut">
                 ${window.VaultLuts ? window.VaultLuts.renderOptionsHtml(draft.lut || 'none') : '<option value="none">None (Keep Original Color)</option>'}
               </select>
-              <button type="button" class="btn-lut-import" title="Import .cvgrade or .cube">+ Import</button>
-            </div>
+              <button type="button" class="btn-lut-import" title="Choose .cvgrade or .cube">+ CV / Cube</button>
+            </div>`}
           </div>
           </div>
         </details>
@@ -1493,7 +1498,8 @@
       state.modal.presetsOpen = false;
       state.modal.touched = state.hasPreset;
       state.modal.draft = Object.assign({}, state.cfg);
-      if (!state.hasPreset) { state.modal.draft.presetName = ''; state.modal.draft.meta = getSavedDefaultMetaPolicy('video'); if (window.__cvDirectGradeId) state.modal.draft.lut = window.__cvDirectGradeId; }
+      if (!state.hasPreset) { state.modal.draft.presetName = ''; state.modal.draft.meta = getSavedDefaultMetaPolicy('video'); }
+      if (window.__cvDirectGradeId) state.modal.draft.lut = window.__cvDirectGradeId;
       syncSavedPresetsFromRoom();
       document.getElementById('preset-modal').classList.remove('hidden');
       renderModal();
@@ -1529,6 +1535,10 @@
         if (!chk.ok) { showToast('⚠ ' + chk.msg); return; }
       }
       state.cfg = Object.assign({}, state.modal.draft);
+      if (window.__cvDirectGradeId) {
+        state.cfg.lut = window.__cvDirectGradeId;
+        if (state.cfg.codec === 'copy') state.cfg.codec = 'libx264';
+      }
       state.hasPreset = true;
       document.getElementById('preset-modal').classList.add('hidden');
       renderMain();
@@ -1568,6 +1578,10 @@
         const entry = list[parseInt(pk.getAttribute('data-pick'), 10)];
         if (entry) {
           state.modal.draft = Object.assign({}, entry.cfg);
+          if (window.__cvDirectGradeId) {
+            state.modal.draft.lut = window.__cvDirectGradeId;
+            if (state.modal.draft.codec === 'copy') state.modal.draft.codec = 'libx264';
+          }
           state.modal.touched = true;
           state.modal.presetsOpen = false;
           renderModal();
@@ -1632,7 +1646,13 @@
       });
     }
     window.getSingleVideoConfig = function() {
-      return state.hasPreset ? Object.assign({}, state.cfg, { threads: state.threads }) : null;
+      if (!state.hasPreset) return null;
+      const out = Object.assign({}, state.cfg, { threads: state.threads });
+      if (window.__cvDirectGradeId) {
+        out.lut = window.__cvDirectGradeId;
+        if (out.codec === 'copy') out.codec = 'libx264';
+      }
+      return out;
     };
 
     function applyPendingPresetIfVideo() {

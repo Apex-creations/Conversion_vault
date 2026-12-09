@@ -3064,6 +3064,7 @@
                 const fileObj = pickedFileObj || { path: pickedPath, name: (pickedPath.split('/').pop() || 'media') };
                 localStorage.setItem('cv_direct_grade_handoff', JSON.stringify({
                   gradeId: res.id,
+                  gradeName: res.name || cleanName,
                   file: fileObj
                 }));
                 localStorage.setItem('cv_grade_studio_resume', JSON.stringify({

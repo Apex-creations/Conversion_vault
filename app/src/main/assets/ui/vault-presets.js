@@ -547,14 +547,14 @@
       html += '</optgroup>';
     }
     if (customCubes.length) {
-      html += '<optgroup label="Custom &amp; Imported LUTs (.cube)">';
+      html += '<optgroup label="Custom LUTs (.cube)">';
       customCubes.forEach(l => {
         html += '<option value="' + escHtml(l.id) + '"' + (sel === l.id ? ' selected' : '') + '>' + escHtml(l.name) + ' (.cube)</option>';
       });
       html += '</optgroup>';
     }
     if (builtIns.length) {
-      html += '<optgroup label="Built-in Log → Rec.709 (.cube)">';
+      html += '<optgroup label="Built-in Log → Rec.709">';
       builtIns.forEach(l => {
         html += '<option value="' + escHtml(l.id) + '"' + (sel === l.id ? ' selected' : '') + '>' + escHtml(l.name) + '</option>';
       });
