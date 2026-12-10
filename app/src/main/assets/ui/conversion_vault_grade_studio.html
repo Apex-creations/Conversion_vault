@@ -353,14 +353,101 @@
     .hsl-pill.active { border-color: var(--gold); color: var(--text); background: var(--card-elev); }
     .hsl-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
 
-    /* Look Starter Chips */
-    .look-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
-    .look-btn {
-      padding: 8px 9px; border-radius: 8px; border: 1px solid var(--border-strong);
-      background: var(--card); color: var(--text); font-family: var(--mono); font-size: 10px;
-      font-weight: 800; cursor: pointer; text-align: left;
+    /* Color-Coded Section Boxes (Base LUT / Bring Adjustments / Color Adjusters) */
+    .card-lut {
+      border-color: rgba(250, 204, 21, 0.42);
+      border-left: 3.5px solid #facc15;
+      background: linear-gradient(180deg, rgba(250, 204, 21, 0.065) 0%, var(--surface) 60%);
     }
-    .look-btn span { display: block; font-size: 9px; color: var(--muted); font-weight: 600; margin-top: 2px; }
+    [data-theme="light"] .card-lut {
+      border-color: rgba(202, 138, 4, 0.45);
+      border-left: 3.5px solid #ca8a04;
+      background: linear-gradient(180deg, rgba(250, 204, 21, 0.12) 0%, var(--surface) 60%);
+    }
+    .card-adj {
+      border-color: rgba(56, 189, 248, 0.42);
+      border-left: 3.5px solid #38bdf8;
+      background: linear-gradient(180deg, rgba(56, 189, 248, 0.07) 0%, var(--surface) 65%);
+    }
+    [data-theme="light"] .card-adj {
+      border-color: rgba(2, 132, 199, 0.42);
+      border-left: 3.5px solid #0284c7;
+      background: linear-gradient(180deg, rgba(56, 189, 248, 0.12) 0%, var(--surface) 65%);
+    }
+    .card-studio {
+      border-color: rgba(167, 139, 250, 0.42);
+      border-left: 3.5px solid #a78bfa;
+      background: linear-gradient(180deg, rgba(167, 139, 250, 0.06) 0%, var(--surface) 38%);
+    }
+    [data-theme="light"] .card-studio {
+      border-color: rgba(124, 58, 237, 0.38);
+      border-left: 3.5px solid #7c3aed;
+      background: linear-gradient(180deg, rgba(167, 139, 250, 0.10) 0%, var(--surface) 38%);
+    }
+    .box-tag {
+      display: inline-flex; align-items: center; padding: 2px 6px; border-radius: 999px;
+      font-family: var(--mono); font-size: 8.5px; font-weight: 900; letter-spacing: 0.4px;
+      text-transform: uppercase; margin-right: 5px; vertical-align: middle;
+    }
+    .box-tag-lut { background: rgba(250, 204, 21, 0.18); color: #facc15; border: 1px solid rgba(250, 204, 21, 0.4); }
+    .box-tag-adj { background: rgba(56, 189, 248, 0.18); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.4); }
+    .box-tag-studio { background: rgba(167, 139, 250, 0.18); color: #c4b5fd; border: 1px solid rgba(167, 139, 250, 0.4); }
+    [data-theme="light"] .box-tag-lut { color: #a16207; }
+    [data-theme="light"] .box-tag-adj { color: #0369a1; }
+    [data-theme="light"] .box-tag-studio { color: #6d28d9; }
+    .btn-adj-file {
+      height: 36px; padding: 0 11px; border-radius: 8px;
+      border: 1px solid rgba(56, 189, 248, 0.5);
+      background: rgba(56, 189, 248, 0.14); color: #38bdf8;
+      font-family: var(--mono); font-size: 11px; font-weight: 800; cursor: pointer;
+    }
+    [data-theme="light"] .btn-adj-file { color: #0284c7; }
+
+    /* Quick Setups Bar (Above Adjusters) & 20-Filter Modal */
+    .quick-setups-bar {
+      display: flex; align-items: center; gap: 7px; padding: 8px 10px; border-radius: 12px;
+      border: 1px solid rgba(16, 185, 129, 0.42);
+      border-left: 3.5px solid #10b981;
+      background: linear-gradient(90deg, rgba(16, 185, 129, 0.11) 0%, var(--surface) 75%);
+    }
+    .btn-quick-setups {
+      flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      background: transparent; border: none; padding: 2px 0; color: var(--text); cursor: pointer; text-align: left;
+    }
+    .qs-left { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+    .qs-title { font-family: var(--mono); font-size: 11.5px; font-weight: 900; color: #34d399; letter-spacing: 0.2px; }
+    [data-theme="light"] .qs-title { color: #047857; }
+    .qs-sub { font-size: 10.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .qs-pill {
+      padding: 4px 9px; border-radius: 999px; font-family: var(--mono); font-size: 10px; font-weight: 800;
+      background: rgba(16, 185, 129, 0.18); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.45);
+      white-space: nowrap; flex-shrink: 0;
+    }
+    [data-theme="light"] .qs-pill { color: #047857; }
+    .qs-cats { display: flex; gap: 5px; overflow-x: auto; padding-bottom: 2px; flex-shrink: 0; }
+    .qs-cat {
+      padding: 5px 10px; border-radius: 999px; border: 1px solid var(--border-strong);
+      background: var(--card); color: var(--muted); font-family: var(--mono); font-size: 10px;
+      font-weight: 800; cursor: pointer; white-space: nowrap; flex-shrink: 0;
+    }
+    .qs-cat.active {
+      background: #10b981; border-color: #10b981; color: #052e16;
+    }
+    .look-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px; }
+    .look-btn {
+      padding: 9px 10px; border-radius: 10px; border: 1px solid var(--border-strong);
+      background: var(--card); color: var(--text); font-family: var(--mono); font-size: 10.5px;
+      font-weight: 800; cursor: pointer; text-align: left; display: flex; flex-direction: column; gap: 3px;
+      transition: border-color 0.14s ease, transform 0.12s ease;
+    }
+    .look-btn:active { transform: scale(0.97); border-color: #10b981; }
+    .look-btn.active { border-color: #10b981; background: rgba(16, 185, 129, 0.12); }
+    .look-hd { display: flex; align-items: center; gap: 6px; }
+    .look-swatch {
+      width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0;
+      border: 1px solid rgba(255,255,255,0.28);
+    }
+    .look-btn span { display: block; font-family: var(--sans); font-size: 10px; color: var(--muted); font-weight: 500; line-height: 1.3; }
 
     /* Fixed Bottom Generate Bar */
     .foot {
@@ -546,10 +633,10 @@
           <div id="picked-lbl" style="font-family:var(--mono); font-size:10.5px; color:var(--muted); text-align:center;">Step 2 unlocks live preview, FX &amp; color grading once you pick a file</div>
         </section>
 
-        <!-- 2. Base Log -> Rec.709 LUT + Intensity -->
-        <section class="card locked-ui" id="lut-card">
+        <!-- 2A. Base Log -> Rec.709 LUT + Intensity (Gold Box) -->
+        <section class="card card-lut locked-ui" id="lut-card">
           <div class="card-hd">
-            <span class="card-k">2. Apply Color / Log → Rec.709 (.cvgrade / .cube)</span>
+            <span class="card-k"><span class="box-tag box-tag-lut">Base LUT</span>Apply Color / Log → Rec.709 (.cvgrade / .cube)</span>
             <span class="sl-right">
               <button type="button" class="rst-btn" data-reset-baselut="1" title="Reset Color Grade / LUT" disabled>↺</button>
               <button type="button" class="q-btn" data-help="baselut" aria-label="Help">?</button>
@@ -566,20 +653,37 @@
             </div>
             <div class="cv-slider" data-sk="lutMix" data-min="0" data-max="1" data-step="0.02" data-val="1"><div class="cv-slider-track"></div><div class="cv-slider-thumb"></div></div>
           </div>
-          <div style="padding-top:8px; margin-top:4px; border-top:1px solid var(--border); display:flex; flex-direction:column; gap:6px;">
-            <div class="card-hd">
-              <span class="card-k">Bring Adjustments (.cvgrade Only)</span>
-              <button type="button" class="q-btn" data-help="bringAdj" aria-label="Help">?</button>
-            </div>
-            <div class="lut-row">
-              <select id="sel-bring-adj" disabled><option value="">— Bring Adjustments from .cvgrade —</option></select>
-              <button type="button" id="btn-bring-adj-file" class="btn-cube" disabled>+ .cvgrade</button>
-            </div>
+        </section>
+
+        <!-- 2B. Bring Adjustments (.cvgrade Recipe Only - Cyan Box) -->
+        <section class="card card-adj locked-ui" id="bring-adj-card">
+          <div class="card-hd">
+            <span class="card-k"><span class="box-tag box-tag-adj">Recipe</span>Bring Adjustments (.cvgrade Only)</span>
+            <button type="button" class="q-btn" data-help="bringAdj" aria-label="Help">?</button>
+          </div>
+          <div class="lut-row">
+            <select id="sel-bring-adj" disabled><option value="">— Bring Adjustments from .cvgrade —</option></select>
+            <button type="button" id="btn-bring-adj-file" class="btn-adj-file" disabled>+ .cvgrade</button>
           </div>
         </section>
 
-        <!-- 3. DaVinci Color Studio Tabs -->
-        <section class="card locked-ui" id="studio-card">
+        <!-- 2C. Quick Setups Bar (20 Curated Filters - Above Adjusters) -->
+        <div class="quick-setups-bar locked-ui" id="quick-setups-bar">
+          <button type="button" id="btn-quick-setups" class="btn-quick-setups" disabled>
+            <span class="qs-left">
+              <span class="qs-title">✦ Use Quick Setups</span>
+              <span class="qs-sub" id="qs-active-lbl">Tap to choose from 20 film, cinema, auto &amp; color filters</span>
+            </span>
+            <span class="qs-pill">20 Filters ▾</span>
+          </button>
+          <button type="button" class="q-btn" data-help="looks" aria-label="Help">?</button>
+        </div>
+
+        <!-- 3. DaVinci Color Studio Adjusters (Violet Box) -->
+        <section class="card card-studio locked-ui" id="studio-card">
+          <div class="card-hd" style="margin-bottom:2px;">
+            <span class="card-k"><span class="box-tag box-tag-studio">Adjusters</span>Color &amp; FX Studio Controls</span>
+          </div>
           <div class="tab-bar" id="studio-tabs">
             <button type="button" class="tab-btn active" data-tab="primary"><svg class="tab-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><circle cx="9" cy="6" r="2"/><line x1="4" y1="12" x2="20" y2="12"/><circle cx="15" cy="12" r="2"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="11" cy="18" r="2"/></svg>Primary</button>
             <button type="button" class="tab-btn" data-tab="fx"><svg class="tab-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2z"/></svg>FX</button>
@@ -713,16 +817,7 @@
               <button type="button" class="q-btn" data-help="film">?</button>
             </div>
             <div id="film-sliders" style="display:flex; flex-direction:column; gap:9px;"></div>
-            <div class="card-hd" style="margin-top:4px;">
-              <span class="card-k">Quick Look Starters</span>
-              <button type="button" class="q-btn" data-help="looks">?</button>
-            </div>
-            <div class="look-grid" id="look-grid">
-              <button type="button" class="look-btn" data-look="clean" disabled>Clean Rec.709<span>Neutral balanced base</span></button>
-              <button type="button" class="look-btn" data-look="auto" disabled>Automotive Gloss<span>Deep paint + crisp contrast</span></button>
-              <button type="button" class="look-btn" data-look="teal" disabled>Cinema Teal/Orange<span>Cool shadows + warm skin</span></button>
-              <button type="button" class="look-btn" data-look="moody" disabled>Moody Night Clean<span>Rich blacks + soft roll-off</span></button>
-            </div>
+
           </div>
 
           <!-- TAB 6: PRO (RGB Channel Mixer, ColorSlice & Gamut) -->
@@ -830,6 +925,31 @@
 
 
 
+  <!-- Quick Setups (20 Filters) Modal -->
+  <div class="help-backdrop hidden" id="quick-setups-modal">
+    <div class="help-sheet" style="border-top-color:#10b981; max-height:84vh;">
+      <div class="help-hd">
+        <div>
+          <div class="help-title">✦ Quick Setups (20 Filters)</div>
+          <div class="help-tag" style="color:#34d399;">TAP ANY FILTER TO APPLY LIVE · TWEAK IN ADJUSTERS AFTER</div>
+        </div>
+        <button type="button" class="pill" id="btn-qs-close" style="height:28px; padding:0 11px;">Close</button>
+      </div>
+      <div class="help-body" style="gap:9px;">
+        <div class="qs-cats" id="qs-cats">
+          <button type="button" class="qs-cat active" data-qscat="all">All (20)</button>
+          <button type="button" class="qs-cat" data-qscat="cinema">Cinema</button>
+          <button type="button" class="qs-cat" data-qscat="auto">Automotive</button>
+          <button type="button" class="qs-cat" data-qscat="portrait">Portrait</button>
+          <button type="button" class="qs-cat" data-qscat="vintage">Vintage</button>
+          <button type="button" class="qs-cat" data-qscat="moody">Moody</button>
+          <button type="button" class="qs-cat" data-qscat="bw">B&amp;W</button>
+        </div>
+        <div class="look-grid" id="look-grid"></div>
+      </div>
+    </div>
+  </div>
+
   <div class="toast" id="toast"></div>
 
   <script>
@@ -909,7 +1029,7 @@
         filmPrint: { title: '2383 Cinema Film Print', tag: 'KODAK 2383 PRINT EMULATION', desc: 'Applies a 2383-inspired film print color matrix (rich deep reds, emerald greens, cool clean shadows, warm golden highlights) with smooth print contrast.', tip: '0.35–0.70 gives instant theatrical movie color.' },
         bwMix: { title: 'Monochrome (B&W)', tag: 'CINEMA BLACK & WHITE', desc: 'Blends smoothly from full color (0.00) to pure cinema Black & White (1.00). Combine with Contrast, Curves, and Color Filters for pro B&W.', tip: 'At 1.00, tweak RGB Gain or HSL Luminance to darken skies like classic B&W lens filters.' },
         sepia: { title: 'Sepia Tone', tag: 'VINTAGE WARM FILM', desc: 'Applies a warm archival sepia color tone.', tip: '0.20–0.45 creates a subtle vintage warm memory look.' },
-        looks: { title: 'Quick Look Starters', tag: 'EDITABLE STARTING POINTS', desc: 'Loads a clean starting combination across Primaries, Wheels, and Film tabs so you can tweak from there.', tip: 'Every starter leaves all sliders unlocked so you can customize and bake your own .cube.' },
+        looks: { title: 'Quick Setups (20 Filters)', tag: 'ONE-TAP FILM, CINEMA, AUTO & COLOR LOOKS', desc: 'Choose from 20 curated film, cinema, automotive, portrait, vintage, moody, and B&W filter setups organized by category.', tip: 'Every Quick Setup sets real sliders across Primaries, FX, Wheels, HSL, and Film so you can fine-tune anything afterwards.' },
         rgbMixer: { title: 'RGB Channel Mixer', tag: 'DAVINCI RGB MIXER · NEUTRAL-LOCKED', desc: 'Blends Red, Green, and Blue channels into one another (auto-normalized so neutral whites and greys never shift). This is how cinema cameras and Kodak/Fuji film stocks shape rich foliage and natural skin.', tip: 'Try Green ← Red (-0.08) + Red ← Green (+0.06) for cinema emerald greens and warm skin.' },
         proColor: { title: 'ColorSlice, Skin & Gamut', tag: 'DAVINCI STUDIO · COLOR SCIENCE', desc: 'Advanced colorist tools: Skin Tone Protection, Teal/Orange Cinema Axis, Gamut Soft-Clip Knee, Black/White anchors, Technicolor, and Cross-Process.', tip: 'Enable Gamut Soft-Clip Knee (0.35–0.65) when grading bright LED taillights or neon signs.' },
         skinProtect: { title: 'Skin Tone Protection', tag: 'HUE-SELECTIVE GUARD', desc: 'Shields natural peach/orange skin tones (12°–48°) from harsh saturation or extreme color shifts while still letting you grade the rest of the frame.', tip: 'Set to 0.40–0.75 whenever pushing Teal/Orange or high Saturation.' },
@@ -1268,7 +1388,7 @@
       let studioUnlocked = false;
       function setStudioLocked(locked) {
         studioUnlocked = !locked;
-        ['pinned-preview', 'lut-card', 'studio-card', 'foot-bar', 'btn-reset'].forEach(id => {
+        ['pinned-preview', 'lut-card', 'bring-adj-card', 'quick-setups-bar', 'studio-card', 'foot-bar', 'btn-reset'].forEach(id => {
           const el = document.getElementById(id);
           if (!el) return;
           el.classList.toggle('locked-ui', locked);
@@ -1773,7 +1893,7 @@
       // === Preview, Scopes & LUT Engine ===
       const selLut = document.getElementById('sel-base-lut');
       const img = document.getElementById('src-img');
-      const canvas = document.getElementById('pv-canvas');
+      let canvas = document.getElementById('pv-canvas');
       const scopeWrap = document.getElementById('scope-wrap');
       const scopeCanvas = document.getElementById('scope-canvas');
       const scopeCtx = scopeCanvas.getContext('2d');
@@ -1786,10 +1906,17 @@
       // === WebGL GPU 3D LUT Preview Engine (60-120 FPS Full HD) with 2D Canvas Fallback ===
       let gl = null, glProg = null, glImgTex = null, glLutTex = null, glLoc = null;
       let ctx = null;
-      function initWebGL() {
+      let glTextureUploaded = false;
+      let webglDisabledForSession = false;
+      let resumeRedrawTimers = [];
+
+      function initWebGL(targetCanvas) {
+        const c = targetCanvas || canvas;
+        if (!c || webglDisabledForSession) return null;
         try {
           const opts = { alpha: false, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' };
-          const g = canvas.getContext('webgl', opts) || canvas.getContext('experimental-webgl', opts);
+          const g = c.getContext('webgl', opts) || c.getContext('experimental-webgl', opts);
+          if (g && typeof g.isContextLost === 'function' && g.isContextLost()) return null;
           if (!g || typeof g.createShader !== 'function') return null;
           const vsSrc = 'attribute vec2 aPos; varying vec2 vUv; void main(){ vUv = vec2(aPos.x * 0.5 + 0.5, 0.5 - aPos.y * 0.5); gl_Position = vec4(aPos, 0.0, 1.0); }';
           const fsSrc = [
@@ -1916,7 +2043,51 @@
           return g;
         } catch (_) { return null; }
       }
-      gl = initWebGL();
+      function bindPreviewCanvasEvents(c) {
+        if (!c || c.__cvBound) return;
+        c.__cvBound = true;
+        c.addEventListener('webglcontextlost', (e) => {
+          e.preventDefault();
+          glTextureUploaded = false;
+        }, false);
+        c.addEventListener('webglcontextrestored', () => {
+          recoverPreviewSurface('context_restored', false);
+          schedulePostResumeRender();
+        }, false);
+      }
+
+      function recreatePreviewCanvas(force2D) {
+        if (force2D) webglDisabledForSession = true;
+        const oldCanvas = canvas;
+        const fresh = document.createElement('canvas');
+        fresh.id = 'pv-canvas';
+        fresh.className = oldCanvas ? oldCanvas.className : '';
+        if (srcW > 0 && srcH > 0) {
+          fresh.width = srcW;
+          fresh.height = srcH;
+        } else if (oldCanvas) {
+          fresh.width = oldCanvas.width || 2;
+          fresh.height = oldCanvas.height || 2;
+        }
+        if (oldCanvas && oldCanvas.parentNode) {
+          oldCanvas.parentNode.replaceChild(fresh, oldCanvas);
+        }
+        canvas = fresh;
+        gl = null; glProg = null; glImgTex = null; glLutTex = null; glLoc = null;
+        ctx = null;
+        glTextureUploaded = false;
+        bindPreviewCanvasEvents(canvas);
+        if (!force2D && !webglDisabledForSession) {
+          gl = initWebGL(canvas);
+        }
+        if (!gl) {
+          ctx = canvas.getContext('2d', { willReadFrequently: true });
+        }
+        return !!(gl || ctx);
+      }
+
+      bindPreviewCanvasEvents(canvas);
+      gl = initWebGL(canvas);
       if (!gl) ctx = canvas.getContext('2d', { willReadFrequently: true });
 
       const scaleCanvas = document.createElement('canvas');
@@ -2672,64 +2843,185 @@
         drawScopes(scopeOutData.data);
       }
 
-      function ensureWebGLHealthy() {
-        if (!gl) return false;
-        if (typeof gl.isContextLost === 'function' && gl.isContextLost()) {
-          gl = initWebGL();
-          if (gl && img && img.naturalWidth > 0) {
-            try {
-              scaleCanvas.width = srcW; scaleCanvas.height = srcH;
-              scaleCtx.drawImage(img, 0, 0, srcW, srcH);
-              gl.activeTexture(gl.TEXTURE0);
-              gl.bindTexture(gl.TEXTURE_2D, glImgTex);
-              gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, scaleCanvas);
-            } catch (_) {}
+      function uploadSourceToCurrentBackend() {
+        if (!img || !img.naturalWidth || !img.naturalHeight || srcW < 2 || srcH < 2) return false;
+        if (canvas.width !== srcW || canvas.height !== srcH) {
+          canvas.width = srcW;
+          canvas.height = srcH;
+        }
+        if (gl && !(typeof gl.isContextLost === 'function' && gl.isContextLost())) {
+          try {
+            if (scaleCanvas.width !== srcW || scaleCanvas.height !== srcH) {
+              scaleCanvas.width = srcW;
+              scaleCanvas.height = srcH;
+            }
+            scaleCtx.imageSmoothingEnabled = true;
+            scaleCtx.imageSmoothingQuality = 'high';
+            scaleCtx.drawImage(img, 0, 0, srcW, srcH);
+            gl.activeTexture(gl.TEXTURE0);
+            gl.bindTexture(gl.TEXTURE_2D, glImgTex);
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, scaleCanvas);
+            if (typeof gl.isContextLost === 'function' && gl.isContextLost()) {
+              glTextureUploaded = false;
+              return false;
+            }
+            glTextureUploaded = true;
+            return true;
+          } catch (_) {
+            glTextureUploaded = false;
+            return false;
           }
         }
-        return !!(gl && !(typeof gl.isContextLost === 'function' && gl.isContextLost()));
+        if (ctx) {
+          try {
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(img, 0, 0, srcW, srcH);
+            srcData = ctx.getImageData(0, 0, srcW, srcH);
+            exactOut = ctx.createImageData(srcW, srcH);
+            const longEdge = Math.max(img.naturalWidth, img.naturalHeight);
+            const pMax = 480;
+            const pSc = longEdge > pMax ? (pMax / longEdge) : 1;
+            proxyW = Math.max(2, Math.round(img.naturalWidth * pSc));
+            proxyH = Math.max(2, Math.round(img.naturalHeight * pSc));
+            proxyCanvas.width = proxyW; proxyCanvas.height = proxyH;
+            proxyCtx.imageSmoothingEnabled = true;
+            proxyCtx.drawImage(img, 0, 0, proxyW, proxyH);
+            proxyData = proxyCtx.getImageData(0, 0, proxyW, proxyH);
+            proxyOut = proxyCtx.createImageData(proxyW, proxyH);
+            return true;
+          } catch (_) {
+            return false;
+          }
+        }
+        return false;
       }
 
-      canvas.addEventListener('webglcontextlost', (e) => {
-        e.preventDefault();
-      }, false);
-      canvas.addEventListener('webglcontextrestored', () => {
-        gl = initWebGL();
-        if (srcLoaded && img && img.naturalWidth > 0) applyImageToPreview();
-        else scheduleRender();
-      }, false);
+      function isWebGLValidNow() {
+        if (!gl || !glProg || !glImgTex || !glLutTex) return false;
+        try {
+          if (typeof gl.isContextLost === 'function' && gl.isContextLost()) return false;
+          if (typeof gl.isProgram === 'function' && !gl.isProgram(glProg)) return false;
+          if (typeof gl.isTexture === 'function' && (!gl.isTexture(glImgTex) || !gl.isTexture(glLutTex))) return false;
+          return true;
+        } catch (_) {
+          return false;
+        }
+      }
+
+      function recoverPreviewSurface(reason, forceReupload) {
+        if (!srcLoaded || !img || !img.naturalWidth) return;
+        const needFreshCanvas = (!gl && !ctx) || (gl && !isWebGLValidNow());
+        if (needFreshCanvas) {
+          // On Android WebView, a lost WebGL context on the same <canvas> can NEVER be recreated via getContext('webgl').
+          // Replace the DOM <canvas> node; try fresh WebGL once, and if that fails, drop cleanly to 2D Canvas.
+          recreatePreviewCanvas(false);
+          if (gl && !uploadSourceToCurrentBackend()) {
+            recreatePreviewCanvas(true);
+            uploadSourceToCurrentBackend();
+          } else if (!gl && ctx) {
+            uploadSourceToCurrentBackend();
+          }
+        } else if (gl) {
+          if (forceReupload || !glTextureUploaded) {
+            if (!uploadSourceToCurrentBackend()) {
+              recreatePreviewCanvas(true);
+              uploadSourceToCurrentBackend();
+            }
+          }
+        } else if (ctx && (!srcData || forceReupload)) {
+          uploadSourceToCurrentBackend();
+        }
+      }
+
+      function schedulePostResumeRender() {
+        resumeRedrawTimers.forEach(id => clearTimeout(id));
+        resumeRedrawTimers = [];
+        scheduleRender();
+        // Android WebView hardware surface can finish re-attaching 100-350ms after file picker / dialog closes.
+        resumeRedrawTimers.push(setTimeout(() => {
+          if (!srcLoaded) return;
+          recoverPreviewSurface('resume_tick_1', true);
+          renderPreview();
+        }, 120));
+        resumeRedrawTimers.push(setTimeout(() => {
+          if (!srcLoaded) return;
+          recoverPreviewSurface('resume_tick_2', false);
+          renderPreview();
+        }, 350));
+      }
+
+      function ensureWebGLHealthy() {
+        if (!gl) return false;
+        if (!isWebGLValidNow() || !glTextureUploaded) {
+          recoverPreviewSurface('ensure_healthy', true);
+        }
+        return isWebGLValidNow() && glTextureUploaded;
+      }
+
       document.addEventListener('visibilitychange', () => {
         if (!document.hidden && srcLoaded) {
-          if (gl && typeof gl.isContextLost === 'function' && gl.isContextLost()) {
-            gl = initWebGL();
-            if (img && img.naturalWidth > 0) applyImageToPreview();
-          } else {
-            scheduleRender();
-          }
+          recoverPreviewSurface('visibility', true);
+          schedulePostResumeRender();
         }
       });
+      window.addEventListener('focus', () => {
+        if (srcLoaded) {
+          recoverPreviewSurface('focus', true);
+          schedulePostResumeRender();
+        }
+      });
+      window.addEventListener('pageshow', () => {
+        if (srcLoaded) {
+          recoverPreviewSurface('pageshow', true);
+          schedulePostResumeRender();
+        }
+      });
+      window.onVaultAppResumed = function () {
+        if (srcLoaded) {
+          recoverPreviewSurface('app_resumed', true);
+          schedulePostResumeRender();
+        }
+      };
 
       function drawWebGL(lutBytes, lutN, bypass) {
-        if (!srcLoaded) return;
-        if (!ensureWebGLHealthy()) return;
-        gl.viewport(0, 0, srcW, srcH);
-        gl.useProgram(glProg);
-        gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_2D, glImgTex);
-        gl.uniform1i(glLoc.uImg, 0);
-        gl.activeTexture(gl.TEXTURE1);
-        gl.bindTexture(gl.TEXTURE_2D, glLutTex);
-        gl.uniform1i(glLoc.uLut, 1);
-        if (!bypass && lutBytes) {
-          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, lutN * lutN, lutN, 0, gl.RGBA, gl.UNSIGNED_BYTE, lutBytes);
-          gl.uniform1f(glLoc.uN, lutN);
+        if (!srcLoaded) return false;
+        if (!ensureWebGLHealthy()) {
+          if (!ctx) {
+            recreatePreviewCanvas(true);
+            uploadSourceToCurrentBackend();
+          }
+          return false;
         }
-        gl.uniform1f(glLoc.uBypass, bypass ? 1.0 : 0.0);
-        gl.uniform1f(glLoc.uColorEnable, saveMode === 'fx_only' ? 0.0 : 1.0);
-        gl.uniform2f(glLoc.uTexel, 1.0 / Math.max(1, srcW), 1.0 / Math.max(1, srcH));
-        const fxScale = saveMode === 'color_only' ? 0.0 : 1.0;
-        gl.uniform4f(glLoc.uFx1, (vals.sharpness || 0) * fxScale, (vals.clarity || 0) * fxScale, (vals.grain || 0) * fxScale, (vals.halation || 0) * fxScale);
-        gl.uniform1f(glLoc.uVignette, (vals.vignette || 0) * fxScale);
-        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        try {
+          gl.viewport(0, 0, srcW, srcH);
+          gl.useProgram(glProg);
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D, glImgTex);
+          gl.uniform1i(glLoc.uImg, 0);
+          gl.activeTexture(gl.TEXTURE1);
+          gl.bindTexture(gl.TEXTURE_2D, glLutTex);
+          gl.uniform1i(glLoc.uLut, 1);
+          if (!bypass && lutBytes) {
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, lutN * lutN, lutN, 0, gl.RGBA, gl.UNSIGNED_BYTE, lutBytes);
+            gl.uniform1f(glLoc.uN, lutN);
+          }
+          gl.uniform1f(glLoc.uBypass, bypass ? 1.0 : 0.0);
+          gl.uniform1f(glLoc.uColorEnable, saveMode === 'fx_only' ? 0.0 : 1.0);
+          gl.uniform2f(glLoc.uTexel, 1.0 / Math.max(1, srcW), 1.0 / Math.max(1, srcH));
+          const fxScale = saveMode === 'color_only' ? 0.0 : 1.0;
+          gl.uniform4f(glLoc.uFx1, (vals.sharpness || 0) * fxScale, (vals.clarity || 0) * fxScale, (vals.grain || 0) * fxScale, (vals.halation || 0) * fxScale);
+          gl.uniform1f(glLoc.uVignette, (vals.vignette || 0) * fxScale);
+          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+          if (typeof gl.isContextLost === 'function' && gl.isContextLost()) {
+            throw new Error('webgl_lost_after_draw');
+          }
+          return true;
+        } catch (_) {
+          recreatePreviewCanvas(true);
+          uploadSourceToCurrentBackend();
+          return false;
+        }
       }
 
       function renderPreviewExact() {
@@ -2739,10 +3031,11 @@
         const fp = buildFrameParams();
         if (gl) {
           buildPreviewLut33Rgba(lut, fp);
-          drawWebGL(pvLut33Rgba, 33, false);
-          updateScopesFast(true);
-          pvStatus.textContent = 'GPU ' + srcW + '×' + srcH + (lut ? (' · 33³ LUT + Grade') : ' · 33³ Exact');
-          return;
+          if (drawWebGL(pvLut33Rgba, 33, false)) {
+            updateScopesFast(true);
+            pvStatus.textContent = 'GPU ' + srcW + '×' + srcH + (lut ? (' · 33³ LUT + Grade') : ' · 33³ Exact');
+            return;
+          }
         }
         if (!srcData || !ctx) return;
         const src = srcData.data;
@@ -2765,20 +3058,19 @@
         if (!srcLoaded) return;
         clearTimeout(exactTimer);
         if (holdOrig) {
-          if (gl) {
-            drawWebGL(null, 17, true);
-          } else if (ctx && srcData) {
+          const drewGl = gl ? drawWebGL(null, 17, true) : false;
+          if (!drewGl && ctx && srcData) {
             ctx.putImageData(srcData, 0, 0);
           }
           updateScopesFast(true);
-          pvStatus.textContent = (gl ? 'GPU ' : 'HD ') + srcW + '×' + srcH + ' · Original';
+          pvStatus.textContent = (drewGl ? 'GPU ' : '2D ') + srcW + '×' + srcH + ' · Original';
           return;
         }
         const lut = getBaseLut();
         const fp = buildFrameParams();
         buildPreviewLut17(lut, fp);
-        if (gl) {
-          drawWebGL(pvLut17Rgba, 17, false);
+        const drewGl = gl ? drawWebGL(pvLut17Rgba, 17, false) : false;
+        if (drewGl) {
           updateScopesFast(false);
           pvStatus.textContent = 'GPU ' + srcW + '×' + srcH + (lut ? (' · LUT (' + lut.size + '³) + Grade') : ' · Live Grade');
         } else if (ctx && srcData) {
@@ -2841,34 +3133,19 @@
         srcH = Math.max(2, Math.round(img.naturalHeight * sc));
         canvas.width = srcW; canvas.height = srcH;
 
-        if (gl && typeof gl.isContextLost === 'function' && gl.isContextLost()) {
-          gl = initWebGL();
+        if ((!gl && !ctx) || (gl && !isWebGLValidNow())) {
+          recreatePreviewCanvas(false);
         }
         if (gl) {
-          scaleCanvas.width = srcW; scaleCanvas.height = srcH;
-          scaleCtx.imageSmoothingEnabled = true;
-          scaleCtx.imageSmoothingQuality = 'high';
-          scaleCtx.drawImage(img, 0, 0, srcW, srcH);
-          gl.activeTexture(gl.TEXTURE0);
-          gl.bindTexture(gl.TEXTURE_2D, glImgTex);
-          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, scaleCanvas);
-          srcData = null;
-          exactOut = null;
+          if (!uploadSourceToCurrentBackend()) {
+            recreatePreviewCanvas(true);
+            uploadSourceToCurrentBackend();
+          } else {
+            srcData = null;
+            exactOut = null;
+          }
         } else if (ctx) {
-          ctx.imageSmoothingEnabled = true;
-          ctx.imageSmoothingQuality = 'high';
-          ctx.drawImage(img, 0, 0, srcW, srcH);
-          srcData = ctx.getImageData(0, 0, srcW, srcH);
-          exactOut = ctx.createImageData(srcW, srcH);
-          const pMax = 480;
-          const pSc = longEdge > pMax ? (pMax / longEdge) : 1;
-          proxyW = Math.max(2, Math.round(img.naturalWidth * pSc));
-          proxyH = Math.max(2, Math.round(img.naturalHeight * pSc));
-          proxyCanvas.width = proxyW; proxyCanvas.height = proxyH;
-          proxyCtx.imageSmoothingEnabled = true;
-          proxyCtx.drawImage(img, 0, 0, proxyW, proxyH);
-          proxyData = proxyCtx.getImageData(0, 0, proxyW, proxyH);
-          proxyOut = proxyCtx.createImageData(proxyW, proxyH);
+          uploadSourceToCurrentBackend();
         }
 
         // Tiny 160px scope source buffer so live scopes never stutter gestures
@@ -2885,7 +3162,7 @@
         srcLoaded = true;
         stageEmpty.classList.add('hidden');
         canvas.classList.remove('hidden');
-        scheduleRender();
+        schedulePostResumeRender();
       }
       img.addEventListener('load', applyImageToPreview);
 
@@ -2972,36 +3249,139 @@
         selectedCurveIdx = -1;
         HSL_BANDS.forEach(b => { hsl[b.k] = { h: 0, s: 0, l: 0 }; });
         saveMode = 'color_fx';
+        activeQuickSetupId = '';
+        if (typeof qsActiveLbl !== 'undefined' && qsActiveLbl) {
+          qsActiveLbl.textContent = 'Tap to choose from 20 film, cinema, auto & color filters';
+        }
         syncAllControlsUi();
       }
 
-      // Quick Look Starters
-      document.getElementById('look-grid').addEventListener('click', (e) => {
-        const b = e.target.closest('[data-look]');
-        if (!b || !studioUnlocked) return;
-        const lk = b.getAttribute('data-look');
-        resetAllGrade();
-        if (lk === 'auto') {
-          vals.contrast = 1.18; vals.pivot = 0.48; vals.blacks = -0.08; vals.highlights = -0.15;
-          vals.colorBoost = 0.25; vals.density = 0.40; vals.hiRoll = 0.30; vals.sCurve = 0.20;
-        } else if (lk === 'teal') {
-          vals.contrast = 1.15; vals.density = 0.30; vals.hiRoll = 0.35;
-          wheels.lift = { x: -0.22, y: 0.14 }; wheels.gain = { x: 0.20, y: -0.12 };
-          vals.splitShHue = 205; vals.splitShAmt = 0.14; vals.splitHiHue = 42; vals.splitHiAmt = 0.10;
-        } else if (lk === 'moody') {
-          vals.exposure = -0.15; vals.contrast = 1.22; vals.pivot = 0.54; vals.blacks = -0.10;
-          vals.matteFade = 0.04; vals.saturation = 0.90; vals.density = 0.45; vals.bleach = 0.18;
-          vals.hiRoll = 0.40;
-        }
-        syncAllControlsUi();
-        haptic('confirm');
-        scheduleRender();
-        toast('Applied look starter ✓');
-      });
+      // === Quick Setups (20 Curated Film, Cinema, Automotive, Portrait, Vintage, Moody & B&W Filters) ===
+      const QUICK_SETUPS = [
+        { id: 'clean', cat: 'cinema', name: 'Clean Rec.709', desc: 'Neutral balanced reference base', swatch: 'linear-gradient(135deg,#94a3b8,#f8fafc)',
+          apply: () => {} },
+        { id: 'kodak2383', cat: 'cinema', name: 'Kodak 2383 Print', desc: 'Theatrical film print + smooth roll-off', swatch: 'linear-gradient(135deg,#0f766e,#f59e0b)',
+          apply: () => { vals.contrast = 1.14; vals.pivot = 0.46; vals.filmPrint = 0.58; vals.density = 0.32; vals.hiRoll = 0.38; vals.shadowToe = 0.22; vals.shSat = -0.20; } },
+        { id: 'teal', cat: 'cinema', name: 'Cinema Teal & Orange', desc: 'Cool cyan shadows + warm skin highlights', swatch: 'linear-gradient(135deg,#0891b2,#fb923c)',
+          apply: () => { vals.contrast = 1.15; vals.density = 0.30; vals.hiRoll = 0.35; wheels.lift = { x: -0.22, y: 0.14 }; wheels.gain = { x: 0.20, y: -0.12 }; vals.splitShHue = 205; vals.splitShAmt = 0.14; vals.splitHiHue = 42; vals.splitHiAmt = 0.10; } },
+        { id: 'anamorphic', cat: 'cinema', name: 'Blockbuster Anamorphic', desc: 'Deep contrast, halation glow & color sep', swatch: 'linear-gradient(135deg,#1d4ed8,#f97316)',
+          apply: () => { vals.contrast = 1.20; vals.pivot = 0.49; vals.blacks = -0.07; vals.colorSep = 0.32; vals.density = 0.36; vals.hiRoll = 0.42; vals.halation = 0.24; vals.vignette = 0.22; vals.splitShHue = 212; vals.splitShAmt = 0.12; } },
+        { id: 'nordic', cat: 'cinema', name: 'Nordic Cold Steel', desc: 'Desaturated icy slate daylight tones', swatch: 'linear-gradient(135deg,#334155,#7dd3fc)',
+          apply: () => { vals.warmth = -0.14; vals.contrast = 1.14; vals.saturation = 0.78; vals.dehaze = 0.12; vals.hiRoll = 0.32; vals.splitShHue = 215; vals.splitShAmt = 0.16; vals.shSat = -0.25; } },
+        { id: 'auto', cat: 'auto', name: 'Automotive Gloss', desc: 'Deep paint density + crisp chrome pop', swatch: 'linear-gradient(135deg,#dc2626,#facc15)',
+          apply: () => { vals.contrast = 1.18; vals.pivot = 0.48; vals.blacks = -0.08; vals.highlights = -0.15; vals.colorBoost = 0.25; vals.density = 0.42; vals.hiRoll = 0.30; vals.sCurve = 0.20; vals.clarity = 0.18; } },
+        { id: 'midnight_run', cat: 'auto', name: 'Midnight Street Runner', desc: 'Dark clean asphalt, neon pop & halation', swatch: 'linear-gradient(135deg,#0f172a,#38bdf8)',
+          apply: () => { vals.exposure = -0.12; vals.contrast = 1.22; vals.pivot = 0.53; vals.blacks = -0.09; vals.shSat = -0.35; vals.colorSep = 0.35; vals.density = 0.38; vals.halation = 0.28; vals.vignette = 0.26; vals.splitShHue = 220; vals.splitShAmt = 0.14; } },
+        { id: 'trackday', cat: 'auto', name: 'Track Day Crisp', desc: 'Punchy daylight clarity, dehaze & vibrant paint', swatch: 'linear-gradient(135deg,#0284c7,#ef4444)',
+          apply: () => { vals.contrast = 1.16; vals.dehaze = 0.18; vals.highlights = -0.20; vals.colorBoost = 0.28; vals.density = 0.30; vals.clarity = 0.24; vals.sharpness = 0.16; vals.midPop = 0.18; } },
+        { id: 'stealth_matte', cat: 'auto', name: 'Carbon Stealth Matte', desc: 'Bleach bypass metallic punch + matte blacks', swatch: 'linear-gradient(135deg,#27272a,#a1a1aa)',
+          apply: () => { vals.contrast = 1.24; vals.pivot = 0.52; vals.matteFade = 0.05; vals.bleach = 0.32; vals.saturation = 0.82; vals.density = 0.45; vals.clarity = 0.22; vals.hiRoll = 0.36; vals.vignette = 0.24; } },
+        { id: 'golden_cruise', cat: 'auto', name: 'Golden Hour Cruise', desc: 'Warm sunset amber highlights + rich depth', swatch: 'linear-gradient(135deg,#ea580c,#fde047)',
+          apply: () => { vals.warmth = 0.14; vals.contrast = 1.14; vals.highlights = -0.18; vals.colorBoost = 0.20; vals.density = 0.34; vals.hiRoll = 0.42; vals.splitHiHue = 38; vals.splitHiAmt = 0.16; vals.halation = 0.18; } },
+        { id: 'warm_editorial', cat: 'portrait', name: 'Warm Editorial Portrait', desc: 'Soft skin tones + creamy warm highlights', swatch: 'linear-gradient(135deg,#d97706,#fed7aa)',
+          apply: () => { vals.warmth = 0.08; vals.tint = 0.02; vals.contrast = 1.08; vals.highlights = -0.14; vals.shadows = 0.10; vals.hiRoll = 0.36; vals.shadowToe = 0.20; vals.density = 0.20; } },
+        { id: 'airy_pastel', cat: 'portrait', name: 'Airy Pastel Daylight', desc: 'Lifted shadows, bright clean pastel tones', swatch: 'linear-gradient(135deg,#fbcfe8,#bae6fd)',
+          apply: () => { vals.exposure = 0.18; vals.brightness = 0.05; vals.contrast = 0.96; vals.shadows = 0.18; vals.highlights = -0.12; vals.saturation = 0.90; vals.matteFade = 0.03; vals.hiRoll = 0.30; } },
+        { id: 'studio_glow', cat: 'portrait', name: 'Studio Clean Glow', desc: 'Balanced skin, gentle pop & clean whites', swatch: 'linear-gradient(135deg,#f59e0b,#fef3c7)',
+          apply: () => { vals.contrast = 1.10; vals.pivot = 0.44; vals.midPop = 0.14; vals.colorBoost = 0.14; vals.hiRoll = 0.28; vals.hiSat = -0.15; vals.shSat = -0.15; } },
+        { id: 'portra400', cat: 'vintage', name: 'Kodak Portra 400', desc: 'Nostalgic warm film, lifted blacks & fine grain', swatch: 'linear-gradient(135deg,#b45309,#fde68a)',
+          apply: () => { vals.warmth = 0.10; vals.contrast = 1.07; vals.matteFade = 0.04; vals.filmPrint = 0.28; vals.density = 0.26; vals.hiRoll = 0.44; vals.grain = 0.20; vals.splitHiHue = 44; vals.splitHiAmt = 0.10; } },
+        { id: 'velvia', cat: 'vintage', name: 'Fuji Velvia Vivid', desc: 'Lush emerald greens, deep skies & rich dye', swatch: 'linear-gradient(135deg,#059669,#2563eb)',
+          apply: () => { vals.contrast = 1.18; vals.saturation = 1.16; vals.colorBoost = 0.24; vals.density = 0.52; vals.sCurve = 0.22; vals.hiRoll = 0.28; hsl.green = { h: 8, s: 18, l: -8 }; hsl.blue = { h: -4, s: 15, l: -12 }; } },
+        { id: 'cinestill800t', cat: 'vintage', name: 'CineStill 800T Night', desc: 'Tungsten teal shadows + iconic red halation', swatch: 'linear-gradient(135deg,#0e7490,#ef4444)',
+          apply: () => { vals.warmth = -0.12; vals.contrast = 1.16; vals.matteFade = 0.03; vals.density = 0.30; vals.halation = 0.48; vals.grain = 0.24; vals.splitShHue = 192; vals.splitShAmt = 0.18; vals.hiRoll = 0.35; } },
+        { id: 'vintage70s', cat: 'vintage', name: '70s Vintage Fade', desc: 'Warm faded shadows, sepia glow & film grain', swatch: 'linear-gradient(135deg,#92400e,#fcd34d)',
+          apply: () => { vals.warmth = 0.16; vals.contrast = 1.05; vals.matteFade = 0.08; vals.saturation = 0.86; vals.splitShHue = 32; vals.splitShAmt = 0.14; vals.splitHiHue = 48; vals.splitHiAmt = 0.14; vals.grain = 0.28; vals.vignette = 0.22; } },
+        { id: 'moody', cat: 'moody', name: 'Moody Night Clean', desc: 'Rich blacks, soft roll-off & muted colors', swatch: 'linear-gradient(135deg,#1e293b,#64748b)',
+          apply: () => { vals.exposure = -0.15; vals.contrast = 1.22; vals.pivot = 0.54; vals.blacks = -0.10; vals.matteFade = 0.04; vals.saturation = 0.90; vals.density = 0.45; vals.bleach = 0.18; vals.hiRoll = 0.40; vals.shSat = -0.30; } },
+        { id: 'cyberpunk', cat: 'moody', name: 'Cyberpunk Neon Drift', desc: 'Indigo shadows, magenta/cyan glow & punch', swatch: 'linear-gradient(135deg,#7c3aed,#06b6d4)',
+          apply: () => { vals.contrast = 1.20; vals.pivot = 0.50; vals.colorSep = 0.42; vals.colorBoost = 0.26; vals.density = 0.34; vals.halation = 0.34; vals.splitShHue = 235; vals.splitShAmt = 0.20; vals.splitHiHue = 315; vals.splitHiAmt = 0.14; vals.vignette = 0.24; } },
+        { id: 'noir_bw', cat: 'bw', name: 'Noir Silver B&W', desc: 'High-contrast silver gelatin monochrome + grain', swatch: 'linear-gradient(135deg,#09090b,#e4e4e7)',
+          apply: () => { vals.bwMix = 1.0; vals.contrast = 1.28; vals.pivot = 0.48; vals.blacks = -0.09; vals.sCurve = 0.25; vals.hiRoll = 0.35; vals.clarity = 0.20; vals.grain = 0.24; vals.vignette = 0.28; } }
+      ];
+
+      var activeQuickSetupId = '';
+      let activeQuickCat = 'all';
+      const qsModal = document.getElementById('quick-setups-modal');
+      const qsGrid = document.getElementById('look-grid');
+      var qsActiveLbl = document.getElementById('qs-active-lbl');
+      const closeQsModal = () => { if (qsModal) qsModal.classList.add('hidden'); };
+
+      function renderQuickSetupsGrid() {
+        if (!qsGrid) return;
+        const list = activeQuickCat === 'all' ? QUICK_SETUPS : QUICK_SETUPS.filter(x => x.cat === activeQuickCat);
+        qsGrid.innerHTML = list.map(item => {
+          const isAct = item.id === activeQuickSetupId;
+          return '<button type="button" class="look-btn' + (isAct ? ' active' : '') + '" data-look="' + item.id + '">' +
+            '<div class="look-hd"><span class="look-swatch" style="background:' + item.swatch + ';"></span><span>' + item.name + '</span></div>' +
+            '<span>' + item.desc + '</span></button>';
+        }).join('');
+      }
+      renderQuickSetupsGrid();
+
+      const btnQuickSetups = document.getElementById('btn-quick-setups');
+      if (btnQuickSetups) {
+        btnQuickSetups.addEventListener('click', () => {
+          if (!studioUnlocked) return;
+          haptic('tap');
+          renderQuickSetupsGrid();
+          if (qsModal) qsModal.classList.remove('hidden');
+        });
+      }
+      const btnQsClose = document.getElementById('btn-qs-close');
+      if (btnQsClose) btnQsClose.addEventListener('click', () => { haptic('tap'); closeQsModal(); });
+      if (qsModal) qsModal.addEventListener('click', (e) => { if (e.target === qsModal) closeQsModal(); });
+
+      const qsCatsEl = document.getElementById('qs-cats');
+      if (qsCatsEl) {
+        qsCatsEl.addEventListener('click', (e) => {
+          const b = e.target.closest('[data-qscat]');
+          if (!b) return;
+          activeQuickCat = b.getAttribute('data-qscat') || 'all';
+          qsCatsEl.querySelectorAll('.qs-cat').forEach(el => el.classList.toggle('active', el === b));
+          haptic('tap');
+          renderQuickSetupsGrid();
+        });
+      }
+
+      if (qsGrid) {
+        qsGrid.addEventListener('click', (e) => {
+          const b = e.target.closest('[data-look]');
+          if (!b || !studioUnlocked) return;
+          const lk = b.getAttribute('data-look');
+          const setup = QUICK_SETUPS.find(x => x.id === lk);
+          if (!setup) return;
+          holdOrig = false;
+          activeGestureCount = 0;
+          resetAllGrade();
+          setup.apply();
+          activeQuickSetupId = setup.id;
+          if (qsActiveLbl) qsActiveLbl.textContent = 'Active: ' + setup.name + ' (tap to switch)';
+          syncAllControlsUi();
+          recoverPreviewSurface('quick_setup', true);
+          haptic('confirm');
+          closeQsModal();
+          schedulePostResumeRender();
+          toast('Applied "' + setup.name + '" ✓');
+        });
+      }
 
       selLut.addEventListener('change', () => {
         if (!studioUnlocked) return;
-        haptic('tick'); lutCache.clear(); scheduleRender();
+        holdOrig = false;
+        activeGestureCount = 0;
+        if (selLut.value && selLut.value !== 'none' && vals.lutMix <= 0.001) {
+          vals.lutMix = 1.0;
+          syncAllControlsUi();
+        }
+        haptic('tick'); lutCache.clear();
+        recoverPreviewSurface('sel_lut', true);
+        schedulePostResumeRender();
+      });
+      selLut.addEventListener('blur', () => {
+        if (!studioUnlocked || !srcLoaded) return;
+        recoverPreviewSurface('sel_lut_blur', true);
+        schedulePostResumeRender();
       });
 
       const resetModal = document.getElementById('reset-modal');
@@ -3161,13 +3541,18 @@
                 haptic('confirm');
                 lutCache.clear();
                 refreshLutList(r.id);
-                if (gl && typeof gl.isContextLost === 'function' && gl.isContextLost()) {
-                  gl = initWebGL();
-                  if (img && img.naturalWidth > 0) applyImageToPreview();
+                holdOrig = false;
+                activeGestureCount = 0;
+                if (vals.lutMix <= 0.001) {
+                  vals.lutMix = 1.0;
+                  syncAllControlsUi();
                 }
-                scheduleRender();
+                recoverPreviewSurface('imp_cube', true);
+                schedulePostResumeRender();
                 toast('Applied color from ' + (r.name || f.name) + ' ✓');
               } else {
+                recoverPreviewSurface('imp_cube_err', true);
+                schedulePostResumeRender();
                 toast((r && r.error) || 'Invalid .cvgrade or .cube file');
               }
             };
@@ -3327,21 +3712,31 @@
 
       function applyCvGradeRecipe(parsed, label) {
         const rec = parsed && parsed.recipe;
-        if (!rec || !rec.vals || typeof rec.vals !== 'object') {
+        const fxOnly = parsed && parsed.fx && typeof parsed.fx === 'object' ? parsed.fx : null;
+        if ((!rec || !rec.vals || typeof rec.vals !== 'object') && !fxOnly) {
           toast('This .cvgrade has no saved slider adjustments (Color LUT only).');
           return false;
         }
+        holdOrig = false;
+        activeGestureCount = 0;
         resetAllGrade();
-        if (rec.baseLut && selLut) {
+        if (rec && rec.baseLut && selLut) {
           const hasOpt = Array.from(selLut.options).some(o => o.value === rec.baseLut);
           selLut.value = hasOpt ? rec.baseLut : 'none';
           lutCache.clear();
         }
-        Object.keys(rec.vals).forEach(k => {
-          const num = Number(rec.vals[k]);
-          if (Number.isFinite(num) && vals[k] !== undefined) vals[k] = num;
-        });
-        if (rec.wheels) {
+        if (rec && rec.vals && typeof rec.vals === 'object') {
+          Object.keys(rec.vals).forEach(k => {
+            const num = Number(rec.vals[k]);
+            if (Number.isFinite(num) && vals[k] !== undefined) vals[k] = num;
+          });
+        } else if (fxOnly) {
+          ['sharpness', 'clarity', 'grain', 'halation', 'vignette'].forEach(k => {
+            const num = Number(fxOnly[k]);
+            if (Number.isFinite(num) && vals[k] !== undefined) vals[k] = num;
+          });
+        }
+        if (rec && rec.wheels) {
           ['lift', 'gamma', 'gain'].forEach(k => {
             const w = rec.wheels[k];
             if (w && Number.isFinite(Number(w.x)) && Number.isFinite(Number(w.y))) {
@@ -3349,7 +3744,7 @@
             }
           });
         }
-        if (rec.curves) {
+        if (rec && rec.curves) {
           ['y', 'r', 'g', 'b'].forEach(k => {
             if (Array.isArray(rec.curves[k]) && rec.curves[k].length >= 2) {
               const pts = rec.curves[k]
@@ -3359,12 +3754,13 @@
                   return null;
                 })
                 .filter(p => p && Number.isFinite(p.x) && Number.isFinite(p.y))
-                .map(p => ({ x: Math.max(0, Math.min(1, p.x)), y: Math.max(0, Math.min(1, p.y)) }));
+                .map(p => ({ x: Math.max(0, Math.min(1, p.x)), y: Math.max(0, Math.min(1, p.y)) }))
+                .sort((a, b) => a.x - b.x);
               if (pts.length >= 2) curves[k] = pts;
             }
           });
         }
-        if (rec.hsl) {
+        if (rec && rec.hsl) {
           HSL_BANDS.forEach(b => {
             const hb = rec.hsl[b.k];
             if (hb && typeof hb === 'object') {
@@ -3377,12 +3773,9 @@
           });
         }
         syncAllControlsUi();
-        if (gl && typeof gl.isContextLost === 'function' && gl.isContextLost()) {
-          gl = initWebGL();
-          if (img && img.naturalWidth > 0) applyImageToPreview();
-        }
+        recoverPreviewSurface('apply_recipe', true);
         haptic('confirm');
-        scheduleRender();
+        schedulePostResumeRender();
         toast('Brought adjustments from "' + (label || parsed.name || 'CV Grade') + '" ✓');
         return true;
       }
@@ -3391,16 +3784,31 @@
       if (selBringAdj) {
         selBringAdj.addEventListener('change', () => {
           const id = selBringAdj.value;
-          if (!id || !studioUnlocked) return;
+          if (!id || !studioUnlocked) {
+            if (srcLoaded) { recoverPreviewSurface('sel_bring_empty', true); schedulePostResumeRender(); }
+            return;
+          }
           const lbl = selBringAdj.options[selBringAdj.selectedIndex] ? selBringAdj.options[selBringAdj.selectedIndex].textContent : '';
           if (window.AndroidBridge && typeof window.AndroidBridge.readRawGradeContent === 'function') {
             try {
               const raw = window.AndroidBridge.readRawGradeContent(id);
               const parsed = JSON.parse(raw || '{}');
-              applyCvGradeRecipe(parsed, lbl);
-            } catch (_) { toast('Could not read adjustments from .cvgrade'); }
+              if (!applyCvGradeRecipe(parsed, lbl)) {
+                recoverPreviewSurface('sel_bring_noop', true);
+                schedulePostResumeRender();
+              }
+            } catch (_) {
+              recoverPreviewSurface('sel_bring_err', true);
+              schedulePostResumeRender();
+              toast('Could not read adjustments from .cvgrade');
+            }
           }
           selBringAdj.value = '';
+        });
+        selBringAdj.addEventListener('blur', () => {
+          if (!studioUnlocked || !srcLoaded) return;
+          recoverPreviewSurface('sel_bring_blur', true);
+          schedulePostResumeRender();
         });
       }
 
@@ -3419,13 +3827,22 @@
               rd.onload = () => {
                 const txt = String(rd.result || '');
                 if (!String(f.name || '').toLowerCase().endsWith('.cvgrade') && !txt.trim().startsWith('{')) {
+                  recoverPreviewSurface('bring_file_invalid', true);
+                  schedulePostResumeRender();
                   toast('Only .cvgrade files contain slider adjustments');
                   return;
                 }
                 try {
                   const parsed = JSON.parse(txt || '{}');
-                  applyCvGradeRecipe(parsed, parsed.name || f.name);
-                } catch (_) { toast('Invalid .cvgrade file'); }
+                  if (!applyCvGradeRecipe(parsed, parsed.name || f.name)) {
+                    recoverPreviewSurface('bring_file_noop', true);
+                    schedulePostResumeRender();
+                  }
+                } catch (_) {
+                  recoverPreviewSurface('bring_file_err', true);
+                  schedulePostResumeRender();
+                  toast('Invalid .cvgrade file');
+                }
               };
               rd.readAsText(f);
             }
@@ -3467,6 +3884,14 @@
         }
       } catch (_) {}
       requestAnimationFrame(syncScrollbar);
+      window.onVaultSystemBack = function () {
+        if (qsModal && !qsModal.classList.contains('hidden')) { closeQsModal(); return true; }
+        if (exportModal && !exportModal.classList.contains('hidden')) { closeExportModal(); return true; }
+        if (resetModal && !resetModal.classList.contains('hidden')) { closeResetModal(); return true; }
+        const hb = document.getElementById('help-backdrop');
+        if (hb && !hb.classList.contains('hidden')) { hb.classList.add('hidden'); return true; }
+        return false;
+      };
     })();
   </script>
 </body>

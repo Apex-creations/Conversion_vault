@@ -4068,20 +4068,17 @@ class AndroidBridge(
                 "dji_dlogm" to "dji_dlogm_rec709.cube",
                 "canon_clog3" to "canon_clog3_rec709.cube"
             )
+            fun resolveInSub(dir: File, rawSuffix: String): File {
+                val baseName = File(rawSuffix).name
+                val exact = File(dir, baseName)
+                if (exact.exists() && exact.isFile) return exact
+                return File(dir, baseName.replace(Regex("[^a-zA-Z0-9._-]"), "_"))
+            }
             val target = when {
                 builtInMap.containsKey(key) -> File(lutRoot, builtInMap[key]!!)
-                key.startsWith("generated:") -> {
-                    val safeName = File(key.removePrefix("generated:")).name.replace(Regex("[^a-zA-Z0-9._-]"), "_")
-                    File(File(lutRoot, "generated"), safeName)
-                }
-                key.startsWith("custom:") -> {
-                    val safeName = File(key.removePrefix("custom:")).name.replace(Regex("[^a-zA-Z0-9._-]"), "_")
-                    File(File(lutRoot, "custom"), safeName)
-                }
-                key.startsWith("log_cache:") -> {
-                    val safeName = File(key.removePrefix("log_cache:")).name.replace(Regex("[^a-zA-Z0-9._-]"), "_")
-                    File(ConversionComparisonStore.getGradeCacheDir(context), safeName)
-                }
+                key.startsWith("generated:") -> resolveInSub(File(lutRoot, "generated"), key.removePrefix("generated:"))
+                key.startsWith("custom:") -> resolveInSub(File(lutRoot, "custom"), key.removePrefix("custom:"))
+                key.startsWith("log_cache:") -> resolveInSub(ConversionComparisonStore.getGradeCacheDir(context), key.removePrefix("log_cache:"))
                 else -> return ""
             }
             if (!target.exists() || !target.isFile || target.length() <= 0L) return ""
@@ -4171,10 +4168,16 @@ class AndroidBridge(
         return try {
             val key = lutKey.trim()
             val lutRoot = ensureBundledLutsExtracted()
+            fun resolveInDir(dir: File, rawSuffix: String): File {
+                val baseName = File(rawSuffix).name
+                val exact = File(dir, baseName)
+                if (exact.exists() && exact.isFile) return exact
+                return File(dir, baseName.replace(Regex("[^a-zA-Z0-9._-]"), "_"))
+            }
             val target = when {
-                key.startsWith("generated:") -> File(File(lutRoot, "generated"), File(key.removePrefix("generated:")).name.replace(Regex("[^a-zA-Z0-9._-]"), "_"))
-                key.startsWith("custom:") -> File(File(lutRoot, "custom"), File(key.removePrefix("custom:")).name.replace(Regex("[^a-zA-Z0-9._-]"), "_"))
-                key.startsWith("log_cache:") -> File(ConversionComparisonStore.getGradeCacheDir(context), File(key.removePrefix("log_cache:")).name.replace(Regex("[^a-zA-Z0-9._-]"), "_"))
+                key.startsWith("generated:") -> resolveInDir(File(lutRoot, "generated"), key.removePrefix("generated:"))
+                key.startsWith("custom:") -> resolveInDir(File(lutRoot, "custom"), key.removePrefix("custom:"))
+                key.startsWith("log_cache:") -> resolveInDir(ConversionComparisonStore.getGradeCacheDir(context), key.removePrefix("log_cache:"))
                 else -> File(resolveLutPath(key))
             }
             if (!target.exists() || !target.isFile || target.length() > 15 * 1024 * 1024) return ""
