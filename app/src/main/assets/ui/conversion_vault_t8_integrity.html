@@ -200,6 +200,7 @@
           <button type="button" id="btn-fix-clean" class="btn-sm hidden" style="border-color:var(--gold); color:var(--gold-text);">Fix via Clean Convert ↗</button>
           <button type="button" id="btn-fix-gps" class="btn-sm hidden" style="border-color:var(--sky); color:var(--sky);">Scrub GPS Metadata ↗</button>
         </div>
+        <div id="repair-note" class="hidden" style="font-family:var(--mono); font-size:10.5px; color:var(--muted); line-height:1.45; padding:7px 9px; border-radius:8px; background:rgba(148,163,184,0.08); border:1px solid var(--border);"></div>
       </section>
 
       <section class="card-box hidden" id="checks-card">
@@ -328,7 +329,7 @@
       document.getElementById('checks-card').classList.add('hidden');
       document.getElementById('err-card').classList.add('hidden');
       window.__cvIntegrityMaxPct = 0;
-      const stageTxt = state.scan === 'forensic' ? 'Starting Forensic Full Diagnostic...' : (state.scan === 'deep' ? 'Starting Deep Frame & Packet Scan...' : 'Starting Quick Header & Atom Check...');
+      const stageTxt = state.scan === 'forensic' ? 'Starting Forensic Full Diagnostic...' : (state.scan === 'fast_keyframe' ? 'Starting Fast Keyframe Scan (Movies)...' : (state.scan === 'deep' ? 'Starting Deep Frame & Packet Scan...' : 'Starting Quick Header & Atom Check...'));
       window.onIntegrityProgress({ pct: 4, stage: stageTxt, detail: state.fname });
       if (scanTimerId) clearInterval(scanTimerId);
       scanTimerId = setInterval(() => {
@@ -374,7 +375,8 @@
       const score = typeof res.healthScore === 'number' ? res.healthScore : (res.ok ? 100 : 25);
       const kind = (res.mediaKind || 'media').toUpperCase();
       document.getElementById('lbl-type-pill').textContent = kind;
-      const modeLbl = res.forensicScan ? 'FORENSIC' : (res.deepScan ? 'DEEP' : 'QUICK');
+      const isFastKf = Boolean(res.fastKeyframe || res.scanMode === 'fast_keyframe');
+      const modeLbl = res.forensicScan ? 'FORENSIC' : (isFastKf ? 'KEYFRAME' : (res.deepScan ? 'DEEP' : 'QUICK'));
       document.getElementById('lbl-scan-ms').textContent = (res.elapsedMs ? (res.elapsedMs / 1000).toFixed(2) + 's' : '') + ' · ' + modeLbl;
 
       const hdrBadge = document.getElementById('hdr-badge');
@@ -389,15 +391,27 @@
       const repBtn = document.getElementById('btn-repair');
       const fixCleanBtn = document.getElementById('btn-fix-clean');
       const fixGpsBtn = document.getElementById('btn-fix-gps');
+      const repNoteEl = document.getElementById('repair-note');
 
-      const needsCleanConvert = Boolean(
-        (res.frozenCount || 0) > 0 || (res.blackCount || 0) > 0 || (res.silenceCount || 0) > 0 ||
-        res.isClippingAudio || (res.deadChannelMsg && res.deadChannelMsg.length > 0) ||
-        res.isVfrVideo || res.isHdrVideo || res.isOddResVideo || res.isInterlacedVideo ||
-        (res.heavyCompMsg && res.heavyCompMsg.length > 0) || (res.lowBitrateAudioMsg && res.lowBitrateAudioMsg.length > 0) ||
-        (Number(res.avDriftMs) || 0) > 500 || res.photoTruncatedTail || res.photoWideGamut ||
-        (res.decodeErrorCount || 0) > 0
-      );
+      const hasReadableStreams = res.mediaKind === 'photo'
+        ? Boolean(res.bitmapDecoded)
+        : Boolean(res.headerValid && ((res.videoStreamCount || 0) > 0 || (res.audioStreamCount || 0) > 0));
+      const canRepair = typeof res.canRepair === 'boolean'
+        ? res.canRepair
+        : Boolean((Number(res.fileSizeBytes) || 0) > 0 && res.mediaKind !== 'photo' && hasReadableStreams && verdict !== 'HEALTHY' && (
+            res.truncatedAtom || res.nullTailDetected || res.signatureMismatch ||
+            (res.timestampErrors || 0) > 0 || (res.eofErrors || 0) > 0 || (Number(res.avDriftMs) || 0) > 500 ||
+            res.sizeMismatchWarning || (res.videoDecodeErrors || 0) > 0 || (res.audioDecodeErrors || 0) > 0 ||
+            (res.corruptFrameErrors || 0) > 0
+          ));
+      const canCleanConvert = typeof res.canCleanConvert === 'boolean'
+        ? res.canCleanConvert
+        : Boolean((Number(res.fileSizeBytes) || 0) > 0 && hasReadableStreams && verdict !== 'HEALTHY' && (
+            (res.frozenCount || 0) > 0 || res.isClippingAudio || (res.deadChannelMsg && res.deadChannelMsg.length > 0) ||
+            res.isVfrVideo || res.isHdrVideo || res.isOddResVideo || res.isInterlacedVideo ||
+            (Number(res.avDriftMs) || 0) > 500 || res.photoTruncatedTail || res.photoWideGamut ||
+            (res.videoDecodeErrors || 0) > 0 || (res.audioDecodeErrors || 0) > 0 || (res.corruptFrameErrors || 0) > 0 || (res.eofErrors || 0) > 0
+          ));
 
       vBox.classList.remove('hidden', 'is-bad', 'is-warn');
       vScore.textContent = score + '/100';
@@ -405,19 +419,27 @@
         vBox.classList.add('is-bad');
         vTitle.textContent = '✗ Corruption / Incomplete File Detected';
         vDesc.textContent = res.summary || 'Errors were found in container structure or media packets.';
-        if (res.mediaKind !== 'photo') repBtn.classList.remove('hidden'); else repBtn.classList.add('hidden');
       } else if (verdict === 'WARNING') {
         vBox.classList.add('is-warn');
         vTitle.textContent = '⚠ File Playable with Diagnostic Warnings';
         vDesc.textContent = res.summary || 'Structural, sync, or forensic anomalies detected (no automatic changes made).';
-        if (res.mediaKind !== 'photo') repBtn.classList.remove('hidden'); else repBtn.classList.add('hidden');
       } else {
         vTitle.textContent = '✓ File Complete & Healthy (0 Errors)';
         vDesc.textContent = res.summary || 'Container structure, binary signatures, and streams passed verification cleanly.';
-        repBtn.classList.add('hidden');
       }
-      if (needsCleanConvert && verdict !== 'HEALTHY') fixCleanBtn.classList.remove('hidden'); else fixCleanBtn.classList.add('hidden');
+      if (canRepair) repBtn.classList.remove('hidden'); else repBtn.classList.add('hidden');
+      if (canCleanConvert) fixCleanBtn.classList.remove('hidden'); else fixCleanBtn.classList.add('hidden');
       if (res.photoHasGps) fixGpsBtn.classList.remove('hidden'); else fixGpsBtn.classList.add('hidden');
+      if (repNoteEl) {
+        const noteTxt = (res.repairNote || '').trim();
+        if (noteTxt) {
+          repNoteEl.textContent = noteTxt;
+          repNoteEl.classList.remove('hidden');
+        } else {
+          repNoteEl.textContent = '';
+          repNoteEl.classList.add('hidden');
+        }
+      }
 
       // Build Media-Type-Specific Real-Time Breakdown Rows
       const rows = [];
@@ -474,12 +496,18 @@
 
         const vSub = [res.videoCodec && res.videoCodec.toUpperCase(), res.resolution, res.fps ? (Number(res.fps).toFixed(2).replace(/\.?0+$/, '') + ' fps') : '', res.nbFrames ? (Number(res.nbFrames).toLocaleString() + ' frames') : ''].filter(Boolean).join(' · ');
         const vErrs = Number(res.videoDecodeErrors) || 0;
-        rows.push(renderCheckRow(
-          'Video Stream Decode (v:0)',
-          vSub || 'Primary video stream',
-          res.deepScan ? (vErrs > 0 ? (vErrs + ' Video Error(s) ✗') : '0 Video Errors ✓') : 'Header OK (Run Deep Scan)',
-          res.deepScan ? (vErrs > 0 ? 'st-bad' : 'st-ok') : 'st-info'
-        ));
+        const vRowLabel = res.deepScan
+          ? 'Video Stream Decode (v:0)'
+          : (isFastKf ? 'Video Packet & Keyframe Scan (v:0)' : 'Video Packet & Final-8s Tail Check (v:0)');
+        const vRowVal = !res.headerValid
+          ? (vErrs > 0 ? (vErrs + ' Header/Decode Error(s) ✗') : 'Unreadable ✗')
+          : (res.deepScan
+              ? (vErrs > 0 ? (vErrs + ' Video Error(s) ✗') : '0 Video Errors ✓')
+              : (vErrs > 0
+                  ? (vErrs + ' Packet/Tail Error(s) ✗')
+                  : (isFastKf ? 'Packets & Keyframes OK ✓' : 'Packets & Tail OK ✓')));
+        const vRowCls = (!res.headerValid || vErrs > 0) ? 'st-bad' : 'st-ok';
+        rows.push(renderCheckRow(vRowLabel, vSub || 'Primary video stream', vRowVal, vRowCls));
 
         const hasAud = (res.audioStreamCount || 0) > 0;
         const aErrs = Number(res.audioDecodeErrors) || 0;
@@ -489,8 +517,8 @@
         rows.push(renderCheckRow(
           'Embedded Audio Stream Decode (a:0)',
           aSub,
-          !hasAud ? 'Muted' : (res.deepScan ? (aErrs > 0 ? (aErrs + ' Audio Error(s) ✗') : '0 Audio Errors ✓') : 'Header OK (Run Deep Scan)'),
-          !hasAud ? 'st-info' : (res.deepScan ? (aErrs > 0 ? 'st-bad' : 'st-ok') : 'st-info')
+          !hasAud ? 'Muted' : (res.deepScan ? (aErrs > 0 ? (aErrs + ' Audio Error(s) ✗') : '0 Audio Errors ✓') : (aErrs > 0 ? (aErrs + ' Audio Error(s) ✗') : 'Packets Checked (Run Deep for CRC)')),
+          !hasAud ? 'st-info' : (aErrs > 0 ? 'st-bad' : (res.deepScan ? 'st-ok' : 'st-info'))
         ));
 
         const driftMs = Number(res.avDriftMs) || 0;
@@ -503,27 +531,31 @@
 
         rows.push(renderCheckRow(
           'PTS / DTS Timestamp Continuity',
-          res.timestampErrors > 0 ? (res.timestampErrors + ' monotonic/PTS/DTS error(s) across V/A streams') : 'Monotonic video & audio timestamps',
-          res.deepScan ? (res.timestampErrors > 0 ? (res.timestampErrors + ' PTS Errs ⚠') : 'Clean ✓') : 'Quick Mode (Skipped)',
-          res.deepScan ? (res.timestampErrors > 0 ? 'st-warn' : 'st-ok') : 'st-info'
+          res.timestampErrors > 0 ? (res.timestampErrors + ' monotonic/PTS/DTS error(s) across V/A streams') : 'Monotonic video & audio packet timestamps',
+          !res.headerValid ? 'Unreadable ✗' : (res.timestampErrors > 0 ? (res.timestampErrors + ' PTS Errs ⚠') : 'Clean ✓'),
+          !res.headerValid ? 'st-bad' : (res.timestampErrors > 0 ? 'st-warn' : 'st-ok')
         ));
 
-        if (res.forensicScan) {
+        if (res.forensicScan || isFastKf) {
           const fCnt = Number(res.frozenCount) || 0;
+          const bCnt = Number(res.blackCount) || 0;
+          const scopeTag = res.forensicScan ? ' (10 fps Full Scan)' : ' (Keyframe Scan)';
           rows.push(renderCheckRow(
-            'Frozen / Stuck Frames & Dropped Chunks',
-            fCnt > 0 ? ('Detected at: ' + (res.frozenRanges || (fCnt + ' segment(s)'))) : 'No stuck frames or missing-chunk gaps detected',
+            'Frozen / Stuck Frames' + scopeTag,
+            fCnt > 0 ? ('Detected at: ' + (res.frozenRanges || (fCnt + ' segment(s)'))) : (res.forensicScan ? 'No stuck frames or missing-chunk gaps detected' : 'No ≥2.0s frozen keyframe sections detected'),
             fCnt > 0 ? (fCnt + ' Freeze' + (fCnt === 1 ? '' : 's') + ' ⚠') : 'No Freezes ✓',
             fCnt > 0 ? 'st-warn' : 'st-ok'
           ));
 
-          const bCnt = Number(res.blackCount) || 0;
           rows.push(renderCheckRow(
-            'Black Screen Dropouts',
-            bCnt > 0 ? ('Blackouts at: ' + (res.blackRanges || (bCnt + ' segment(s)'))) : 'No mid-video black screen dropouts detected',
+            'Black Screen Dropouts' + scopeTag,
+            bCnt > 0 ? ('Blackouts at: ' + (res.blackRanges || (bCnt + ' segment(s)'))) : (res.forensicScan ? 'No ≥1.5s black screen dropouts detected' : 'No ≥1.5s keyframe blackouts detected'),
             bCnt > 0 ? (bCnt + ' Blackout' + (bCnt === 1 ? '' : 's') + ' ⚠') : 'None ✓',
             bCnt > 0 ? 'st-warn' : 'st-ok'
           ));
+        }
+
+        if (res.forensicScan) {
 
           if (hasAud) {
             const sCnt = Number(res.silenceCount) || 0;
@@ -567,10 +599,17 @@
             res.heavyCompMsg ? 'Heavy Comp ⚠' : 'Healthy ✓',
             res.heavyCompMsg ? 'st-warn' : 'st-ok'
           ));
+        } else if (isFastKf) {
+          rows.push(renderCheckRow(
+            'Forensic Audio & Compatibility Traits',
+            'Select "Forensic Full Diagnostic" to also check silence gaps, clipping, dead L/R channels & VFR/HDR traits',
+            'Not Run',
+            'st-info'
+          ));
         } else {
           rows.push(renderCheckRow(
             'Forensic Diagnostics (Freezes, Blackouts, Audio)',
-            'Select "Forensic Full Diagnostic" above to scan frozen frames, blackouts, silence gaps, clipping, dead L/R channels & VFR/HDR',
+            'Select "Fast Keyframe Scan" or "Forensic Full Diagnostic" to scan blackouts, freezes, silence, clipping & VFR/HDR',
             'Not Run',
             'st-info'
           ));
@@ -613,15 +652,15 @@
         rows.push(renderCheckRow(
           'Audio Packet & CRC Decode (a:0)',
           aSub || 'Primary audio stream',
-          res.deepScan ? (aErrs > 0 ? (aErrs + ' Audio Error(s) ✗') : '0 Packet Errors ✓') : 'Header OK (Run Deep Scan)',
-          res.deepScan ? (aErrs > 0 ? 'st-bad' : 'st-ok') : 'st-info'
+          !res.headerValid ? 'Unreadable ✗' : (res.deepScan ? (aErrs > 0 ? (aErrs + ' Audio Error(s) ✗') : '0 Packet Errors ✓') : (aErrs > 0 ? (aErrs + ' Audio Error(s) ✗') : 'Header OK (Run Deep Scan)')),
+          (!res.headerValid || aErrs > 0) ? 'st-bad' : (res.deepScan ? 'st-ok' : 'st-info')
         ));
 
         rows.push(renderCheckRow(
           'Audio Timestamp Continuity (PTS)',
           res.timestampErrors > 0 ? (res.timestampErrors + ' audio timestamp warning(s)') : 'Monotonic audio packets',
-          res.deepScan ? (res.timestampErrors > 0 ? (res.timestampErrors + ' PTS Errs ⚠') : 'Clean ✓') : 'Quick Mode (Skipped)',
-          res.deepScan ? (res.timestampErrors > 0 ? 'st-warn' : 'st-ok') : 'st-info'
+          !res.headerValid ? 'Unreadable ✗' : (res.deepScan ? (res.timestampErrors > 0 ? (res.timestampErrors + ' PTS Errs ⚠') : 'Clean ✓') : (res.timestampErrors > 0 ? (res.timestampErrors + ' PTS Errs ⚠') : 'Quick Mode (Skipped)')),
+          !res.headerValid ? 'st-bad' : (res.timestampErrors > 0 ? 'st-warn' : (res.deepScan ? 'st-ok' : 'st-info'))
         ));
 
         const hasArt = (res.coverArtCount || 0) > 0;
@@ -756,15 +795,23 @@
       const errLog = document.getElementById('err-log');
       const errCnt = document.getElementById('lbl-err-cnt');
       if (res.errorSnippet && res.errorSnippet.trim()) {
-        errLog.textContent = res.errorSnippet.trim();
-        errCnt.textContent = (res.decodeErrorCount || 1) + ' ERROR LINE(S)';
+        const cleanLog = res.errorSnippet.trim();
+        errLog.textContent = cleanLog;
+        const lineCount = cleanLog.split(/\r?\n/).filter(Boolean).length;
+        errCnt.textContent = (res.decodeErrorCount || 0) > 0
+          ? ((res.decodeErrorCount || 0) + ' ERROR(S) · ' + lineCount + ' LINE(S)')
+          : (lineCount + ' DIAGNOSTIC LINE(S)');
         errCard.classList.remove('hidden');
       } else {
         errCard.classList.add('hidden');
       }
 
       document.getElementById('btn-export-txt').disabled = false;
-      showToast(verdict === 'HEALTHY' ? 'Healthy: 0 errors ✓' : (verdict + ': ' + (res.decodeErrorCount || 0) + ' error(s)'));
+      const decErrs = Number(res.decodeErrorCount) || 0;
+      const toastMsg = verdict === 'HEALTHY'
+        ? 'Healthy: 0 errors ✓'
+        : (decErrs > 0 ? (verdict + ': ' + decErrs + ' decode error(s)') : (verdict + ': See diagnostic breakdown'));
+      showToast(toastMsg);
     };
 
     function startScan() {

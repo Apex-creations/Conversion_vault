@@ -2297,6 +2297,10 @@ class AndroidBridge(
                         .replace(Regex("-bf\\s+\\d+"), "")
                         .replace(Regex("-maxrate\\s+\\S+"), "")
                         .replace(Regex("-bufsize\\s+\\S+"), "")
+                        .replace(Regex("-refs\\s+\\d+"), "")
+                        .replace(Regex("-tune\\s+\\S+"), "")
+                        .replace(Regex("-level\\s+\\S+"), "")
+                        .replace(Regex("-profile:v\\s+\\S+"), "")
                         .replace(Regex("\\s+"), " ")
                         .trim()
                     session = executeFfmpegWithProgress(fallbackCmd, targetDurMs) { pct, fps, tMs ->
@@ -2311,6 +2315,11 @@ class AndroidBridge(
                             .replace("libsvtav1", "av1_mediacodec")
                             .replace(Regex("-crf\\s+\\d+"), "-b:v 6M")
                             .replace(Regex("-preset\\s+\\S+"), "")
+                            .replace(Regex("-bf\\s+\\d+"), "")
+                            .replace(Regex("-refs\\s+\\d+"), "")
+                            .replace(Regex("-tune\\s+\\S+"), "")
+                            .replace(Regex("-level\\s+\\S+"), "")
+                            .replace(Regex("-profile:v\\s+\\S+"), "")
                             .replace(Regex("\\s+"), " ")
                             .trim()
                         session = executeFfmpegWithProgress(mcCmd, targetDurMs) { pct, fps, tMs ->
@@ -3203,6 +3212,30 @@ class AndroidBridge(
                 score < 95 || issues.isNotEmpty() -> "WARNING"
                 else -> "HEALTHY"
             }
+            val hasReadableStreams = if (mediaKind == "photo") bitmapDecoded else (headerOk && (vCount > 0 || aCount > 0))
+            val hasStructuralContainerIssue = (mediaKind != "photo") && (
+                truncatedAtom || nullTailDetected || sigMismatch ||
+                timestampErrors > 0 || eofErrors > 0 || avDriftMs > 500 || sizeMismatchWarning ||
+                videoDecodeErrors > 0 || audioDecodeErrors > 0 || corruptFrameErrors > 0 ||
+                (mediaKind == "audio" && coverArtCount > 0 && !coverArtValid)
+            )
+            val canRepair = sizeBytes > 0L && mediaKind != "photo" && hasReadableStreams && hasStructuralContainerIssue && verdict != "HEALTHY"
+            val hasTranscodeFixableIssue = if (mediaKind == "photo") {
+                photoTruncatedTail || photoWideGamut || photoDecodeErrors > 0
+            } else {
+                videoDecodeErrors > 0 || audioDecodeErrors > 0 || corruptFrameErrors > 0 || eofErrors > 0 ||
+                frozenRangesList.isNotEmpty() || isVfrVideo || isHdrVideo || isOddResVideo || isInterlacedVideo ||
+                isClippingAudio || deadChannelMsg.isNotEmpty() || avDriftMs > 500
+            }
+            val canCleanConvert = sizeBytes > 0L && hasReadableStreams && hasTranscodeFixableIssue && verdict != "HEALTHY"
+            val repairNote = when {
+                verdict == "HEALTHY" -> ""
+                sizeBytes <= 0L -> "Not repairable: file is empty (0 bytes) and contains no media data."
+                !hasReadableStreams && isMp4VideoOrAudio && !moovFound -> "Not auto-repairable: MP4/MOV moov index atom is missing with 0 readable streams (requires specialized untrunc recovery using a working reference video)."
+                !hasReadableStreams -> "Not auto-repairable: no readable container header or decodable media streams found."
+                !canRepair && !canCleanConvert && !photoHasGps -> "No container repair needed — flagged items are informational (e.g., editorial blackouts/silence or low source bitrate, which remuxing cannot undo)."
+                else -> ""
+            }
             val summary = when (verdict) {
                 "HEALTHY" -> when (mediaKind) {
                     "photo" -> if (forensicScan) "Image signature, EOF, full pixel decode, grey-tail check, color profile, GPS privacy, and bitstream all passed with 0 issues." else if (deepScan) "Image signature, EOF marker, full pixel decode, EXIF block, and bitstream passed with 0 errors." else "Image signature, EOF marker, EXIF block, and full pixel decode passed cleanly."
@@ -3277,7 +3310,11 @@ class AndroidBridge(
                 put("corruptFrameErrors", corruptFrameErrors)
                 put("timestampErrors", timestampErrors)
                 put("forensicScan", forensicScan)
+                put("fastKeyframe", fastKeyframe)
                 put("scanMode", if (forensicScan) "forensic" else if (fastKeyframe) "fast_keyframe" else if (deepScan) "deep" else "quick")
+                put("canRepair", canRepair)
+                put("canCleanConvert", canCleanConvert)
+                put("repairNote", repairNote)
                 put("avDriftLabel", avDriftLabel)
                 put("frozenCount", frozenRangesList.size)
                 put("frozenRanges", frozenRangesList.take(8).joinToString(" · "))
@@ -3311,6 +3348,9 @@ class AndroidBridge(
                 put("decodeErrorCount", 1)
                 put("errorSnippet", "${t.javaClass.simpleName}: ${t.message}")
                 put("summary", "Scan error: ${t.message}")
+                put("canRepair", false)
+                put("canCleanConvert", false)
+                put("repairNote", "Not repairable: file could not be opened or read.")
                 put("elapsedMs", System.currentTimeMillis() - t0)
             }.toString()
         }

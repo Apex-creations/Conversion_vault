@@ -770,6 +770,7 @@
             ${(!isDelView && state.openMoreIds.has(String(t.id))) ? `
               <div class="preset-more-drawer">
                 <div class="cv-action-grid">
+                  <button type="button" class="cv-tile-btn t-gold" data-act="sample" data-id="${t.id}"><span class="cv-tile-ico"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg></span><span>Test Sample</span></button>
                   <button type="button" class="cv-tile-btn t-emerald" data-act="rename" data-id="${t.id}"><span class="cv-tile-ico"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg></span><span>Rename</span></button>
                   <button type="button" class="cv-tile-btn t-blue" data-act="dup" data-id="${t.id}"><span class="cv-tile-ico"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></span><span>Duplicate</span></button>
                   <button type="button" class="cv-tile-btn t-gold" data-act="share" data-id="${t.id}"><span class="cv-tile-ico"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></span><span>Export JSON</span></button>
@@ -853,6 +854,80 @@
       reader.readAsText(file);
       this.value = '';
     });
+    function buildSamplePrefillFromPreset(t) {
+      const cat = (t && ['video', 'audio', 'image'].includes(t.cat)) ? t.cat : 'video';
+      const cfg = (t && t.cfg && typeof t.cfg === 'object') ? t.cfg : {};
+      const pf = {
+        source: 'presets',
+        type: cat,
+        presetName: (t && t.name) ? t.name : 'Preset',
+        spec: (t && t.specs) ? t.specs : ''
+      };
+      if (cat === 'video') {
+        const resMap = {
+          '2160': '3840x2160', '1440': '2560x1440', '1080': '1920x1080',
+          '720': '1280x720', '480': '854x480',
+          '1080_v': '1080x1920', '1080_45': '1080x1350', '1080_sq': '1080x1080'
+        };
+        const validContainers = ['mp4', 'mkv', 'webm', 'mov', 'ts'];
+        const validCodecs = ['libx264', 'libx265', 'libsvtav1', 'libvpx-vp9'];
+        const validPix = ['yuv420p', 'yuv420p10le', 'yuv422p', 'yuv422p10le'];
+        const validAud = ['aac', 'libopus', 'libmp3lame', 'ac3', 'flac', 'none'];
+        const validFps = [24, 25, 30, 50, 60, 120];
+        const parsedFps = parseInt(cfg.fps, 10);
+        pf.v = {
+          container: validContainers.includes(cfg.container) ? cfg.container : 'mp4',
+          codec: validCodecs.includes(cfg.codec) ? cfg.codec : 'libx264',
+          crf: (cfg.crf !== undefined && !isNaN(parseInt(cfg.crf, 10))) ? Math.max(0, Math.min(34, parseInt(cfg.crf, 10))) : 18,
+          res: resMap[cfg.scale] || '1920x1080',
+          fps: validFps.includes(parsedFps) ? parsedFps : 60,
+          pixfmt: validPix.includes(cfg.pixfmt) ? cfg.pixfmt : 'yuv420p',
+          dur: 3,
+          audio: validAud.includes(cfg.audioCodec) ? cfg.audioCodec : 'aac',
+          profile: cfg.profile || 'auto',
+          level: cfg.level || 'auto',
+          rcMode: ['crf_only', 'crf_cap', 'cbr', 'lossless'].includes(cfg.rcMode) ? cfg.rcMode : 'crf_only',
+          maxrate: (cfg.maxrate !== undefined && !isNaN(parseInt(cfg.maxrate, 10))) ? Math.max(2, Math.min(160, parseInt(cfg.maxrate, 10))) : 12,
+          gop: cfg.gop ? String(cfg.gop) : 'auto',
+          bframes: (cfg.bframes !== undefined && cfg.bframes !== '') ? String(cfg.bframes) : 'auto',
+          refs: (cfg.refs !== undefined && cfg.refs !== '') ? String(cfg.refs) : 'auto',
+          fpsMode: cfg.fpsMode || 'auto',
+          colorSpace: cfg.colorSpace || 'auto',
+          codecTag: cfg.codecTag || 'auto',
+          tune: cfg.tune || 'none',
+          faststart: cfg.faststart === 'standard' ? 'standard' : 'faststart',
+          audioBr: ['96k', '128k', '192k', '256k', '320k'].includes(cfg.audioBr) ? cfg.audioBr : '192k',
+          audioAr: ['44100', '48000', '96000'].includes(String(cfg.audioAr)) ? String(cfg.audioAr) : '48000',
+          audioCh: ['mono', 'stereo', '5.1'].includes(cfg.audioCh) ? cfg.audioCh : 'stereo',
+          audioNorm: ['none', 'loudnorm', 'peak', 'bass'].includes(cfg.audioNorm) ? cfg.audioNorm : 'none',
+          audioGain: ['0dB', '+3dB', '+6dB', '-3dB'].includes(cfg.audioGain) ? cfg.audioGain : '0dB'
+        };
+      } else if (cat === 'audio') {
+        const validFmt = ['opus', 'flac', 'mp3', 'm4a', 'wav', 'ogg', 'ac3'];
+        pf.a = {
+          fmt: validFmt.includes(cfg.fmt) ? cfg.fmt : 'opus',
+          br: ['96k', '128k', '192k', '256k', '320k'].includes(cfg.br) ? cfg.br : '192k',
+          ar: ['44100', '48000', '96000'].includes(String(cfg.ar)) ? String(cfg.ar) : '48000',
+          ch: ['mono', 'stereo', '5.1'].includes(cfg.channels) ? cfg.channels : 'stereo',
+          depth: ['auto', 's16', 's24', 'flt'].includes(cfg.bitDepth) ? cfg.bitDepth : 'auto',
+          dur: 3,
+          af: ['none', 'loudnorm', 'peak', 'bass'].includes(cfg.af) ? cfg.af : 'none',
+          gain: ['-12dB', '-6dB', '-3dB', '0dB', '+3dB', '+6dB', '+9dB', '+12dB'].includes(cfg.gain) ? cfg.gain : '0dB'
+        };
+      } else {
+        const cropResMap = { '9:16': '1080x1920', '4:5': '1080x1350', '1:1': '1080x1080', '16:9': '1920x1080' };
+        const scaleResMap = { '3840': '3840x2160', '1920': '1920x1080', '1080': '1920x1080', '720': '1280x720' };
+        const res = cropResMap[cfg.crop] || scaleResMap[cfg.scale] || '1920x1080';
+        pf.i = {
+          fmt: ['webp', 'avif', 'png', 'jpg'].includes(cfg.fmt) ? cfg.fmt : 'webp',
+          qual: (cfg.qual !== undefined && !isNaN(parseInt(cfg.qual, 10))) ? Math.max(15, Math.min(100, parseInt(cfg.qual, 10))) : 85,
+          res: res,
+          colorSpace: ['srgb_444', 'srgb_420', 'lossless_rgb'].includes(cfg.colorSpace) ? cfg.colorSpace : 'srgb_444'
+        };
+      }
+      return pf;
+    }
+
     const DEF_CFG = {
       video: {
         container: 'mp4', codec: 'libx264', rcMode: 'crf_cap', crf: 18, maxrate: 12,
@@ -1648,6 +1723,16 @@
           }
           render();
           showToast('Duplicated as editable Saved Preset');
+        } else if (act === 'sample') {
+          const prefill = buildSamplePrefillFromPreset(t);
+          const raw = JSON.stringify(prefill);
+          try { localStorage.setItem('cv_sample_prefill', raw); } catch (_) {}
+          try {
+            if (window.AndroidBridge && typeof window.AndroidBridge.setAppState === 'function') {
+              window.AndroidBridge.setAppState('cv_sample_prefill', raw);
+            }
+          } catch (_) {}
+          window.location.href = 'conversion_vault_p8_playback_tester.html?from=presets';
         } else if (act === 'share') {
           if (t.roomId && window.VaultPresets && typeof window.VaultPresets.exportSelected === 'function') {
             const res = window.VaultPresets.exportSelected([String(t.roomId)]);

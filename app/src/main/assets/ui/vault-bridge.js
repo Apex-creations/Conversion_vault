@@ -1277,7 +1277,7 @@
       'conversion_vault_p3b_output_single.html': 'conversion_vault_p2a_single.html',
       'conversion_vault_p4_convert_batch.html': 'conversion_vault_p3b_output.html',
       'conversion_vault_p4a_convert_single.html': 'conversion_vault_p3b_output_single.html',
-      'conversion_vault_p8_playback_tester.html': (window.location.search.includes('from=suggestor') ? 'conversion_vault_t7_suggestor.html' : 'conversion_vault_p1_home.html')
+      'conversion_vault_p8_playback_tester.html': (window.location.search.includes('from=presets') ? 'conversion_vault_p7_presets.html' : (window.location.search.includes('from=suggestor') ? 'conversion_vault_t7_suggestor.html' : 'conversion_vault_p1_home.html'))
     };
     const defaultBack = page.startsWith('conversion_vault_t') ? 'conversion_vault_p1_home.html' : (backMap[page] || 'conversion_vault_p1_home.html');
 

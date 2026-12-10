@@ -43,21 +43,59 @@
       background: var(--bg); overflow: hidden;
     }
     .hdr {
-      flex: 0 0 auto; display: flex; align-items: center; gap: 8px;
-      padding: 9px 12px; background: var(--bg); border-bottom: 1px solid var(--border);
+      flex: 0 0 auto; height: 52px; min-height: 52px; max-height: 52px;
+      display: flex; align-items: center; gap: 8px;
+      padding: 0 12px; background: var(--surface); border-bottom: 1px solid var(--border);
+      overflow: hidden;
     }
     .icon-btn {
-      width: 33px; height: 33px; border-radius: 9px; border: 1px solid var(--border);
-      background: var(--surface); color: var(--text); font-size: 15px; font-weight: 800;
+      width: 32px; height: 32px; border-radius: 9px; border: 1px solid var(--border-strong);
+      background: var(--card); color: var(--text); font-size: 15px; font-weight: 800;
       display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0;
     }
-    .hdr-mid { flex: 1; min-width: 0; }
-    .hdr-title { font-size: 14px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .hdr-sub { font-family: var(--mono); font-size: 9.5px; color: var(--gold); font-weight: 700; letter-spacing: 0.02em; }
+    .hdr-mid {
+      flex: 1 1 0%; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 1px;
+    }
+    .hdr-title {
+      font-size: 14.5px; font-weight: 800; letter-spacing: -0.015em; line-height: 1.15;
+      color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .hdr-sub {
+      font-family: var(--mono); font-size: 8.5px; color: var(--muted); font-weight: 700;
+      letter-spacing: 0.08em; text-transform: uppercase; line-height: 1.15;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .hdr-sub .hdr-brand { color: var(--gold); }
+    .hdr-actions {
+      flex: 0 0 auto; display: inline-flex; align-items: center; gap: 5px;
+    }
+    .hdr-pill {
+      height: 30px; padding: 0 9px; border-radius: 8px;
+      border: 1px solid var(--border-strong); background: var(--card); color: var(--text);
+      font-family: var(--mono); font-size: 10px; font-weight: 800;
+      display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+      cursor: pointer; white-space: nowrap; flex-shrink: 0;
+      transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+    .hdr-pill:active:not(:disabled) { transform: scale(0.95); }
+    .hdr-pill svg { width: 11px; height: 11px; display: block; flex-shrink: 0; }
+    .hdr-pill-file {
+      border-color: rgba(16, 185, 129, 0.48); background: var(--emerald-soft); color: #34d399;
+    }
+    [data-theme="light"] .hdr-pill-file { color: #047857; }
+    .hdr-pill-guide {
+      border-color: rgba(252, 209, 22, 0.48); background: var(--gold-soft); color: var(--gold);
+    }
+    [data-theme="light"] .hdr-pill-guide { color: #a16207; }
+    .hdr-pill-reset {
+      border-color: rgba(219, 10, 64, 0.42); background: var(--crimson-soft); color: #fda4af;
+    }
+    [data-theme="light"] .hdr-pill-reset { color: var(--crimson); }
     .btn-sm {
-      padding: 5px 9px; border-radius: 8px; border: 1px solid var(--border-strong);
+      height: 24px; padding: 0 8px; border-radius: 7px; border: 1px solid var(--border-strong);
       background: var(--surface); color: var(--text); font-family: var(--mono);
       font-size: 10px; font-weight: 700; cursor: pointer; white-space: nowrap;
+      display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
     }
     .btn-sm.active-pill {
       border-color: var(--gold); background: var(--gold-soft); color: var(--gold);
@@ -83,19 +121,51 @@
       display: flex; flex-direction: column; gap: 6px; z-index: 20;
       transition: opacity 0.22s ease, filter 0.22s ease;
     }
-    .pv-bar { display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: nowrap; min-height: 28px; }
-    #pv-status { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .pv-acts { flex: 0 1 auto; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
-    .undo-redo-grp { display: inline-flex; gap: 4px; align-items: center; margin-right: 2px; }
-    .btn-ur {
-      width: 26px; height: 24px; padding: 0; border-radius: 7px;
-      border: 1px solid var(--border-strong); background: var(--card); color: var(--text);
-      display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
-      transition: opacity 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+    .pv-bar {
+      flex: 0 0 auto; height: 28px; min-height: 28px; max-height: 28px;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      flex-wrap: nowrap; overflow: hidden;
     }
-    .btn-ur svg { width: 13px; height: 13px; display: block; }
-    .btn-ur:active:not(:disabled) { transform: scale(0.92); border-color: var(--gold); color: var(--gold); }
-    .btn-ur:disabled { opacity: 0.30; cursor: not-allowed; }
+    #pv-status {
+      flex: 1 1 0%; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1;
+    }
+    .pv-acts {
+      flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px;
+      flex-wrap: nowrap; white-space: nowrap; justify-content: flex-end;
+    }
+    .pv-below-bar {
+      flex: 0 0 auto; height: 30px; min-height: 30px; max-height: 30px;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      flex-wrap: nowrap; overflow: hidden;
+    }
+    .undo-redo-grp { display: inline-flex; gap: 6px; align-items: center; flex-shrink: 0; }
+    .btn-ur {
+      height: 28px; padding: 0 11px; border-radius: 8px; gap: 5px;
+      border: 1px solid rgba(56, 189, 248, 0.62);
+      background: rgba(56, 189, 248, 0.16);
+      color: #7dd3fc;
+      font-family: var(--mono); font-size: 10.5px; font-weight: 800; letter-spacing: 0.02em;
+      display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+      white-space: nowrap; flex-shrink: 0;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.12);
+      transition: opacity 0.15s ease, border-color 0.15s ease, transform 0.12s ease, background 0.15s ease;
+    }
+    [data-theme="light"] .btn-ur {
+      border-color: rgba(2, 132, 199, 0.55);
+      background: rgba(2, 132, 199, 0.12);
+      color: #0369a1;
+      box-shadow: none;
+    }
+    .btn-ur svg { width: 13px; height: 13px; display: block; flex-shrink: 0; }
+    .btn-ur:active:not(:disabled) {
+      transform: scale(0.94);
+      background: rgba(56, 189, 248, 0.28);
+      border-color: #38bdf8;
+      color: #e0f2fe;
+    }
+    .btn-ur:disabled {
+      opacity: 0.30; filter: saturate(0.25); box-shadow: none; cursor: not-allowed;
+    }
     .stage {
       position: relative; width: 100%; height: clamp(176px, 26vh, 232px); flex: 0 0 auto;
       background: #141820; border: 1px solid var(--border-strong); border-radius: 10px;
@@ -582,25 +652,22 @@
       <button type="button" id="btn-back" class="icon-btn" aria-label="Back">←</button>
       <div class="hdr-mid">
         <div class="hdr-title">CV Grade Studio</div>
-        <div class="hdr-sub">SINGLE-FILE COLOR + FX → .CVGRADE / .CUBE</div>
+        <div class="hdr-sub"><span class="hdr-brand">CONVERSION VAULT</span> · COLOR + FX</div>
       </div>
-      <button type="button" id="btn-change-file" class="btn-sm active-pill hidden">Change File</button>
-      <button type="button" id="btn-guide-all" class="btn-sm btn-help-hdr">? Guide</button>
-      <button type="button" id="btn-reset" class="btn-sm locked-ui" disabled>Reset</button>
+      <div class="hdr-actions">
+        <button type="button" id="btn-change-file" class="hdr-pill hdr-pill-file hidden" title="Change File"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-6l-2-2H5a2 2 0 0 0-2 2z"/></svg><span>File</span></button>
+        <button type="button" id="btn-guide-all" class="hdr-pill hdr-pill-guide" title="Color Studio Guide">? Guide</button>
+        <button type="button" id="btn-reset" class="hdr-pill hdr-pill-reset locked-ui" disabled>Reset</button>
+      </div>
     </header>
 
     <section class="pinned-top locked-ui" id="pinned-preview">
       <div class="pv-bar">
         <span class="card-k" id="pv-status">Pick a Video or Photo to Unlock</span>
         <div class="pv-acts">
-          <span class="undo-redo-grp">
-            <button type="button" id="btn-undo" class="btn-ur" title="Undo" aria-label="Undo" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
-            <button type="button" id="btn-redo" class="btn-ur" title="Redo" aria-label="Redo" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
-          </span>
           <button type="button" id="btn-pv-qual" class="btn-sm" title="Preview resolution" disabled>1080p</button>
           <button type="button" id="btn-scope-toggle" class="btn-sm" disabled>Scopes</button>
           <button type="button" id="btn-hold-orig" class="btn-sm" style="touch-action:none; user-select:none;" disabled>Hold: Orig</button>
-          <button type="button" id="btn-scrub-toggle" class="btn-sm hidden" disabled>Scrub ▴</button>
         </div>
       </div>
       <div class="stage" id="pv-stage">
@@ -608,6 +675,13 @@
         <canvas id="pv-canvas" class="hidden"></canvas>
         <div id="stage-empty" class="stage-empty">Pick a video or photo below to unlock preview, scopes &amp; color tools</div>
         <span class="ts-pill hidden" id="ts-pill">00:00:01.000</span>
+      </div>
+      <div class="pv-below-bar">
+        <div class="undo-redo-grp">
+          <button type="button" id="btn-undo" class="btn-ur" title="Undo" aria-label="Undo" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg><span>Undo</span></button>
+          <button type="button" id="btn-redo" class="btn-ur" title="Redo" aria-label="Redo" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg><span>Redo</span></button>
+        </div>
+        <button type="button" id="btn-scrub-toggle" class="btn-sm hidden" style="height:28px; padding:0 10px;" disabled>Scrub ▴</button>
       </div>
       <div class="scope-wrap hidden" id="scope-wrap" title="Tap to switch scope mode" style="cursor:pointer;">
         <canvas id="scope-canvas"></canvas>
@@ -1933,14 +2007,17 @@
       const btnPvQual = document.getElementById('btn-pv-qual');
 
       // === WebGL GPU 3D LUT Preview Engine (60-120 FPS Full HD) with 2D Canvas Fallback ===
+      // #pv-canvas is ALWAYS a pure 2D Canvas so Android WebView never suffers WebGL compositor black-screens!
+      // WebGL runs strictly on an offscreen canvas (`glCanvas`) and is blitted to 2D `ctx`, with instant 2D CPU fallback.
+      let ctx = canvas.getContext('2d', { willReadFrequently: true });
+      let glCanvas = document.createElement('canvas');
       let gl = null, glProg = null, glImgTex = null, glLutTex = null, glLoc = null;
-      let ctx = null;
       let glTextureUploaded = false;
       let webglDisabledForSession = false;
       let resumeRedrawTimers = [];
 
       function initWebGL(targetCanvas) {
-        const c = targetCanvas || canvas;
+        const c = targetCanvas || glCanvas;
         if (!c || webglDisabledForSession) return null;
         try {
           const opts = { alpha: false, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' };
@@ -2087,37 +2164,27 @@
 
       function recreatePreviewCanvas(force2D) {
         if (force2D) webglDisabledForSession = true;
-        const oldCanvas = canvas;
-        const fresh = document.createElement('canvas');
-        fresh.id = 'pv-canvas';
-        fresh.className = oldCanvas ? oldCanvas.className : '';
-        if (srcW > 0 && srcH > 0) {
-          fresh.width = srcW;
-          fresh.height = srcH;
-        } else if (oldCanvas) {
-          fresh.width = oldCanvas.width || 2;
-          fresh.height = oldCanvas.height || 2;
+        if (!ctx) ctx = canvas.getContext('2d', { willReadFrequently: true });
+        if (srcW > 0 && srcH > 0 && (canvas.width !== srcW || canvas.height !== srcH)) {
+          canvas.width = srcW;
+          canvas.height = srcH;
         }
-        if (oldCanvas && oldCanvas.parentNode) {
-          oldCanvas.parentNode.replaceChild(fresh, oldCanvas);
-        }
-        canvas = fresh;
         gl = null; glProg = null; glImgTex = null; glLutTex = null; glLoc = null;
-        ctx = null;
         glTextureUploaded = false;
-        bindPreviewCanvasEvents(canvas);
         if (!force2D && !webglDisabledForSession) {
-          gl = initWebGL(canvas);
-        }
-        if (!gl) {
-          ctx = canvas.getContext('2d', { willReadFrequently: true });
+          glCanvas = document.createElement('canvas');
+          if (srcW > 0 && srcH > 0) {
+            glCanvas.width = srcW;
+            glCanvas.height = srcH;
+          }
+          bindPreviewCanvasEvents(glCanvas);
+          gl = initWebGL(glCanvas);
         }
         return !!(gl || ctx);
       }
 
-      bindPreviewCanvasEvents(canvas);
-      gl = initWebGL(canvas);
-      if (!gl) ctx = canvas.getContext('2d', { willReadFrequently: true });
+      bindPreviewCanvasEvents(glCanvas);
+      gl = initWebGL(glCanvas);
 
       const scaleCanvas = document.createElement('canvas');
       const scaleCtx = scaleCanvas.getContext('2d', { willReadFrequently: true });
@@ -2909,12 +2976,21 @@
 
       function uploadSourceToCurrentBackend() {
         if (!ensureCachedSourceBuffers()) return false;
+        if (!ctx) ctx = canvas.getContext('2d', { willReadFrequently: true });
         if (canvas.width !== srcW || canvas.height !== srcH) {
           canvas.width = srcW;
           canvas.height = srcH;
         }
+        srcData = cachedSrcImageData;
+        if (ctx && (!exactOut || exactOut.width !== srcW || exactOut.height !== srcH)) {
+          exactOut = ctx.createImageData(srcW, srcH);
+        }
         if (gl && !(typeof gl.isContextLost === 'function' && gl.isContextLost())) {
           try {
+            if (glCanvas.width !== srcW || glCanvas.height !== srcH) {
+              glCanvas.width = srcW;
+              glCanvas.height = srcH;
+            }
             gl.activeTexture(gl.TEXTURE0);
             gl.bindTexture(gl.TEXTURE_2D, glImgTex);
             gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cachedSrcImageData);
@@ -2929,16 +3005,7 @@
             return false;
           }
         }
-        if (ctx) {
-          try {
-            srcData = cachedSrcImageData;
-            exactOut = ctx.createImageData(srcW, srcH);
-            return true;
-          } catch (_) {
-            return false;
-          }
-        }
-        return false;
+        return !!ctx;
       }
 
       function verifyWebGLRenderedNonBlack() {
@@ -3055,10 +3122,8 @@
       function drawWebGL(lutBytes, lutN, bypass) {
         if (!srcLoaded) return false;
         if (!ensureWebGLHealthy()) {
-          if (!ctx) {
-            recreatePreviewCanvas(true);
-            uploadSourceToCurrentBackend();
-          }
+          recreatePreviewCanvas(true);
+          uploadSourceToCurrentBackend();
           return false;
         }
         try {
@@ -3087,6 +3152,19 @@
           if (!verifyWebGLRenderedNonBlack()) {
             return false;
           }
+          if (!ctx) ctx = canvas.getContext('2d', { willReadFrequently: true });
+          if (ctx) {
+            ctx.drawImage(glCanvas, 0, 0, srcW, srcH);
+            if (cachedSrcHasVisiblePixels && !holdOrig && vals.exposure > -2.6 && vals.whiteCeil > 0.1 && vals.brightness > -0.55) {
+              const p1 = ctx.getImageData(Math.floor(srcW * 0.5), Math.floor(srcH * 0.5), 1, 1).data;
+              const p2 = ctx.getImageData(Math.floor(srcW * 0.25), Math.floor(srcH * 0.25), 1, 1).data;
+              if ((p1[0] + p1[1] + p1[2] + p2[0] + p2[1] + p2[2]) === 0) {
+                recreatePreviewCanvas(true);
+                uploadSourceToCurrentBackend();
+                return false;
+              }
+            }
+          }
           return true;
         } catch (_) {
           recreatePreviewCanvas(true);
@@ -3108,6 +3186,7 @@
             return;
           }
         }
+        if (!srcData) uploadSourceToCurrentBackend();
         if (!srcData || !ctx) return;
         const src = srcData.data;
         const out = exactOut || (exactOut = ctx.createImageData(srcW, srcH));
@@ -3130,8 +3209,9 @@
         clearTimeout(exactTimer);
         if (holdOrig) {
           const drewGl = gl ? drawWebGL(null, 17, true) : false;
-          if (!drewGl && ctx && srcData) {
-            ctx.putImageData(srcData, 0, 0);
+          if (!drewGl && ctx) {
+            if (!srcData) uploadSourceToCurrentBackend();
+            if (srcData) ctx.putImageData(srcData, 0, 0);
           }
           updateScopesFast(true);
           pvStatus.textContent = (drewGl ? 'GPU ' : '2D ') + srcW + '×' + srcH + ' · Original';
@@ -3144,7 +3224,9 @@
         if (drewGl) {
           updateScopesFast(false);
           pvStatus.textContent = 'GPU ' + srcW + '×' + srcH + (lut ? (' · LUT (' + lut.size + '³) + Grade') : ' · Live Grade');
-        } else if (ctx && srcData) {
+        } else if (ctx) {
+          if (!srcData) uploadSourceToCurrentBackend();
+          if (srcData) {
           const useProxy = !!(proxyData && proxyOut);
           const src = (useProxy ? proxyData : srcData).data;
           const out = useProxy ? proxyOut : (exactOut || (exactOut = ctx.createImageData(srcW, srcH)));
@@ -3157,6 +3239,7 @@
           }
           updateScopesFast(false);
           pvStatus.textContent = 'HD ' + srcW + '×' + srcH + (lut ? (' · LUT (' + lut.size + '³) + Grade') : ' · Live Grade');
+          }
         }
         if (activeGestureCount === 0) {
           exactTimer = setTimeout(renderPreviewExact, 90);
@@ -3212,9 +3295,6 @@
           if (!uploadSourceToCurrentBackend()) {
             recreatePreviewCanvas(true);
             uploadSourceToCurrentBackend();
-          } else {
-            srcData = null;
-            exactOut = null;
           }
         } else if (ctx) {
           uploadSourceToCurrentBackend();

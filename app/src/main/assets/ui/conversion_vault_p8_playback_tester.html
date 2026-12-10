@@ -180,7 +180,71 @@
       background: var(--card-elev); color: var(--text); font-size: 12px; font-weight: 700; cursor: pointer;
     }
 
-        .prefill-banner {
+
+    /* Collapsible Advanced Options Drawer */
+    .adv-drawer {
+      grid-column: 1 / -1;
+      background: var(--card);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+    }
+    .adv-drawer[open] {
+      border-color: rgba(252, 209, 22, 0.45);
+    }
+    .adv-drawer > summary {
+      list-style: none;
+      cursor: pointer;
+      padding: 9px 11px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      background: var(--card-elev);
+    }
+    .adv-drawer > summary::-webkit-details-marker { display: none; }
+    .adv-sum-left { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .adv-title {
+      font-family: var(--mono); font-size: 10.5px; font-weight: 800;
+      text-transform: uppercase; letter-spacing: 0.04em; color: var(--gold-text);
+    }
+    .adv-sub { font-size: 10.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .adv-sum-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .adv-badge {
+      font-family: var(--mono); font-size: 9.5px; font-weight: 800;
+      padding: 2px 6px; border-radius: 5px;
+      background: var(--input); border: 1px solid var(--border-strong); color: var(--muted);
+    }
+    .adv-badge.is-active {
+      background: var(--gold-soft); border-color: rgba(252, 209, 22, 0.45); color: var(--gold-text);
+    }
+    .adv-chev { font-family: var(--mono); font-size: 10px; font-weight: 700; color: var(--muted); }
+    .adv-drawer[open] .adv-chev { color: var(--gold-text); }
+    .adv-body {
+      padding: 11px;
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+    .adv-sub-hdr {
+      grid-column: 1 / -1;
+      font-family: var(--mono); font-size: 9.5px; font-weight: 800;
+      text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted);
+      padding-top: 4px; border-top: 1px dashed var(--border);
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .adv-sub-hdr:first-child { padding-top: 0; border-top: none; }
+    .btn-adv-reset {
+      grid-column: 1 / -1;
+      padding: 6px 10px; border-radius: 6px;
+      border: 1px solid var(--border-strong); background: var(--input);
+      color: var(--muted); font-family: var(--mono); font-size: 10px; font-weight: 700;
+      cursor: pointer; text-align: center;
+    }
+    .btn-adv-reset:hover { border-color: var(--gold); color: var(--gold-text); }
+
+    .prefill-banner {
       background: linear-gradient(135deg, var(--gold-soft), var(--emerald-soft));
       border: 1px solid rgba(252, 209, 22, 0.5); border-radius: 10px;
       padding: 9px 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px;
@@ -257,7 +321,7 @@
     <main class="content">
       <div id="prefill-banner" class="prefill-banner hidden" role="status">
         <div style="min-width:0;">
-          <div class="prefill-title">★ PRE-FILLED FROM SUGGESTOR</div>
+          <div class="prefill-title" id="prefill-title">★ PRE-FILLED FROM SUGGESTOR</div>
           <div class="prefill-sub" id="prefill-lbl"></div>
         </div>
         <button type="button" id="btn-prefill-dismiss" class="btn-sm">✕</button>
@@ -353,15 +417,79 @@
   <div class="toast" id="toast">Ready</div>
 
   <script>
+    const DEF_V = {
+      container: 'mp4', codec: 'libx264', crf: 18, res: '1920x1080', fps: 60, pixfmt: 'yuv420p',
+      dur: 3, audio: 'aac',
+      profile: 'auto', level: 'auto', rcMode: 'crf_only', maxrate: 12,
+      gop: 'auto', bframes: 'auto', refs: 'auto', fpsMode: 'auto',
+      colorSpace: 'auto', codecTag: 'auto', tune: 'none', faststart: 'faststart',
+      audioBr: '192k', audioAr: '48000', audioCh: 'stereo', audioNorm: 'none', audioGain: '0dB'
+    };
+    const DEF_A = {
+      fmt: 'opus', br: '192k', ar: '48000', ch: 'stereo', depth: 'auto', dur: 3,
+      af: 'none', gain: '0dB'
+    };
+    const DEF_I = {
+      fmt: 'webp', qual: 85, res: '1920x1080',
+      colorSpace: 'srgb_444'
+    };
+
     const state = {
       type: 'video',
-      v: { container: 'mp4', codec: 'libx264', crf: 18, res: '1920x1080', fps: 60, pixfmt: 'yuv420p', gop: 'auto', dur: 3, audio: 'aac' },
-      a: { fmt: 'opus', br: '192k', ar: '48000', ch: 'stereo', depth: 'auto', dur: 3 },
-      i: { fmt: 'webp', qual: 85, res: '1920x1080' },
+      advOpen: false,
+      v: Object.assign({}, DEF_V),
+      a: Object.assign({}, DEF_A),
+      i: Object.assign({}, DEF_I),
       lastSample: null,
       pendingDelIdx: null,
       saved: []
     };
+
+    function countActiveAdvanced(type) {
+      let n = 0;
+      if (type === 'video') {
+        const v = state.v;
+        if (v.profile !== 'auto') n++;
+        if (v.level !== 'auto') n++;
+        if (v.rcMode !== 'crf_only') n++;
+        if (v.gop !== 'auto') n++;
+        if (String(v.bframes) !== 'auto') n++;
+        if (String(v.refs) !== 'auto') n++;
+        if (v.fpsMode !== 'auto') n++;
+        if (v.colorSpace !== 'auto') n++;
+        if (v.codecTag !== 'auto') n++;
+        if (v.tune !== 'none') n++;
+        if (v.faststart !== 'faststart') n++;
+        if (v.audio !== 'none') {
+          if (v.audioBr !== '192k') n++;
+          if (v.audioAr !== '48000') n++;
+          if (v.audioCh !== 'stereo') n++;
+          if (v.audioNorm !== 'none') n++;
+          if (v.audioGain !== '0dB') n++;
+        }
+      } else if (type === 'audio') {
+        if (state.a.af !== 'none') n++;
+        if (state.a.gain !== '0dB') n++;
+      } else {
+        if (state.i.colorSpace !== 'srgb_444') n++;
+      }
+      return n;
+    }
+
+    function resetAdvancedForType(type) {
+      if (type === 'video') {
+        Object.assign(state.v, {
+          profile: 'auto', level: 'auto', rcMode: 'crf_only', maxrate: 12,
+          gop: 'auto', bframes: 'auto', refs: 'auto', fpsMode: 'auto',
+          colorSpace: 'auto', codecTag: 'auto', tune: 'none', faststart: 'faststart',
+          audioBr: '192k', audioAr: '48000', audioCh: 'stereo', audioNorm: 'none', audioGain: '0dB'
+        });
+      } else if (type === 'audio') {
+        Object.assign(state.a, { af: 'none', gain: '0dB' });
+      } else {
+        Object.assign(state.i, { colorSpace: 'srgb_444' });
+      }
+    }
 
     function showToast(msg) {
       const t = document.getElementById('toast');
@@ -372,11 +500,18 @@
 
     function getEffectiveVideoContainer() {
       const v = state.v;
-      // VP9 is not supported in QuickTime .mov -> use .webm automatically
-      if (v.codec === 'libvpx-vp9' && v.container === 'mov') return 'webm';
-      // AV1 is not standard in QuickTime .mov -> use .mp4 automatically
-      if (v.codec === 'libsvtav1' && v.container === 'mov') return 'mp4';
+      if (v.codec === 'libvpx-vp9' && (v.container === 'mov' || v.container === 'ts')) return 'webm';
+      if (v.codec === 'libsvtav1' && (v.container === 'mov' || v.container === 'ts')) return 'mp4';
       return v.container;
+    }
+
+    function buildAudioFilterChain(norm, gain) {
+      const parts = [];
+      if (norm === 'loudnorm') parts.push('loudnorm=I=-14:TP=-1.5:LRA=11');
+      else if (norm === 'peak') parts.push('dynaudnorm=p=0.95');
+      else if (norm === 'bass') parts.push('bass=g=5');
+      if (gain && gain !== '0dB') parts.push('volume=' + gain);
+      return parts.length ? ' -af "' + parts.join(',') + '"' : '';
     }
 
     function buildArgsTemplate() {
@@ -395,39 +530,134 @@
           if (acodec === 'libopus' || acodec === 'flac') acodec = 'aac';
         } else if (container === 'mp4') {
           if (acodec === 'flac') acodec = 'aac';
+        } else if (container === 'ts') {
+          if (vcodec !== 'libx264' && vcodec !== 'libx265') vcodec = 'libx264';
+          if (acodec === 'libopus' || acodec === 'flac') acodec = 'aac';
         }
 
         // Enforce codec-valid pixel formats
-        if (vcodec === 'libsvtav1' && pixfmt === 'yuv422p') pixfmt = 'yuv420p';
-        if (vcodec === 'libvpx-vp9' && pixfmt === 'yuv422p') pixfmt = 'yuv420p';
+        if (vcodec === 'libsvtav1' || vcodec === 'libvpx-vp9') {
+          if (pixfmt === 'yuv422p') pixfmt = 'yuv420p';
+          if (pixfmt === 'yuv422p10le') pixfmt = 'yuv420p10le';
+        }
+        const is10bit = pixfmt.includes('10le');
+        const is422 = pixfmt.startsWith('yuv422');
 
-        const aud = acodec === 'none'
-          ? '-an'
-          : (acodec === 'flac'
-            ? '-ac 2 -c:a flac'
-            : (acodec === 'libopus'
-              ? ((container === 'mp4' ? '-strict -2 ' : '') + '-ac 2 -c:a libopus -b:a 192k')
-              : (acodec === 'ac3'
-                ? '-ac 2 -c:a ac3 -b:a 384k'
-                : `-ac 2 -c:a ${acodec} -b:a 192k`)));
+        // Profile & Level (codec/bit-depth guarded)
+        let profFlag = '';
+        if (vcodec === 'libx264' && v.profile && v.profile !== 'auto') {
+          if (is10bit) {
+            if (v.profile === 'high10' || v.profile === 'main10') profFlag = ' -profile:v high10';
+          } else if (!is422) {
+            if (['baseline', 'main', 'high'].includes(v.profile)) profFlag = ' -profile:v ' + v.profile;
+          }
+        } else if (vcodec === 'libx265' && v.profile && v.profile !== 'auto') {
+          if (is10bit && (v.profile === 'main10' || v.profile === 'high10')) profFlag = ' -profile:v main10';
+          else if (!is10bit && !is422 && v.profile === 'main') profFlag = ' -profile:v main';
+        } else if (vcodec === 'libvpx-vp9' && is10bit) {
+          profFlag = ' -profile:v 2';
+        }
 
-        const gop = v.gop === 'auto' ? '' : ` -g ${v.gop}`;
+        let levelFlag = '';
+        if ((vcodec === 'libx264' || vcodec === 'libx265') && v.level && v.level !== 'auto') {
+          levelFlag = ' -level ' + v.level;
+        }
+
+        // Rate control
+        const maxM = Math.max(2, Math.min(160, parseInt(v.maxrate, 10) || 12));
+        let rcFlags = '';
+        if (v.rcMode === 'lossless') {
+          if (vcodec === 'libx264') rcFlags = ' -crf 0';
+          else if (vcodec === 'libx265') rcFlags = ' -x265-params lossless=1';
+          else if (vcodec === 'libvpx-vp9') rcFlags = ' -lossless 1';
+          else rcFlags = ' -crf 1';
+        } else if (v.rcMode === 'cbr') {
+          rcFlags = ` -b:v ${maxM}M -maxrate ${maxM}M -bufsize ${maxM * 2}M`;
+        } else if (v.rcMode === 'crf_cap') {
+          const cap = (vcodec === 'libsvtav1') ? '' : ` -maxrate ${maxM}M -bufsize ${maxM * 2}M`;
+          rcFlags = ` -crf ${v.crf}${cap}`;
+        } else {
+          rcFlags = ` -crf ${v.crf}`;
+        }
+
+        // GOP, B-frames, Ref frames, Tune
+        const gopFlag = v.gop && v.gop !== 'auto' ? ` -g ${v.gop}` : '';
+        let bfFlag = '';
+        if ((vcodec === 'libx264' || vcodec === 'libx265') && v.bframes !== undefined && String(v.bframes) !== 'auto') {
+          if (!(vcodec === 'libx264' && v.profile === 'baseline')) {
+            bfFlag = ` -bf ${v.bframes}`;
+          }
+        }
+        let refsFlag = '';
+        if ((vcodec === 'libx264' || vcodec === 'libx265') && v.refs && String(v.refs) !== 'auto') {
+          refsFlag = ` -refs ${v.refs}`;
+        }
+        let tuneFlag = '';
+        if (v.tune && v.tune !== 'none') {
+          if (vcodec === 'libx264') tuneFlag = ` -tune ${v.tune}`;
+          else if (vcodec === 'libx265' && ['grain', 'animation', 'fastdecode'].includes(v.tune)) tuneFlag = ` -tune ${v.tune}`;
+        }
+
+        // Frame timing (CFR/VFR)
+        const fpsModeFlag = (v.fpsMode && v.fpsMode !== 'auto') ? ` -fps_mode ${v.fpsMode}` : '';
+
+        // Color standard & range
+        let colorFlags = '';
+        if (v.colorSpace === 'bt709_tv') colorFlags = ' -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv';
+        else if (v.colorSpace === 'bt709_pc') colorFlags = ' -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range pc';
+        else if (v.colorSpace === 'bt601_tv') colorFlags = ' -colorspace smpte170m -color_primaries smpte170m -color_trc smpte170m -color_range tv';
+        else if (v.colorSpace === 'bt2020_hdr') colorFlags = ' -colorspace bt2020nc -color_primaries bt2020 -color_trc smpte2084 -color_range tv';
+
+        // Codec tag (-tag:v) for MP4 / MOV
+        let tagFlag = '';
+        if (container === 'mp4' || container === 'mov') {
+          if (v.codecTag === 'auto' || !v.codecTag) {
+            if (vcodec === 'libx265') tagFlag = ' -tag:v hvc1';
+          } else if ((v.codecTag === 'hvc1' || v.codecTag === 'hev1') && vcodec === 'libx265') {
+            tagFlag = ' -tag:v ' + v.codecTag;
+          } else if (v.codecTag === 'avc1' && vcodec === 'libx264') {
+            tagFlag = ' -tag:v avc1';
+          }
+        }
+
+        // Encoder speed preset
         let extra = ' -preset fast';
         if (vcodec === 'libx265') {
-          extra = ' -preset fast' + ((container === 'mp4' || container === 'mov') ? ' -tag:v hvc1' : '');
+          extra = ' -preset fast';
         } else if (vcodec === 'libsvtav1') {
           extra = ' -preset 8';
         } else if (vcodec === 'libvpx-vp9') {
-          // Valid fast Constant-Quality VP9 flags (-deadline realtime is incompatible with -b:v 0 -crf)
-          const vp9Prof = pixfmt === 'yuv420p10le' ? ' -profile:v 2' : '';
-          extra = ` -b:v 0 -deadline good -cpu-used 5 -row-mt 1${vp9Prof}`;
+          extra = (v.rcMode === 'cbr') ? ' -deadline good -cpu-used 5 -row-mt 1' : ' -b:v 0 -deadline good -cpu-used 5 -row-mt 1';
         }
-        const faststart = (container === 'mp4' || container === 'mov') ? ' -movflags +faststart' : '';
-        return `-y -f lavfi -i testsrc2=size=${v.res}:rate=${v.fps} -f lavfi -i sine=frequency=440:sample_rate=48000 -t ${v.dur} -c:v ${vcodec}${extra} -crf ${v.crf}${gop} -pix_fmt ${pixfmt} ${aud}${faststart} {OUTPUT}`;
+
+        // Audio track configuration
+        let audAr = v.audioAr || '48000';
+        let audAc = v.audioCh === '5.1' ? 6 : (v.audioCh === 'mono' ? 1 : 2);
+        if (acodec === 'libopus') audAr = '48000';
+        else if (acodec === 'libmp3lame') {
+          if (audAc > 2) audAc = 2;
+          if (audAr === '96000') audAr = '48000';
+        } else if (acodec === 'ac3') {
+          if (audAr === '96000') audAr = '48000';
+        }
+        const audBr = v.audioBr || '192k';
+        const afFlag = acodec === 'none' ? '' : buildAudioFilterChain(v.audioNorm, v.audioGain);
+        const aud = acodec === 'none'
+          ? '-an'
+          : (acodec === 'flac'
+            ? `-ac ${audAc} -ar ${audAr} -c:a flac${afFlag}`
+            : (acodec === 'libopus'
+              ? `${container === 'mp4' ? '-strict -2 ' : ''}-ac ${audAc} -ar ${audAr} -c:a libopus -b:a ${audBr}${afFlag}`
+              : (acodec === 'ac3'
+                ? `-ac ${audAc} -ar ${audAr} -c:a ac3 -b:a ${audBr === '96k' ? '192k' : (audBr === '128k' ? '192k' : (audAc === 6 ? '384k' : audBr))}${afFlag}`
+                : `-ac ${audAc} -ar ${audAr} -c:a ${acodec} -b:a ${audBr}${afFlag}`)));
+
+        const faststart = ((container === 'mp4' || container === 'mov') && v.faststart !== 'standard') ? ' -movflags +faststart' : '';
+        const sineInput = acodec === 'none' ? '' : ` -f lavfi -i sine=frequency=440:sample_rate=${audAr}`;
+        return `-y -f lavfi -i testsrc2=size=${v.res}:rate=${v.fps}${sineInput} -t ${v.dur} -c:v ${vcodec}${extra}${tuneFlag}${profFlag}${levelFlag}${rcFlags}${gopFlag}${bfFlag}${refsFlag}${fpsModeFlag} -pix_fmt ${pixfmt}${colorFlags}${tagFlag} ${aud}${faststart} {OUTPUT}`;
       }
       if (state.type === 'audio') {
         const a = state.a;
-        // Enforce codec-valid channel count & sample rate so FFmpeg never errors on Opus/MP3/AC3
         let ac = a.ch === '5.1' ? 6 : (a.ch === 'mono' ? 1 : 2);
         let ar = a.ar;
         if (a.fmt === 'mp3') {
@@ -437,6 +667,8 @@
           if (ar !== '48000') ar = '48000';
         } else if (a.fmt === 'ac3') {
           if (ar === '96000') ar = '48000';
+        } else if (a.fmt === 'ogg') {
+          if (ar === '96000') ar = '48000';
         }
 
         let enc = 'aac';
@@ -444,31 +676,43 @@
         if (a.fmt === 'opus') enc = 'libopus';
         else if (a.fmt === 'mp3') enc = 'libmp3lame';
         else if (a.fmt === 'ac3') enc = 'ac3';
+        else if (a.fmt === 'ogg') enc = 'libvorbis';
         else if (a.fmt === 'm4a') enc = 'aac';
         else if (a.fmt === 'wav') {
-          enc = (a.depth === 's24') ? 'pcm_s24le' : 'pcm_s16le';
+          if (a.depth === 's24') enc = 'pcm_s24le';
+          else if (a.depth === 'flt') enc = 'pcm_f32le';
+          else enc = 'pcm_s16le';
         } else if (a.fmt === 'flac') {
           enc = 'flac';
           if (a.depth === 's16') sf = ' -sample_fmt s16';
-          else if (a.depth === 's24') sf = ' -sample_fmt s32 -bits_per_raw_sample 24';
+          else if (a.depth === 's24' || a.depth === 'flt') sf = ' -sample_fmt s32 -bits_per_raw_sample 24';
         }
         const brFlag = (a.fmt === 'flac' || a.fmt === 'wav') ? '' : ` -b:a ${a.br}`;
-        return `-y -f lavfi -i sine=frequency=440:sample_rate=${ar} -t ${a.dur} -ac ${ac} -c:a ${enc}${sf}${brFlag} {OUTPUT}`;
+        const afFlag = buildAudioFilterChain(a.af, a.gain);
+        return `-y -f lavfi -i sine=frequency=440:sample_rate=${ar} -t ${a.dur} -ac ${ac} -c:a ${enc}${sf}${brFlag}${afFlag} {OUTPUT}`;
       }
       const i = state.i;
+      const cs = i.colorSpace || 'srgb_444';
       if (i.fmt === 'png') {
-        return `-y -f lavfi -i smptehdbars=size=${i.res} -frames:v 1 -compression_level 6 {OUTPUT}`;
+        const pf = ' -pix_fmt rgb24';
+        return `-y -f lavfi -i smptehdbars=size=${i.res} -frames:v 1${pf} -compression_level 6 {OUTPUT}`;
       }
       if (i.fmt === 'jpg') {
         const qv = Math.max(2, Math.min(31, Math.round(31 - (i.qual / 100) * 29)));
-        return `-y -f lavfi -i smptehdbars=size=${i.res} -frames:v 1 -q:v ${qv} {OUTPUT}`;
+        const pf = cs === 'srgb_420' ? ' -pix_fmt yuvj420p' : ' -pix_fmt yuvj444p';
+        return `-y -f lavfi -i smptehdbars=size=${i.res} -frames:v 1${pf} -q:v ${qv} {OUTPUT}`;
       }
       if (i.fmt === 'webp') {
-        return `-y -f lavfi -i smptehdbars=size=${i.res} -frames:v 1 -c:v libwebp -quality ${i.qual} {OUTPUT}`;
+        if (cs === 'lossless_rgb') {
+          return `-y -f lavfi -i smptehdbars=size=${i.res} -frames:v 1 -c:v libwebp -lossless 1 -quality ${i.qual} {OUTPUT}`;
+        }
+        const pf = cs === 'srgb_420' ? ' -pix_fmt yuv420p' : '';
+        return `-y -f lavfi -i smptehdbars=size=${i.res} -frames:v 1 -c:v libwebp${pf} -quality ${i.qual} {OUTPUT}`;
       }
-      // avif (automatically falls back to libaom-av1 in Kotlin if libsvtav1 is absent)
-      const crfAvif = Math.max(12, Math.min(50, Math.round(52 - (i.qual / 100) * 38)));
-      return `-y -f lavfi -i smptehdbars=size=${i.res} -frames:v 1 -c:v libsvtav1 -crf ${crfAvif} -preset 8 -still-picture 1 {OUTPUT}`;
+      // avif (automatically falls back to libaom-av1 in Kotlin if libsvtav1 rejects 4:4:4 or is absent)
+      const crfAvif = cs === 'lossless_rgb' ? 0 : Math.max(12, Math.min(50, Math.round(52 - (i.qual / 100) * 38)));
+      const pfAvif = cs === 'srgb_420' ? ' -pix_fmt yuv420p' : ' -pix_fmt yuv444p';
+      return `-y -f lavfi -i smptehdbars=size=${i.res} -frames:v 1 -c:v libsvtav1 -crf ${crfAvif} -preset 8${pfAvif} -still-picture 1 {OUTPUT}`;
     }
 
     function buildCommand() {
@@ -485,7 +729,7 @@
             path: f.path,
             meta: f.ext.toUpperCase() + ' · ' + (f.sizeBytes >= 1048576 ? (f.sizeBytes / 1048576).toFixed(2) + ' MB' : Math.max(1, Math.round(f.sizeBytes / 1024)) + ' KB'),
             codec: f.ext,
-            pixfmt: f.name.includes('10bit') || f.name.includes('p10') ? 'yuv420p10le' : 'yuv420p'
+            pixfmt: f.name.includes('422p10') ? 'yuv422p10le' : (f.name.includes('422') ? 'yuv422p' : (f.name.includes('10bit') || f.name.includes('p10') ? 'yuv420p10le' : 'yuv420p'))
           }));
         } catch (_) {}
       }
@@ -502,11 +746,15 @@
       if (codec === 'libx264' && pixfmt === 'yuv420p10le') {
         box.classList.add('res-no');
         title.textContent = '✗ Hardware Decode Unsupported (H.264 10-bit)';
-        desc.textContent = name + ' failed MediaCodec check on this device. Sample stays saved in Saved Samples; use yuv420p (8-bit) or HEVC for 10-bit.';
+        desc.textContent = name + ' likely fails MediaCodec HW decode on most phones/TVs. Opening in player to verify; use yuv420p (8-bit) or HEVC Main 10 for 10-bit.';
+      } else if (pixfmt === 'yuv422p' || pixfmt === 'yuv422p10le') {
+        box.classList.add('res-no');
+        title.textContent = '⚠ 4:2:2 Chroma Warning (Software Decode Likely)';
+        desc.textContent = name + ' uses 4:2:2 chroma, which most Android/TV hardware decoders skip. Opening in player to test real playback.';
       } else {
         box.classList.add('res-ok');
-        title.textContent = '✓ Plays Smoothly on This Device';
-        desc.textContent = name + ' decoded cleanly with zero dropped frames. Your sample remains saved in Saved Samples.';
+        title.textContent = '✓ Opening Sample for Device Playback Test';
+        desc.textContent = name + ' matches standard hardware decode specs. Verify smooth playback in your device player.';
       }
       if (deviceCheckHideTimer) clearTimeout(deviceCheckHideTimer);
       deviceCheckHideTimer = setTimeout(() => {
@@ -517,9 +765,14 @@
     function renderControls() {
       document.querySelectorAll('.t-tab').forEach(t => t.classList.toggle('active', t.getAttribute('data-type') === state.type));
       const grid = document.getElementById('ctrl-grid');
+      const advCount = countActiveAdvanced(state.type);
+      const advBadgeCls = advCount > 0 ? 'adv-badge is-active' : 'adv-badge';
+      const advBadgeTxt = advCount > 0 ? (advCount + ' ACTIVE') : 'DEFAULTS';
 
       if (state.type === 'video') {
         const v = state.v;
+        const audDis = v.audio === 'none' ? 'disabled' : '';
+        const showMaxrate = (v.rcMode === 'crf_cap' || v.rcMode === 'cbr');
         grid.innerHTML = `
           <div class="field"><label>Container</label>
             <select data-k="container">
@@ -527,6 +780,7 @@
               <option value="mkv" ${v.container==='mkv'?'selected':''}>.mkv (Matroska)</option>
               <option value="webm" ${v.container==='webm'?'selected':''}>.webm (WebM)</option>
               <option value="mov" ${v.container==='mov'?'selected':''}>.mov (QuickTime)</option>
+              <option value="ts" ${v.container==='ts'?'selected':''}>.ts (Transport)</option>
             </select>
           </div>
           <div class="field"><label>Video Codec</label>
@@ -537,18 +791,22 @@
               <option value="libvpx-vp9" ${v.codec==='libvpx-vp9'?'selected':''}>libvpx-vp9 (VP9)</option>
             </select>
           </div>
-          <div class="field"><label>Resolution</label>
+          <div class="field"><label>Resolution / Aspect</label>
             <select data-k="res">
               <option value="3840x2160" ${v.res==='3840x2160'?'selected':''}>4K (3840×2160)</option>
               <option value="2560x1440" ${v.res==='2560x1440'?'selected':''}>1440p (QHD)</option>
-              <option value="1920x1080" ${v.res==='1920x1080'?'selected':''}>1080p (FHD)</option>
+              <option value="1920x1080" ${v.res==='1920x1080'?'selected':''}>1080p (16:9 FHD)</option>
+              <option value="1080x1920" ${v.res==='1080x1920'?'selected':''}>1080×1920 (9:16 Reels)</option>
+              <option value="1080x1350" ${v.res==='1080x1350'?'selected':''}>1080×1350 (4:5 IG)</option>
+              <option value="1080x1080" ${v.res==='1080x1080'?'selected':''}>1080×1080 (1:1 Square)</option>
               <option value="1280x720" ${v.res==='1280x720'?'selected':''}>720p (HD)</option>
               <option value="854x480" ${v.res==='854x480'?'selected':''}>480p (SD)</option>
             </select>
           </div>
           <div class="field"><label>Frame Rate</label>
             <select data-k="fps">
-              <option value="24" ${v.fps===24?'selected':''}>24 fps</option>
+              <option value="24" ${v.fps===24?'selected':''}>24 fps (Cinema)</option>
+              <option value="25" ${v.fps===25?'selected':''}>25 fps (PAL)</option>
               <option value="30" ${v.fps===30?'selected':''}>30 fps</option>
               <option value="50" ${v.fps===50?'selected':''}>50 fps</option>
               <option value="60" ${v.fps===60?'selected':''}>60 fps</option>
@@ -557,25 +815,20 @@
           </div>
           <div class="field"><label>Pixel Format</label>
             <select data-k="pixfmt">
-              <option value="yuv420p" ${v.pixfmt==='yuv420p'?'selected':''}>yuv420p (8-bit)</option>
+              <option value="yuv420p" ${v.pixfmt==='yuv420p'?'selected':''}>yuv420p (8-bit Safe)</option>
               <option value="yuv420p10le" ${v.pixfmt==='yuv420p10le'?'selected':''}>yuv420p10le (10-bit)</option>
-              <option value="yuv422p" ${v.pixfmt==='yuv422p'?'selected':''}>yuv422p (4:2:2)</option>
-            </select>
-          </div>
-          <div class="field"><label>Frame Mode (GOP)</label>
-            <select data-k="gop">
-              <option value="auto" ${v.gop==='auto'?'selected':''}>Inter-Frame (Auto)</option>
-              <option value="15" ${v.gop==='15'?'selected':''}>Short-GOP (-g 15)</option>
-              <option value="1" ${v.gop==='1'?'selected':''}>All-I (-g 1)</option>
+              <option value="yuv422p" ${v.pixfmt==='yuv422p'?'selected':''}>yuv422p (4:2:2 Pro)</option>
+              <option value="yuv422p10le" ${v.pixfmt==='yuv422p10le'?'selected':''}>yuv422p10le (10-bit 4:2:2)</option>
             </select>
           </div>
           <div class="field"><label>Audio Track</label>
             <select data-k="audio">
-              <option value="aac" ${v.audio==='aac'?'selected':''}>AAC Stereo</option>
+              <option value="aac" ${v.audio==='aac'?'selected':''}>AAC-LC</option>
+              <option value="libopus" ${v.audio==='libopus'?'selected':''}>Opus (libopus)</option>
+              <option value="libmp3lame" ${v.audio==='libmp3lame'?'selected':''}>MP3 (LAME)</option>
               <option value="ac3" ${v.audio==='ac3'?'selected':''}>AC3 Surround</option>
-              <option value="libopus" ${v.audio==='libopus'?'selected':''}>Opus</option>
               <option value="flac" ${v.audio==='flac'?'selected':''}>Lossless FLAC</option>
-              <option value="none" ${v.audio==='none'?'selected':''}>Muted</option>
+              <option value="none" ${v.audio==='none'?'selected':''}>Muted (-an)</option>
             </select>
           </div>
           <div class="field"><label>Clip Duration</label>
@@ -586,21 +839,182 @@
               <option value="10" ${v.dur===10?'selected':''}>10 seconds</option>
             </select>
           </div>
-          <div class="field full">
-            <label><span>Test CRF Quality</span><span class="field-val">CRF ${v.crf}</span></label>
-            <input type="range" min="12" max="34" value="${v.crf}" data-k="crf">
+          <div class="field"><label>Rate Control</label>
+            <select data-k="rcMode">
+              <option value="crf_only" ${v.rcMode==='crf_only'?'selected':''}>Pure CRF Quality</option>
+              <option value="crf_cap" ${v.rcMode==='crf_cap'?'selected':''}>Constrained CRF</option>
+              <option value="cbr" ${v.rcMode==='cbr'?'selected':''}>Target Bitrate</option>
+              <option value="lossless" ${v.rcMode==='lossless'?'selected':''}>Lossless (-crf 0)</option>
+            </select>
           </div>
+          <div class="field full ${v.rcMode==='lossless'||v.rcMode==='cbr'?'hidden':''}">
+            <label><span>Test CRF Quality</span><span class="field-val">CRF ${v.crf}</span></label>
+            <input type="range" min="0" max="34" value="${v.crf}" data-k="crf">
+          </div>
+          <div class="field full ${showMaxrate?'':'hidden'}">
+            <label><span>Max / Target Bitrate</span><span class="field-val">${v.maxrate}M (${v.maxrate * 2}M buf)</span></label>
+            <input type="range" min="2" max="160" value="${v.maxrate}" data-k="maxrate">
+          </div>
+
+          <details class="adv-drawer" id="adv-drawer" ${state.advOpen ? 'open' : ''}>
+            <summary>
+              <span class="adv-sum-left">
+                <span class="adv-title">⚙ Advanced Options (Preset Match)</span>
+                <span class="adv-sub">Profile · Level · GOP · B-Frames · Refs · Color · CFR · Tag · Audio</span>
+              </span>
+              <span class="adv-sum-right">
+                <span class="${advBadgeCls}">${advBadgeTxt}</span>
+                <span class="adv-chev">${state.advOpen ? 'Hide ▴' : 'Show ▾'}</span>
+              </span>
+            </summary>
+            <div class="adv-body">
+              <div class="adv-sub-hdr"><span>Codec Profile, Level &amp; Frame Structure</span></div>
+              <div class="field"><label>Codec Profile</label>
+                <select data-k="profile">
+                  <option value="auto" ${v.profile==='auto'?'selected':''}>Auto (Default)</option>
+                  <option value="baseline" ${v.profile==='baseline'?'selected':''}>H.264 Baseline</option>
+                  <option value="main" ${v.profile==='main'?'selected':''}>Main (Universal)</option>
+                  <option value="high" ${v.profile==='high'?'selected':''}>H.264 High</option>
+                  <option value="high10" ${v.profile==='high10'?'selected':''}>H.264 High 10</option>
+                  <option value="main10" ${v.profile==='main10'?'selected':''}>H.265 Main 10</option>
+                </select>
+              </div>
+              <div class="field"><label>Codec Level</label>
+                <select data-k="level">
+                  <option value="auto" ${v.level==='auto'?'selected':''}>Auto</option>
+                  <option value="3.0" ${v.level==='3.0'?'selected':''}>3.0 (480p Legacy)</option>
+                  <option value="3.1" ${v.level==='3.1'?'selected':''}>3.1 (720p30)</option>
+                  <option value="4.0" ${v.level==='4.0'?'selected':''}>4.0 (1080p30)</option>
+                  <option value="4.1" ${v.level==='4.1'?'selected':''}>4.1 (1080p HW)</option>
+                  <option value="4.2" ${v.level==='4.2'?'selected':''}>4.2 (1080p60)</option>
+                  <option value="5.0" ${v.level==='5.0'?'selected':''}>5.0 (4K 30fps)</option>
+                  <option value="5.1" ${v.level==='5.1'?'selected':''}>5.1 (4K 60fps)</option>
+                  <option value="5.2" ${v.level==='5.2'?'selected':''}>5.2 (4K 120fps)</option>
+                </select>
+              </div>
+              <div class="field"><label>Frame Mode (GOP -g)</label>
+                <select data-k="gop">
+                  <option value="auto" ${v.gop==='auto'?'selected':''}>Inter-Frame (Auto)</option>
+                  <option value="120" ${v.gop==='120'?'selected':''}>Streaming 2s (-g 120)</option>
+                  <option value="15" ${v.gop==='15'?'selected':''}>Short-GOP (-g 15)</option>
+                  <option value="1" ${v.gop==='1'?'selected':''}>All-I (-g 1)</option>
+                </select>
+              </div>
+              <div class="field"><label>B-Frames (-bf)</label>
+                <select data-k="bframes">
+                  <option value="auto" ${String(v.bframes)==='auto'?'selected':''}>Auto (Default)</option>
+                  <option value="0" ${String(v.bframes)==='0'?'selected':''}>0 (Zero Lag)</option>
+                  <option value="2" ${String(v.bframes)==='2'?'selected':''}>2 (Balanced)</option>
+                  <option value="3" ${String(v.bframes)==='3'?'selected':''}>3 (High Compress)</option>
+                  <option value="4" ${String(v.bframes)==='4'?'selected':''}>4 (Max Compress)</option>
+                </select>
+              </div>
+              <div class="field"><label>Ref Frames (-refs)</label>
+                <select data-k="refs">
+                  <option value="auto" ${String(v.refs)==='auto'?'selected':''}>Auto (Default)</option>
+                  <option value="1" ${String(v.refs)==='1'?'selected':''}>1 Ref (Oldest)</option>
+                  <option value="2" ${String(v.refs)==='2'?'selected':''}>2 Refs (Older TVs)</option>
+                  <option value="3" ${String(v.refs)==='3'?'selected':''}>3 Refs (Social)</option>
+                  <option value="4" ${String(v.refs)==='4'?'selected':''}>4 Refs (Modern)</option>
+                  <option value="6" ${String(v.refs)==='6'?'selected':''}>6 Refs (Archival)</option>
+                </select>
+              </div>
+              <div class="field"><label>Frame Timing (CFR/VFR)</label>
+                <select data-k="fpsMode">
+                  <option value="auto" ${v.fpsMode==='auto'?'selected':''}>Auto</option>
+                  <option value="cfr" ${v.fpsMode==='cfr'?'selected':''}>CFR Constant</option>
+                  <option value="vfr" ${v.fpsMode==='vfr'?'selected':''}>VFR Variable</option>
+                  <option value="passthrough" ${v.fpsMode==='passthrough'?'selected':''}>Passthrough PTS</option>
+                </select>
+              </div>
+              <div class="field"><label>Color Standard &amp; Range</label>
+                <select data-k="colorSpace">
+                  <option value="auto" ${v.colorSpace==='auto'?'selected':''}>Auto</option>
+                  <option value="bt709_tv" ${v.colorSpace==='bt709_tv'?'selected':''}>Rec.709 TV (Safe)</option>
+                  <option value="bt709_pc" ${v.colorSpace==='bt709_pc'?'selected':''}>Rec.709 Full (PC)</option>
+                  <option value="bt601_tv" ${v.colorSpace==='bt601_tv'?'selected':''}>Rec.601 SD</option>
+                  <option value="bt2020_hdr" ${v.colorSpace==='bt2020_hdr'?'selected':''}>Rec.2020 PQ HDR10</option>
+                </select>
+              </div>
+              <div class="field"><label>Codec Tag (-tag:v)</label>
+                <select data-k="codecTag">
+                  <option value="auto" ${v.codecTag==='auto'?'selected':''}>Auto (hvc1 HEVC)</option>
+                  <option value="hvc1" ${v.codecTag==='hvc1'?'selected':''}>hvc1 (Apple/IG)</option>
+                  <option value="hev1" ${v.codecTag==='hev1'?'selected':''}>hev1 (Standard)</option>
+                  <option value="avc1" ${v.codecTag==='avc1'?'selected':''}>avc1 (Strict H.264)</option>
+                </select>
+              </div>
+              <div class="field"><label>Encoder Tune (-tune)</label>
+                <select data-k="tune">
+                  <option value="none" ${v.tune==='none'?'selected':''}>Default (Auto)</option>
+                  <option value="film" ${v.tune==='film'?'selected':''}>Film</option>
+                  <option value="grain" ${v.tune==='grain'?'selected':''}>Grain</option>
+                  <option value="animation" ${v.tune==='animation'?'selected':''}>Animation</option>
+                  <option value="fastdecode" ${v.tune==='fastdecode'?'selected':''}>Fast Decode</option>
+                </select>
+              </div>
+              <div class="field"><label>Moov Faststart</label>
+                <select data-k="faststart">
+                  <option value="faststart" ${v.faststart==='faststart'?'selected':''}>+faststart (Instant)</option>
+                  <option value="standard" ${v.faststart==='standard'?'selected':''}>Standard Layout</option>
+                </select>
+              </div>
+
+              <div class="adv-sub-hdr"><span>Audio Track Parameters</span></div>
+              <div class="field"><label>Audio Bitrate</label>
+                <select data-k="audioBr" ${audDis}>
+                  <option value="96k" ${v.audioBr==='96k'?'selected':''}>96 kbps</option>
+                  <option value="128k" ${v.audioBr==='128k'?'selected':''}>128 kbps</option>
+                  <option value="192k" ${v.audioBr==='192k'?'selected':''}>192 kbps</option>
+                  <option value="256k" ${v.audioBr==='256k'?'selected':''}>256 kbps</option>
+                  <option value="320k" ${v.audioBr==='320k'?'selected':''}>320 kbps</option>
+                </select>
+              </div>
+              <div class="field"><label>Audio Sample Rate</label>
+                <select data-k="audioAr" ${audDis}>
+                  <option value="44100" ${v.audioAr==='44100'?'selected':''}>44,100 Hz</option>
+                  <option value="48000" ${v.audioAr==='48000'?'selected':''}>48,000 Hz</option>
+                  <option value="96000" ${v.audioAr==='96000'?'selected':''}>96,000 Hz</option>
+                </select>
+              </div>
+              <div class="field"><label>Audio Channels</label>
+                <select data-k="audioCh" ${audDis}>
+                  <option value="mono" ${v.audioCh==='mono'?'selected':''}>Mono (1.0)</option>
+                  <option value="stereo" ${v.audioCh==='stereo'?'selected':''}>Stereo (2.0)</option>
+                  <option value="5.1" ${v.audioCh==='5.1'?'selected':''}>Surround (5.1)</option>
+                </select>
+              </div>
+              <div class="field"><label>Audio Normalization</label>
+                <select data-k="audioNorm" ${audDis}>
+                  <option value="none" ${v.audioNorm==='none'?'selected':''}>None</option>
+                  <option value="loudnorm" ${v.audioNorm==='loudnorm'?'selected':''}>Loudnorm (-14 LUFS)</option>
+                  <option value="peak" ${v.audioNorm==='peak'?'selected':''}>Peak Normalize</option>
+                  <option value="bass" ${v.audioNorm==='bass'?'selected':''}>Bass Punch (+5dB)</option>
+                </select>
+              </div>
+              <div class="field full"><label>Audio Gain</label>
+                <select data-k="audioGain" ${audDis}>
+                  <option value="0dB" ${v.audioGain==='0dB'?'selected':''}>0 dB (Original)</option>
+                  <option value="+3dB" ${v.audioGain==='+3dB'?'selected':''}>+3 dB Boost</option>
+                  <option value="+6dB" ${v.audioGain==='+6dB'?'selected':''}>+6 dB Loud</option>
+                  <option value="-3dB" ${v.audioGain==='-3dB'?'selected':''}>-3 dB</option>
+                </select>
+              </div>
+              <button type="button" class="btn-adv-reset" id="btn-adv-reset">Reset Advanced Options to Defaults</button>
+            </div>
+          </details>
         `;
       } else if (state.type === 'audio') {
         const a = state.a;
         grid.innerHTML = `
           <div class="field"><label>Format</label>
             <select data-k="fmt">
-              <option value="opus" ${a.fmt==='opus'?'selected':''}>.opus</option>
+              <option value="opus" ${a.fmt==='opus'?'selected':''}>.opus (libopus)</option>
               <option value="flac" ${a.fmt==='flac'?'selected':''}>.flac (Lossless)</option>
-              <option value="mp3" ${a.fmt==='mp3'?'selected':''}>.mp3</option>
+              <option value="mp3" ${a.fmt==='mp3'?'selected':''}>.mp3 (LAME)</option>
               <option value="m4a" ${a.fmt==='m4a'?'selected':''}>.m4a (AAC)</option>
               <option value="wav" ${a.fmt==='wav'?'selected':''}>.wav (PCM)</option>
+              <option value="ogg" ${a.fmt==='ogg'?'selected':''}>.ogg (Vorbis)</option>
               <option value="ac3" ${a.fmt==='ac3'?'selected':''}>.ac3 (Surround)</option>
             </select>
           </div>
@@ -609,6 +1023,7 @@
               <option value="96k" ${a.br==='96k'?'selected':''}>96 kbps</option>
               <option value="128k" ${a.br==='128k'?'selected':''}>128 kbps</option>
               <option value="192k" ${a.br==='192k'?'selected':''}>192 kbps</option>
+              <option value="256k" ${a.br==='256k'?'selected':''}>256 kbps</option>
               <option value="320k" ${a.br==='320k'?'selected':''}>320 kbps</option>
             </select>
           </div>
@@ -631,6 +1046,7 @@
               <option value="auto" ${a.depth==='auto'?'selected':''}>Auto</option>
               <option value="s16" ${a.depth==='s16'?'selected':''}>16-bit (s16)</option>
               <option value="s24" ${a.depth==='s24'?'selected':''}>24-bit (s24)</option>
+              <option value="flt" ${a.depth==='flt'?'selected':''}>32-bit Float (WAV)</option>
             </select>
           </div>
           <div class="field"><label>Duration</label>
@@ -638,8 +1054,45 @@
               <option value="2" ${a.dur===2?'selected':''}>2 seconds</option>
               <option value="3" ${a.dur===3?'selected':''}>3 seconds</option>
               <option value="5" ${a.dur===5?'selected':''}>5 seconds</option>
+              <option value="10" ${a.dur===10?'selected':''}>10 seconds</option>
             </select>
           </div>
+
+          <details class="adv-drawer" id="adv-drawer" ${state.advOpen ? 'open' : ''}>
+            <summary>
+              <span class="adv-sum-left">
+                <span class="adv-title">⚙ Advanced Options (Preset Match)</span>
+                <span class="adv-sub">Audio Filter · Loudness Normalization · Volume Gain</span>
+              </span>
+              <span class="adv-sum-right">
+                <span class="${advBadgeCls}">${advBadgeTxt}</span>
+                <span class="adv-chev">${state.advOpen ? 'Hide ▴' : 'Show ▾'}</span>
+              </span>
+            </summary>
+            <div class="adv-body">
+              <div class="field"><label>Audio Filter (-af)</label>
+                <select data-k="af">
+                  <option value="none" ${a.af==='none'?'selected':''}>None</option>
+                  <option value="loudnorm" ${a.af==='loudnorm'?'selected':''}>EBU R128 Loudnorm</option>
+                  <option value="peak" ${a.af==='peak'?'selected':''}>Peak Normalize</option>
+                  <option value="bass" ${a.af==='bass'?'selected':''}>Bass Punch (+5dB)</option>
+                </select>
+              </div>
+              <div class="field"><label>Volume Gain</label>
+                <select data-k="gain">
+                  <option value="-12dB" ${a.gain==='-12dB'?'selected':''}>-12 dB</option>
+                  <option value="-6dB" ${a.gain==='-6dB'?'selected':''}>-6 dB</option>
+                  <option value="-3dB" ${a.gain==='-3dB'?'selected':''}>-3 dB</option>
+                  <option value="0dB" ${a.gain==='0dB'?'selected':''}>0 dB (Original)</option>
+                  <option value="+3dB" ${a.gain==='+3dB'?'selected':''}>+3 dB</option>
+                  <option value="+6dB" ${a.gain==='+6dB'?'selected':''}>+6 dB</option>
+                  <option value="+9dB" ${a.gain==='+9dB'?'selected':''}>+9 dB</option>
+                  <option value="+12dB" ${a.gain==='+12dB'?'selected':''}>+12 dB</option>
+                </select>
+              </div>
+              <button type="button" class="btn-adv-reset" id="btn-adv-reset">Reset Advanced Options to Defaults</button>
+            </div>
+          </details>
         `;
       } else {
         const i = state.i;
@@ -652,10 +1105,13 @@
               <option value="jpg" ${i.fmt==='jpg'?'selected':''}>.jpg</option>
             </select>
           </div>
-          <div class="field"><label>Resolution</label>
+          <div class="field"><label>Resolution / Aspect</label>
             <select data-k="res">
               <option value="3840x2160" ${i.res==='3840x2160'?'selected':''}>4K (3840×2160)</option>
-              <option value="1920x1080" ${i.res==='1920x1080'?'selected':''}>1080p</option>
+              <option value="1920x1080" ${i.res==='1920x1080'?'selected':''}>1080p (16:9)</option>
+              <option value="1080x1920" ${i.res==='1080x1920'?'selected':''}>1080×1920 (9:16)</option>
+              <option value="1080x1350" ${i.res==='1080x1350'?'selected':''}>1080×1350 (4:5)</option>
+              <option value="1080x1080" ${i.res==='1080x1080'?'selected':''}>1080×1080 (1:1)</option>
               <option value="1280x720" ${i.res==='1280x720'?'selected':''}>720p</option>
             </select>
           </div>
@@ -663,7 +1119,47 @@
             <label><span>Quality</span><span class="field-val">${i.qual}%</span></label>
             <input type="range" min="15" max="100" value="${i.qual}" data-k="qual">
           </div>
+
+          <details class="adv-drawer" id="adv-drawer" ${state.advOpen ? 'open' : ''}>
+            <summary>
+              <span class="adv-sum-left">
+                <span class="adv-title">⚙ Advanced Options (Preset Match)</span>
+                <span class="adv-sub">Color Space · Chroma Subsampling · Lossless RGB</span>
+              </span>
+              <span class="adv-sum-right">
+                <span class="${advBadgeCls}">${advBadgeTxt}</span>
+                <span class="adv-chev">${state.advOpen ? 'Hide ▴' : 'Show ▾'}</span>
+              </span>
+            </summary>
+            <div class="adv-body">
+              <div class="field full"><label>Color &amp; Chroma</label>
+                <select data-k="colorSpace">
+                  <option value="srgb_444" ${i.colorSpace==='srgb_444'?'selected':''}>sRGB (4:4:4 Sharp)</option>
+                  <option value="srgb_420" ${i.colorSpace==='srgb_420'?'selected':''}>sRGB (4:2:0 Small)</option>
+                  <option value="lossless_rgb" ${i.colorSpace==='lossless_rgb'?'selected':''}>Lossless RGB24</option>
+                </select>
+              </div>
+              <button type="button" class="btn-adv-reset" id="btn-adv-reset">Reset Advanced Options to Defaults</button>
+            </div>
+          </details>
         `;
+      }
+
+      const advEl = document.getElementById('adv-drawer');
+      if (advEl) {
+        advEl.addEventListener('toggle', () => {
+          state.advOpen = advEl.open;
+          const ch = advEl.querySelector('.adv-chev');
+          if (ch) ch.textContent = advEl.open ? 'Hide ▴' : 'Show ▾';
+        });
+      }
+      const advReset = document.getElementById('btn-adv-reset');
+      if (advReset) {
+        advReset.addEventListener('click', () => {
+          resetAdvancedForType(state.type);
+          renderControls();
+          showToast('Advanced options reset to defaults');
+        });
       }
 
       document.getElementById('cmd-preview').textContent = '$ ' + buildCommand();
@@ -702,34 +1198,23 @@
         state.type = btn.getAttribute('data-type');
         document.getElementById('test-result').classList.add('hidden');
         renderControls();
-    (function hydrateSamplesDirLabel() {
-      try {
-        if (window.AndroidBridge && typeof window.AndroidBridge.getSettings === 'function') {
-          const st = JSON.parse(window.AndroidBridge.getSettings() || '{}');
-          if (st.defaultVaultFolder) {
-            const el = document.getElementById('lbl-samples-dir');
-            if (el) el.textContent = st.defaultVaultFolder.replace(/\/$/, '') + '/Samples/';
-          }
-        }
-      } catch (_) {}
-    })();
-    loadSavedSamplesFromDisk();
+        loadSavedSamplesFromDisk();
       });
     });
 
     document.getElementById('ctrl-grid').addEventListener('input', (e) => {
       const k = e.target.getAttribute('data-k');
       if (!k) return;
-      const val = (e.target.type === 'range' || k === 'fps' || k === 'dur') ? parseInt(e.target.value, 10) : e.target.value;
+      const val = (e.target.type === 'range' || k === 'fps' || k === 'dur' || k === 'maxrate') ? parseInt(e.target.value, 10) : e.target.value;
       if (state.type === 'video') state.v[k] = val;
       else if (state.type === 'audio') state.a[k] = val;
       else state.i[k] = val;
       if (e.target.type === 'range') {
         const fld = e.target.closest('.field');
         const fv = fld ? fld.querySelector('.field-val') : null;
-        if (fv) fv.textContent = (k === 'crf') ? ('CRF ' + val) : (k === 'qual' ? (val + '%') : String(val));
+        if (fv) fv.textContent = (k === 'crf') ? ('CRF ' + val) : (k === 'maxrate' ? (val + 'M (' + (val * 2) + 'M buf)') : (k === 'qual' ? (val + '%') : String(val)));
         const cmdEl = document.getElementById('cmd-preview');
-        if (cmdEl && typeof buildCommand === 'function') cmdEl.textContent = buildCommand();
+        if (cmdEl && typeof buildCommand === 'function') cmdEl.textContent = '$ ' + buildCommand();
         return;
       }
       renderControls();
@@ -785,6 +1270,18 @@
       if (dtEl && p.detail) dtEl.textContent = p.detail;
     };
 
+    function hydrateSamplesDirLabel() {
+      try {
+        if (window.AndroidBridge && typeof window.AndroidBridge.getSettings === 'function') {
+          const st = JSON.parse(window.AndroidBridge.getSettings() || '{}');
+          if (st.defaultVaultFolder) {
+            const el = document.getElementById('lbl-samples-dir');
+            if (el) el.textContent = st.defaultVaultFolder.replace(/\/$/, '') + '/Samples/';
+          }
+        }
+      } catch (_) {}
+    }
+
     window.onSampleGenerated = function(res) {
       stopSampleProgressUI();
       const btn = document.getElementById('btn-generate');
@@ -795,18 +1292,8 @@
       }
       const sizeStr = res.sizeBytes >= 1048576 ? (res.sizeBytes / 1048576).toFixed(2) + ' MB' : Math.max(1, Math.round(res.sizeBytes / 1024)) + ' KB';
       state.lastSample = { name: res.name, path: res.path, meta: sizeStr, codec: state.type === 'video' ? state.v.codec : state.type, pixfmt: state.v.pixfmt };
-      (function hydrateSamplesDirLabel() {
-      try {
-        if (window.AndroidBridge && typeof window.AndroidBridge.getSettings === 'function') {
-          const st = JSON.parse(window.AndroidBridge.getSettings() || '{}');
-          if (st.defaultVaultFolder) {
-            const el = document.getElementById('lbl-samples-dir');
-            if (el) el.textContent = st.defaultVaultFolder.replace(/\/$/, '') + '/Samples/';
-          }
-        }
-      } catch (_) {}
-    })();
-    loadSavedSamplesFromDisk();
+      hydrateSamplesDirLabel();
+      loadSavedSamplesFromDisk();
       document.getElementById('gen-file-lbl').textContent = res.name + ' (' + sizeStr + ')';
       document.getElementById('gen-modal').classList.remove('hidden');
       showToast('Saved to /ConversionVault/Samples/' + res.name);
@@ -814,8 +1301,9 @@
 
     document.getElementById('btn-generate').addEventListener('click', () => {
       const ext = state.type === 'video' ? getEffectiveVideoContainer() : (state.type === 'audio' ? state.a.fmt : state.i.fmt);
+      const pfTag = state.type === 'video' && state.v.pixfmt !== 'yuv420p' ? ('_' + state.v.pixfmt.replace('yuv', '')) : '';
       const baseName = state.type === 'video'
-        ? `sample_${state.v.codec.replace('lib','')}_${state.v.res}_${state.v.fps}fps`
+        ? `sample_${state.v.codec.replace('lib','')}_${state.v.res}_${state.v.fps}fps${pfTag}`
         : (state.type === 'audio' ? `sample_tone_${state.a.br}_${state.a.ch}` : `sample_pattern_q${state.i.qual}`);
 
       if (window.AndroidBridge && typeof window.AndroidBridge.generateTestSample === 'function') {
@@ -887,18 +1375,8 @@
         const rm = state.saved.splice(state.pendingDelIdx, 1);
         state.pendingDelIdx = null;
         if (rm[0] && rm[0].path && window.AndroidBridge && window.AndroidBridge.deleteSample) window.AndroidBridge.deleteSample(rm[0].path);
-        (function hydrateSamplesDirLabel() {
-      try {
-        if (window.AndroidBridge && typeof window.AndroidBridge.getSettings === 'function') {
-          const st = JSON.parse(window.AndroidBridge.getSettings() || '{}');
-          if (st.defaultVaultFolder) {
-            const el = document.getElementById('lbl-samples-dir');
-            if (el) el.textContent = st.defaultVaultFolder.replace(/\/$/, '') + '/Samples/';
-          }
-        }
-      } catch (_) {}
-    })();
-    loadSavedSamplesFromDisk();
+        hydrateSamplesDirLabel();
+        loadSavedSamplesFromDisk();
         showToast('Deleted ' + (rm[0] ? rm[0].name : 'sample'));
       }
       document.getElementById('del-modal').classList.add('hidden');
@@ -919,11 +1397,16 @@
         const pf = JSON.parse(raw);
         if (pf && pf.type && ['video', 'audio', 'image'].includes(pf.type)) {
           state.type = pf.type;
-          if (pf.v && typeof pf.v === 'object') Object.assign(state.v, pf.v);
-          if (pf.a && typeof pf.a === 'object') Object.assign(state.a, pf.a);
-          if (pf.i && typeof pf.i === 'object') Object.assign(state.i, pf.i);
+          if (pf.v && typeof pf.v === 'object') Object.assign(state.v, DEF_V, pf.v);
+          if (pf.a && typeof pf.a === 'object') Object.assign(state.a, DEF_A, pf.a);
+          if (pf.i && typeof pf.i === 'object') Object.assign(state.i, DEF_I, pf.i);
+          if (countActiveAdvanced(state.type) > 0) state.advOpen = true;
           const banner = document.getElementById('prefill-banner');
+          const ttl = document.getElementById('prefill-title');
           const lbl = document.getElementById('prefill-lbl');
+          if (ttl) {
+            ttl.textContent = pf.source === 'presets' ? '★ PRE-FILLED FROM PRESET' : '★ PRE-FILLED FROM SUGGESTOR';
+          }
           if (banner && lbl && pf.presetName) {
             lbl.textContent = pf.presetName + (pf.spec ? ' — ' + pf.spec : '');
             banner.classList.remove('hidden');
@@ -948,7 +1431,9 @@
     }
 
     document.getElementById('btn-back').addEventListener('click', () => {
-      if (window.location.search.includes('from=suggestor')) {
+      if (window.location.search.includes('from=presets')) {
+        window.location.href = 'conversion_vault_p7_presets.html';
+      } else if (window.location.search.includes('from=suggestor')) {
         window.location.href = 'conversion_vault_t7_suggestor.html';
       } else {
         window.location.href = 'conversion_vault_p1_home.html';
@@ -957,17 +1442,7 @@
 
     applySuggestorPrefill();
     renderControls();
-    (function hydrateSamplesDirLabel() {
-      try {
-        if (window.AndroidBridge && typeof window.AndroidBridge.getSettings === 'function') {
-          const st = JSON.parse(window.AndroidBridge.getSettings() || '{}');
-          if (st.defaultVaultFolder) {
-            const el = document.getElementById('lbl-samples-dir');
-            if (el) el.textContent = st.defaultVaultFolder.replace(/\/$/, '') + '/Samples/';
-          }
-        }
-      } catch (_) {}
-    })();
+    hydrateSamplesDirLabel();
     loadSavedSamplesFromDisk();
     window.addEventListener('pagehide', () => { if (sampleTimerId) { clearInterval(sampleTimerId); sampleTimerId = null; } });
   </script>
