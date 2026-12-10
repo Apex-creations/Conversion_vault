@@ -85,7 +85,17 @@
     }
     .pv-bar { display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: nowrap; min-height: 28px; }
     #pv-status { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .pv-acts { flex: 0 0 auto; display: flex; align-items: center; gap: 4px; }
+    .pv-acts { flex: 0 1 auto; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+    .undo-redo-grp { display: inline-flex; gap: 4px; align-items: center; margin-right: 2px; }
+    .btn-ur {
+      width: 26px; height: 24px; padding: 0; border-radius: 7px;
+      border: 1px solid var(--border-strong); background: var(--card); color: var(--text);
+      display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+      transition: opacity 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+    }
+    .btn-ur svg { width: 13px; height: 13px; display: block; }
+    .btn-ur:active:not(:disabled) { transform: scale(0.92); border-color: var(--gold); color: var(--gold); }
+    .btn-ur:disabled { opacity: 0.30; cursor: not-allowed; }
     .stage {
       position: relative; width: 100%; height: clamp(176px, 26vh, 232px); flex: 0 0 auto;
       background: #141820; border: 1px solid var(--border-strong); border-radius: 10px;
@@ -583,6 +593,10 @@
       <div class="pv-bar">
         <span class="card-k" id="pv-status">Pick a Video or Photo to Unlock</span>
         <div class="pv-acts">
+          <span class="undo-redo-grp">
+            <button type="button" id="btn-undo" class="btn-ur" title="Undo" aria-label="Undo" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
+            <button type="button" id="btn-redo" class="btn-ur" title="Redo" aria-label="Redo" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
+          </span>
           <button type="button" id="btn-pv-qual" class="btn-sm" title="Preview resolution" disabled>1080p</button>
           <button type="button" id="btn-scope-toggle" class="btn-sm" disabled>Scopes</button>
           <button type="button" id="btn-hold-orig" class="btn-sm" style="touch-action:none; user-select:none;" disabled>Hold: Orig</button>
@@ -1330,6 +1344,9 @@
             dragging = false;
             el.classList.remove('armed');
             if (typeof endGesture === 'function') endGesture();
+            if (el.id !== 'scrub-slider' && typeof commitGradeHistory === 'function') {
+              commitGradeHistory();
+            }
           }
           activePtrId = -1;
         }
@@ -1403,6 +1420,7 @@
         document.getElementById('pv-stage').classList.toggle('active', !locked);
         document.getElementById('ts-pill').classList.toggle('hidden', locked || pickedIsPhoto);
         if (typeof syncCurveToolbar === 'function') syncCurveToolbar();
+        if (typeof syncUndoRedoButtons === 'function') syncUndoRedoButtons();
       }
 
       // Single custom interactive scrollbar (native scrollbars fully hidden)
@@ -1514,6 +1532,7 @@
             armed = false;
             pad.classList.remove('armed');
             if (typeof endGesture === 'function') endGesture();
+            if (typeof commitGradeHistory === 'function') commitGradeHistory();
           }
           activePtrId = -1;
         }
@@ -1526,6 +1545,7 @@
             cancelWheel();
             wheels[wk].x = 0; wheels[wk].y = 0;
             updateWheelDot(wk);
+            if (typeof commitGradeHistory === 'function') commitGradeHistory();
             haptic('tap');
             scheduleRender();
             return;
@@ -1727,7 +1747,9 @@
         pts.sort((a, b) => a.x - b.x);
         const idx = pts.findIndex(p => p.x === cx && p.y === cy);
         selectedCurveIdx = idx;
-        rebuildCurveLuts(); drawCurveCanvas(); haptic('confirm'); scheduleRender();
+        rebuildCurveLuts(); drawCurveCanvas();
+        if (typeof commitGradeHistory === 'function') commitGradeHistory();
+        haptic('confirm'); scheduleRender();
         return idx;
       }
 
@@ -1736,7 +1758,9 @@
         if (idx <= 0 || idx >= pts.length - 1) return false;
         pts.splice(idx, 1);
         selectedCurveIdx = -1;
-        rebuildCurveLuts(); drawCurveCanvas(); haptic('tap'); scheduleRender();
+        rebuildCurveLuts(); drawCurveCanvas();
+        if (typeof commitGradeHistory === 'function') commitGradeHistory();
+        haptic('tap'); scheduleRender();
         return true;
       }
 
@@ -1751,6 +1775,7 @@
         if (wasArmed) {
           drawCurveCanvas();
           if (typeof endGesture === 'function') endGesture();
+          if (typeof commitGradeHistory === 'function') commitGradeHistory();
         }
       }
 
@@ -1871,7 +1896,9 @@
         haptic('tap');
         curves[activeCurveCh] = defaultCurvePts();
         selectedCurveIdx = -1;
-        rebuildCurveLuts(); drawCurveCanvas(); scheduleRender();
+        rebuildCurveLuts(); drawCurveCanvas();
+        if (typeof commitGradeHistory === 'function') commitGradeHistory();
+        scheduleRender();
       });
 
       // === HSL Controls ===
@@ -1887,7 +1914,9 @@
         if (!studioUnlocked) return;
         haptic('tap');
         hsl[activeHslKey] = { h: 0, s: 0, l: 0 };
-        syncHslInputs(); scheduleRender();
+        syncHslInputs();
+        if (typeof commitGradeHistory === 'function') commitGradeHistory();
+        scheduleRender();
       });
 
       // === Preview, Scopes & LUT Engine ===
@@ -2843,25 +2872,53 @@
         drawScopes(scopeOutData.data);
       }
 
-      function uploadSourceToCurrentBackend() {
+      let cachedSrcImageData = null;
+      let cachedSrcHasVisiblePixels = false;
+
+      function ensureCachedSourceBuffers() {
         if (!img || !img.naturalWidth || !img.naturalHeight || srcW < 2 || srcH < 2) return false;
+        if (!cachedSrcImageData || cachedSrcImageData.width !== srcW || cachedSrcImageData.height !== srcH) {
+          scaleCanvas.width = srcW;
+          scaleCanvas.height = srcH;
+          scaleCtx.imageSmoothingEnabled = true;
+          scaleCtx.imageSmoothingQuality = 'high';
+          scaleCtx.drawImage(img, 0, 0, srcW, srcH);
+          cachedSrcImageData = scaleCtx.getImageData(0, 0, srcW, srcH);
+          const d = cachedSrcImageData.data;
+          let sum = 0;
+          const step = Math.max(4, ((d.length / 4) / 64) | 0) * 4;
+          for (let i = 0; i < d.length; i += step) {
+            sum += d[i] + d[i + 1] + d[i + 2];
+            if (sum > 24) break;
+          }
+          cachedSrcHasVisiblePixels = sum > 24;
+
+          const longEdge = Math.max(img.naturalWidth, img.naturalHeight);
+          const pMax = 480;
+          const pSc = longEdge > pMax ? (pMax / longEdge) : 1;
+          proxyW = Math.max(2, Math.round(img.naturalWidth * pSc));
+          proxyH = Math.max(2, Math.round(img.naturalHeight * pSc));
+          proxyCanvas.width = proxyW; proxyCanvas.height = proxyH;
+          proxyCtx.imageSmoothingEnabled = true;
+          proxyCtx.drawImage(img, 0, 0, proxyW, proxyH);
+          proxyData = proxyCtx.getImageData(0, 0, proxyW, proxyH);
+          proxyOut = proxyCtx.createImageData(proxyW, proxyH);
+        }
+        return !!cachedSrcImageData;
+      }
+
+      function uploadSourceToCurrentBackend() {
+        if (!ensureCachedSourceBuffers()) return false;
         if (canvas.width !== srcW || canvas.height !== srcH) {
           canvas.width = srcW;
           canvas.height = srcH;
         }
         if (gl && !(typeof gl.isContextLost === 'function' && gl.isContextLost())) {
           try {
-            if (scaleCanvas.width !== srcW || scaleCanvas.height !== srcH) {
-              scaleCanvas.width = srcW;
-              scaleCanvas.height = srcH;
-            }
-            scaleCtx.imageSmoothingEnabled = true;
-            scaleCtx.imageSmoothingQuality = 'high';
-            scaleCtx.drawImage(img, 0, 0, srcW, srcH);
             gl.activeTexture(gl.TEXTURE0);
             gl.bindTexture(gl.TEXTURE_2D, glImgTex);
-            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, scaleCanvas);
-            if (typeof gl.isContextLost === 'function' && gl.isContextLost()) {
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cachedSrcImageData);
+            if ((typeof gl.isContextLost === 'function' && gl.isContextLost()) || gl.getError() !== gl.NO_ERROR) {
               glTextureUploaded = false;
               return false;
             }
@@ -2874,27 +2931,38 @@
         }
         if (ctx) {
           try {
-            ctx.imageSmoothingEnabled = true;
-            ctx.imageSmoothingQuality = 'high';
-            ctx.drawImage(img, 0, 0, srcW, srcH);
-            srcData = ctx.getImageData(0, 0, srcW, srcH);
+            srcData = cachedSrcImageData;
             exactOut = ctx.createImageData(srcW, srcH);
-            const longEdge = Math.max(img.naturalWidth, img.naturalHeight);
-            const pMax = 480;
-            const pSc = longEdge > pMax ? (pMax / longEdge) : 1;
-            proxyW = Math.max(2, Math.round(img.naturalWidth * pSc));
-            proxyH = Math.max(2, Math.round(img.naturalHeight * pSc));
-            proxyCanvas.width = proxyW; proxyCanvas.height = proxyH;
-            proxyCtx.imageSmoothingEnabled = true;
-            proxyCtx.drawImage(img, 0, 0, proxyW, proxyH);
-            proxyData = proxyCtx.getImageData(0, 0, proxyW, proxyH);
-            proxyOut = proxyCtx.createImageData(proxyW, proxyH);
             return true;
           } catch (_) {
             return false;
           }
         }
         return false;
+      }
+
+      function verifyWebGLRenderedNonBlack() {
+        if (!gl || !srcLoaded || !cachedSrcHasVisiblePixels || holdOrig) return true;
+        if (vals.exposure <= -2.6 || vals.whiteCeil <= 0.1 || vals.brightness <= -0.55) return true;
+        try {
+          const px = new Uint8Array(4);
+          const pts = [
+            [Math.floor(srcW * 0.5), Math.floor(srcH * 0.5)],
+            [Math.floor(srcW * 0.25), Math.floor(srcH * 0.25)],
+            [Math.floor(srcW * 0.75), Math.floor(srcH * 0.75)]
+          ];
+          let sum = 0;
+          for (let i = 0; i < pts.length; i++) {
+            gl.readPixels(pts[i][0], pts[i][1], 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+            sum += px[0] + px[1] + px[2];
+          }
+          if (sum === 0) {
+            recreatePreviewCanvas(true);
+            uploadSourceToCurrentBackend();
+            return false;
+          }
+        } catch (_) {}
+        return true;
       }
 
       function isWebGLValidNow() {
@@ -3013,8 +3081,11 @@
           gl.uniform4f(glLoc.uFx1, (vals.sharpness || 0) * fxScale, (vals.clarity || 0) * fxScale, (vals.grain || 0) * fxScale, (vals.halation || 0) * fxScale);
           gl.uniform1f(glLoc.uVignette, (vals.vignette || 0) * fxScale);
           gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-          if (typeof gl.isContextLost === 'function' && gl.isContextLost()) {
-            throw new Error('webgl_lost_after_draw');
+          if ((typeof gl.isContextLost === 'function' && gl.isContextLost()) || gl.getError() !== gl.NO_ERROR) {
+            throw new Error('webgl_error_after_draw');
+          }
+          if (!verifyWebGLRenderedNonBlack()) {
+            return false;
           }
           return true;
         } catch (_) {
@@ -3131,6 +3202,7 @@
         const sc = longEdge > maxEdge ? (maxEdge / longEdge) : 1;
         srcW = Math.max(2, Math.round(img.naturalWidth * sc));
         srcH = Math.max(2, Math.round(img.naturalHeight * sc));
+        cachedSrcImageData = null;
         canvas.width = srcW; canvas.height = srcH;
 
         if ((!gl && !ctx) || (gl && !isWebGLValidNow())) {
@@ -3213,6 +3285,7 @@
         applyMediaModeUi(isImg);
         haptic('confirm');
         loadFrame(isImg ? 0 : 1000);
+        if (!hadPreviousFile && typeof resetGradeHistory === 'function') resetGradeHistory();
         if (hadPreviousFile) toast('Switched file (adjustments kept) ✓');
         requestAnimationFrame(syncScrollbar);
       }
@@ -3358,6 +3431,7 @@
           activeQuickSetupId = setup.id;
           if (qsActiveLbl) qsActiveLbl.textContent = 'Active: ' + setup.name + ' (tap to switch)';
           syncAllControlsUi();
+          if (typeof commitGradeHistory === 'function') commitGradeHistory();
           recoverPreviewSurface('quick_setup', true);
           haptic('confirm');
           closeQsModal();
@@ -3375,6 +3449,7 @@
           syncAllControlsUi();
         }
         haptic('tick'); lutCache.clear();
+        if (typeof commitGradeHistory === 'function') commitGradeHistory();
         recoverPreviewSurface('sel_lut', true);
         schedulePostResumeRender();
       });
@@ -3401,6 +3476,7 @@
         selLut.value = 'none';
         lutCache.clear();
         resetAllGrade();
+        if (typeof commitGradeHistory === 'function') commitGradeHistory();
         scheduleRender();
         toast('All settings reset ✓');
       });
@@ -3428,6 +3504,7 @@
             else if (sk === 'splitShHue' || sk === 'splitHiHue' || sk === 'hueRotate') lbl.textContent = Math.round(defVal) + '°';
             else lbl.textContent = defVal.toFixed(2);
           }
+          if (typeof commitGradeHistory === 'function') commitGradeHistory();
           haptic('tap');
           scheduleRender();
           return;
@@ -3436,6 +3513,7 @@
         if (wk && wheels[wk]) {
           wheels[wk].x = 0; wheels[wk].y = 0;
           updateWheelDot(wk);
+          if (typeof commitGradeHistory === 'function') commitGradeHistory();
           haptic('tap');
           scheduleRender();
           return;
@@ -3444,6 +3522,7 @@
         if (hp && hsl[activeHslKey]) {
           hsl[activeHslKey][hp] = 0;
           syncHslInputs();
+          if (typeof commitGradeHistory === 'function') commitGradeHistory();
           haptic('tap');
           scheduleRender();
           return;
@@ -3451,6 +3530,7 @@
         if (btn.getAttribute('data-reset-baselut')) {
           selLut.value = 'none';
           lutCache.clear();
+          if (typeof commitGradeHistory === 'function') commitGradeHistory();
           haptic('tap');
           scheduleRender();
         }
@@ -3547,6 +3627,7 @@
                   vals.lutMix = 1.0;
                   syncAllControlsUi();
                 }
+                if (typeof commitGradeHistory === 'function') commitGradeHistory();
                 recoverPreviewSurface('imp_cube', true);
                 schedulePostResumeRender();
                 toast('Applied color from ' + (r.name || f.name) + ' ✓');
@@ -3726,9 +3807,22 @@
           lutCache.clear();
         }
         if (rec && rec.vals && typeof rec.vals === 'object') {
+          const sliderMap = {};
+          ALL_SLIDERS.forEach(s => { sliderMap[s.k] = s; });
           Object.keys(rec.vals).forEach(k => {
-            const num = Number(rec.vals[k]);
-            if (Number.isFinite(num) && vals[k] !== undefined) vals[k] = num;
+            const rawV = rec.vals[k];
+            if (rawV === null || rawV === undefined || rawV === '' || typeof rawV === 'boolean') return;
+            const num = Number(rawV);
+            if (!Number.isFinite(num) || vals[k] === undefined) return;
+            if (sliderMap[k]) {
+              vals[k] = Math.max(sliderMap[k].min, Math.min(sliderMap[k].max, num));
+            } else if (k === 'lutMix') {
+              vals[k] = Math.max(0, Math.min(1, num));
+            } else if (k === 'liftY' || k === 'gammaY' || k === 'gainY') {
+              vals[k] = Math.max(-0.5, Math.min(0.5, num));
+            } else {
+              vals[k] = num;
+            }
           });
         } else if (fxOnly) {
           ['sharpness', 'clarity', 'grain', 'halation', 'vignette'].forEach(k => {
@@ -3756,7 +3850,14 @@
                 .filter(p => p && Number.isFinite(p.x) && Number.isFinite(p.y))
                 .map(p => ({ x: Math.max(0, Math.min(1, p.x)), y: Math.max(0, Math.min(1, p.y)) }))
                 .sort((a, b) => a.x - b.x);
-              if (pts.length >= 2) curves[k] = pts;
+              if (pts.length >= 2) {
+                pts[0].x = 0;
+                pts[pts.length - 1].x = 1;
+                for (let ci = 1; ci < pts.length - 1; ci++) {
+                  if (pts[ci].x <= pts[ci - 1].x) pts[ci].x = Math.min(0.99, pts[ci - 1].x + 0.005);
+                }
+                curves[k] = pts;
+              }
             }
           });
         }
@@ -3773,6 +3874,7 @@
           });
         }
         syncAllControlsUi();
+        if (typeof commitGradeHistory === 'function') commitGradeHistory();
         recoverPreviewSurface('apply_recipe', true);
         haptic('confirm');
         schedulePostResumeRender();
@@ -3849,6 +3951,131 @@
             setTimeout(() => { try { inp.remove(); } catch (_) {} }, 400);
           });
           inp.click();
+        });
+      }
+
+      // === Undo / Redo Static-Change History Engine ===
+      const MAX_GRADE_HISTORY = 60;
+      let gradeHistory = [];
+      let gradeHistoryIdx = -1;
+      const btnUndo = document.getElementById('btn-undo');
+      const btnRedo = document.getElementById('btn-redo');
+
+      function captureGradeSnapshot() {
+        return {
+          baseLut: selLut ? (selLut.value || 'none') : 'none',
+          vals: Object.assign({}, vals),
+          wheels: {
+            lift: { x: wheels.lift.x, y: wheels.lift.y },
+            gamma: { x: wheels.gamma.x, y: wheels.gamma.y },
+            gain: { x: wheels.gain.x, y: wheels.gain.y }
+          },
+          curves: {
+            y: curves.y.map(p => ({ x: p.x, y: p.y })),
+            r: curves.r.map(p => ({ x: p.x, y: p.y })),
+            g: curves.g.map(p => ({ x: p.x, y: p.y })),
+            b: curves.b.map(p => ({ x: p.x, y: p.y }))
+          },
+          hsl: JSON.parse(JSON.stringify(hsl)),
+          activeQuickSetupId: activeQuickSetupId || '',
+          saveMode: saveMode || 'color_fx'
+        };
+      }
+
+      function snapshotsEqual(a, b) {
+        if (!a || !b) return false;
+        return JSON.stringify(a) === JSON.stringify(b);
+      }
+
+      function syncUndoRedoButtons() {
+        if (btnUndo) btnUndo.disabled = !studioUnlocked || gradeHistoryIdx <= 0;
+        if (btnRedo) btnRedo.disabled = !studioUnlocked || gradeHistoryIdx < 0 || gradeHistoryIdx >= gradeHistory.length - 1;
+      }
+
+      function resetGradeHistory() {
+        gradeHistory = [captureGradeSnapshot()];
+        gradeHistoryIdx = 0;
+        syncUndoRedoButtons();
+      }
+
+      function commitGradeHistory() {
+        if (!studioUnlocked) return;
+        const snap = captureGradeSnapshot();
+        if (gradeHistoryIdx < 0) {
+          gradeHistory = [snap];
+          gradeHistoryIdx = 0;
+          syncUndoRedoButtons();
+          return;
+        }
+        if (snapshotsEqual(gradeHistory[gradeHistoryIdx], snap)) {
+          syncUndoRedoButtons();
+          return;
+        }
+        if (gradeHistoryIdx < gradeHistory.length - 1) {
+          gradeHistory = gradeHistory.slice(0, gradeHistoryIdx + 1);
+        }
+        gradeHistory.push(snap);
+        if (gradeHistory.length > MAX_GRADE_HISTORY) {
+          gradeHistory.shift();
+        }
+        gradeHistoryIdx = gradeHistory.length - 1;
+        syncUndoRedoButtons();
+      }
+
+      function restoreGradeSnapshot(snap) {
+        if (!snap) return;
+        holdOrig = false;
+        activeGestureCount = 0;
+        if (selLut) {
+          const hasOpt = Array.from(selLut.options).some(o => o.value === snap.baseLut);
+          selLut.value = hasOpt ? snap.baseLut : 'none';
+          lutCache.clear();
+        }
+        Object.keys(snap.vals).forEach(k => {
+          if (vals[k] !== undefined && Number.isFinite(snap.vals[k])) vals[k] = snap.vals[k];
+        });
+        ['lift', 'gamma', 'gain'].forEach(k => {
+          if (snap.wheels && snap.wheels[k]) {
+            wheels[k] = { x: snap.wheels[k].x, y: snap.wheels[k].y };
+          }
+        });
+        ['y', 'r', 'g', 'b'].forEach(k => {
+          if (snap.curves && Array.isArray(snap.curves[k])) {
+            curves[k] = snap.curves[k].map(p => ({ x: p.x, y: p.y }));
+          }
+        });
+        HSL_BANDS.forEach(b => {
+          const hb = snap.hsl && snap.hsl[b.k];
+          hsl[b.k] = hb ? { h: hb.h, s: hb.s, l: hb.l } : { h: 0, s: 0, l: 0 };
+        });
+        activeQuickSetupId = snap.activeQuickSetupId || '';
+        saveMode = snap.saveMode || 'color_fx';
+        if (qsActiveLbl) {
+          const qsObj = activeQuickSetupId ? QUICK_SETUPS.find(x => x.id === activeQuickSetupId) : null;
+          qsActiveLbl.textContent = qsObj
+            ? ('Active: ' + qsObj.name + ' (tap to switch)')
+            : 'Tap to choose from 20 film, cinema, auto & color filters';
+        }
+        syncAllControlsUi();
+        recoverPreviewSurface('undo_redo', false);
+        scheduleRender();
+        syncUndoRedoButtons();
+      }
+
+      if (btnUndo) {
+        btnUndo.addEventListener('click', () => {
+          if (!studioUnlocked || gradeHistoryIdx <= 0) return;
+          gradeHistoryIdx--;
+          haptic('tap');
+          restoreGradeSnapshot(gradeHistory[gradeHistoryIdx]);
+        });
+      }
+      if (btnRedo) {
+        btnRedo.addEventListener('click', () => {
+          if (!studioUnlocked || gradeHistoryIdx >= gradeHistory.length - 1) return;
+          gradeHistoryIdx++;
+          haptic('tap');
+          restoreGradeSnapshot(gradeHistory[gradeHistoryIdx]);
         });
       }
 
