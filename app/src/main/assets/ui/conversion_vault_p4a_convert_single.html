@@ -515,18 +515,62 @@
     let pollTimer = null;
     const etaCache = {};
 
-    function computeStableEta(jobKey, pct, elapsedSec) {
+    function computeStableEta(jobKey, pct, elapsedSec, meta) {
       const k = String(jobKey || 'single');
-      if (!etaCache[k]) etaCache[k] = { emaSec: null, maxPct: 0, text: '' };
+      if (!etaCache[k]) etaCache[k] = { emaSec: null, maxPct: 0, text: '', samples: [] };
       const c = etaCache[k];
-      const effPct = Math.max(c.maxPct, Number(pct) || 0);
+      const m = meta || {};
+      const timeMs = Number(m.timeMs) || 0;
+      const durMs = Number(m.durationMs) || 0;
+      const spdNum = parseFloat(String(m.speedStr || '').replace(/x$/i, ''));
+      const exactPct = (durMs > 0 && timeMs > 0) ? Math.min(99.5, (timeMs / durMs) * 100) : (Number(pct) || 0);
+      const effPct = Math.max(c.maxPct, exactPct);
       c.maxPct = effPct;
-      if (effPct >= 1 && elapsedSec >= 1) {
-        const rawRem = Math.max(0, (elapsedSec / effPct) * (100 - effPct));
-        c.emaSec = (c.emaSec === null) ? rawRem : (c.emaSec * 0.72 + rawRem * 0.28);
+
+      const nowMs = Date.now();
+      if (durMs > 0 && timeMs > 0) {
+        const lastS = c.samples[c.samples.length - 1];
+        if (!lastS || (nowMs - lastS.w >= 400 && timeMs >= lastS.t)) {
+          c.samples.push({ w: nowMs, t: timeMs });
+          while (c.samples.length > 2 && (nowMs - c.samples[0].w > 7000)) c.samples.shift();
+        }
+      }
+
+      let rawRem = null;
+      if (durMs > 0 && timeMs > 0 && (effPct >= 1.8 || (timeMs >= 1500 && elapsedSec >= 2))) {
+        const remMediaSec = Math.max(0, (durMs - timeMs) / 1000);
+        let winSpeed = 0;
+        if (c.samples.length >= 2) {
+          const first = c.samples[0];
+          const last = c.samples[c.samples.length - 1];
+          const dW = (last.w - first.w) / 1000;
+          const dT = (last.t - first.t) / 1000;
+          if (dW >= 1.8 && dT > 0.05) winSpeed = dT / dW;
+        }
+        const validFfmpegSpd = (Number.isFinite(spdNum) && spdNum > 0.01) ? spdNum : 0;
+        const effSpeed = (winSpeed > 0.01 && validFfmpegSpd > 0)
+          ? (winSpeed * 0.6 + validFfmpegSpd * 0.4)
+          : (winSpeed > 0.01 ? winSpeed : validFfmpegSpd);
+        if (effSpeed > 0.01) {
+          rawRem = remMediaSec / effSpeed;
+        } else if (elapsedSec >= 2 && effPct > 0) {
+          rawRem = Math.max(0, (elapsedSec / effPct) * (100 - effPct));
+        }
+      } else if (!durMs && effPct >= 2 && elapsedSec >= 2) {
+        rawRem = Math.max(0, (elapsedSec / effPct) * (100 - effPct));
+      }
+
+      if (rawRem !== null && Number.isFinite(rawRem)) {
+        if (c.emaSec === null) {
+          c.emaSec = rawRem;
+        } else {
+          // Adapt faster upward if software encoding slows down under load/complexity
+          const alpha = rawRem > c.emaSec ? 0.52 : 0.24;
+          c.emaSec = c.emaSec * (1 - alpha) + rawRem * alpha;
+        }
         c.text = 'ETA ' + fmtClock(Math.round(c.emaSec));
       }
-      return c.text || 'Calculating ETA...';
+      return c.text || 'Estimating ETA...';
     }
 
     const OLED_CIRC = 578.05;
@@ -781,7 +825,7 @@
         else if (st === 'CANCELLED') etaEl.textContent = 'Stopped';
         else if (st === 'QUEUED') etaEl.textContent = 'Queued · Waiting in background';
         else {
-          etaEl.textContent = computeStableEta(j.id || activeJobId, pct, elapsedSec);
+          etaEl.textContent = computeStableEta(j.id || activeJobId, pct, elapsedSec, { timeMs: (window.__cvLiveTimeMs && window.__cvLiveTimeMs[j.id]) || 0, durationMs: Number(j.durationMs) || 0, speedStr: j.speed || '' });
         }
       }
 
@@ -961,8 +1005,9 @@
       }
       if (ev.type === 'job_progress' && ev.jobId && (!activeJobId || String(ev.jobId) === String(activeJobId))) {
         activeJobId = String(ev.jobId);
-        const pct = Math.max(0, Math.min(99, parseInt(ev.progress, 10) || 0));
-        if (pct > 0) lastKnownPctMap[activeJobId] = Math.max(lastKnownPctMap[activeJobId] || 0, pct);
+        const rawPct = Math.max(0, Math.min(99, parseInt(ev.progress, 10) || 0));
+        const pct = Math.max(lastKnownPctMap[activeJobId] || 0, rawPct);
+        lastKnownPctMap[activeJobId] = pct;
         const pctEl = document.getElementById('pit-pct');
         const fillEl = document.getElementById('master-fill');
         const spdEl = document.getElementById('tele-speed');
@@ -1001,7 +1046,7 @@
         }
         if (etaEl && lastJob && lastJob.createdAt) {
           const elap = Math.max(1, Math.floor((Date.now() - lastJob.createdAt) / 1000));
-          etaEl.textContent = computeStableEta(activeJobId || lastJob.id, pct, elap);
+          etaEl.textContent = computeStableEta(activeJobId || lastJob.id, pct, elap, { timeMs: Number(ev.timeMs) || 0, durationMs: Number(ev.durationMs) || (lastJob && Number(lastJob.durationMs)) || 0, speedStr: ev.speed || '' });
         }
         return;
       }

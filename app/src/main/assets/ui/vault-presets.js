@@ -568,6 +568,13 @@
     const reader = new FileReader();
     reader.onload = () => {
       const text = String(reader.result || '');
+      if (global.VaultJsonGuard && typeof global.VaultJsonGuard.validateGradeFile === 'function') {
+        const chk = global.VaultJsonGuard.validateGradeFile(String(file.name || 'custom.cube'), text);
+        if (!chk.ok) {
+          if (typeof onDone === 'function') onDone({ ok: false, error: '🛡️ Blocked unsafe grade file: ' + chk.reason });
+          return;
+        }
+      }
       if (global.AndroidBridge && typeof global.AndroidBridge.saveCustomLut === 'function') {
         try {
           const res = JSON.parse(global.AndroidBridge.saveCustomLut(String(file.name || 'custom.cube'), text) || '{}');

@@ -284,7 +284,7 @@
             </span>
             <div style="min-width:0;">
               <span class="loc-name">Inside Source Directory</span>
-              <span class="loc-path">/Movies/AlightMotion/Converted/</span>
+              <span class="loc-path" id="lbl-source-path">Same folder as selected source file</span>
             </div>
           </div>
           <span class="loc-check">✓</span>
@@ -299,7 +299,7 @@
             </span>
             <div style="min-width:0;">
               <span class="loc-name">Custom Folder</span>
-              <span class="loc-path" id="lbl-custom-path">/storage/emulated/0/Documents/Exports/</span>
+              <span class="loc-path" id="lbl-custom-path">No folder selected — tap Browse ↗</span>
             </div>
           </div>
           <div style="display:flex; align-items:center; gap:8px;">
@@ -320,7 +320,7 @@
               <small>Auto-numbered folder</small>
             </button>
             <button type="button" class="sub-pill" data-submode="date">
-              <span>Nov_23</span>
+              <span>Today</span>
               <small>Clean date folder</small>
             </button>
             <button type="button" class="sub-pill" data-submode="custom">
@@ -350,7 +350,7 @@
           </label>
         </div>
 
-        <div class="field">
+        <div class="field" style="padding-top:0; border-top:none;">
           <label for="sel-conflict">If Same Filename Exists</label>
           <select id="sel-conflict">
             <option value="rename" selected>Auto-Rename (e.g. file_1.mp4) — Safe</option>
@@ -381,12 +381,16 @@
   <script>
     const state = {
       mode: 'vault',
-      customPath: '/storage/emulated/0/Documents/Exports/',
+      customPath: '',
       subMode: 'none',
       customSubName: 'Batch_Conversion',
       separate: true,
       conflict: 'rename'
     };
+
+    function escHtml(v) {
+      return String(v || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
 
     function showToast(msg) {
       const t = document.getElementById('toast');
@@ -397,13 +401,17 @@
 
     function getBasePath() {
       if (state.mode === 'vault') return (window.__cvVaultRoot || '/storage/emulated/0/ConversionVault') + '/Vault_Core/';
-      if (state.mode === 'source') return '/Movies/AlightMotion/Converted/';
-      return state.customPath;
+      if (state.mode === 'source') return window.__cvSourceDir || 'Source Directory/';
+      return state.customPath || 'Custom Folder (Not Selected)/';
     }
 
     function getSubfolderName() {
       if (state.subMode === 'numbered') return 'Batch_Conversion_01';
-      if (state.subMode === 'date') return 'Nov_23';
+      if (state.subMode === 'date') {
+        const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+        const d = new Date();
+        return months[d.getMonth()] + '_' + String(d.getDate()).padStart(2, '0');
+      }
       if (state.subMode === 'custom') {
         return (state.customSubName || 'Custom_Run').trim().replace(/\/+$/, '') || 'Custom_Run';
       }
@@ -423,45 +431,68 @@
       document.querySelectorAll('.sub-pill').forEach(p => {
         p.classList.toggle('active', p.getAttribute('data-submode') === state.subMode);
       });
-      document.getElementById('lbl-custom-path').textContent = state.customPath;
+      const customLbl = document.getElementById('lbl-custom-path');
+      if (customLbl) customLbl.textContent = state.customPath || 'No folder selected — tap Browse ↗';
       document.getElementById('run-name-wrap').classList.toggle('hidden', state.subMode !== 'custom');
 
       const base = getBasePath();
       const sub = getSubfolderName();
       const tree = document.getElementById('tree-preview');
+      const items = Array.isArray(window.__cvPreviewOutputs) ? window.__cvPreviewOutputs : [];
+      const pad = sub ? 'padding-left:24px;' : '';
+      const subLine = sub ? `<div class="tree-line">└── 📁 <strong style="color:var(--text);">${escHtml(sub)}/</strong></div>` : '';
 
-      if (sub && state.separate) {
-        tree.innerHTML = `
-          <div class="tree-root">📁 ${base}</div>
-          <div class="tree-line">└── 📁 <strong style="color:var(--text);">${sub}/</strong></div>
-          <div class="tree-line" style="padding-left:24px;">├── No files queued yet</div>
-          <div class="tree-line" style="padding-left:24px;">├── No files queued yet</div>
-          <div class="tree-line" style="padding-left:24px;">├── No files queued yet</div>
-        `;
-      } else if (sub && !state.separate) {
-        tree.innerHTML = `
-          <div class="tree-root">📁 ${base}</div>
-          <div class="tree-line">└── 📁 <strong style="color:var(--text);">${sub}/</strong></div>
-          <div class="tree-line" style="padding-left:24px;">├── No files queued yet</div>
-          <div class="tree-line" style="padding-left:24px;">├── No files queued yet</div>
-          <div class="tree-line" style="padding-left:24px;">├── No files queued yet</div>
-        `;
-      } else if (!sub && state.separate) {
-        tree.innerHTML = `
-          <div class="tree-root">📁 ${base}</div>
-          <div class="tree-line">├── No files queued yet</div>
-          <div class="tree-line">├── No files queued yet</div>
-          <div class="tree-line">├── No files queued yet</div>
-        `;
-      } else {
-        tree.innerHTML = `
-          <div class="tree-root">📁 ${base}</div>
-          <div class="tree-line">├── No files queued yet</div>
-          <div class="tree-line">├── No files queued yet</div>
-          <div class="tree-line">├── No files queued yet</div>
-        `;
+      if (!items.length) {
+        tree.innerHTML = `<div class="tree-root">📁 ${escHtml(base)}</div>${subLine}<div class="tree-line" style="${pad}">└── No files selected yet</div>`;
+        return;
       }
+
+      let bodyHtml = '';
+      if (state.separate) {
+        const groups = {};
+        items.forEach(it => {
+          const b = it.bucket || 'Videos';
+          if (!groups[b]) groups[b] = [];
+          groups[b].push(it);
+        });
+        const bNames = Object.keys(groups);
+        bNames.forEach((bName, bIdx) => {
+          const isLastB = bIdx === bNames.length - 1;
+          const bPre = isLastB ? '└──' : '├──';
+          bodyHtml += `<div class="tree-line" style="${pad}">${bPre} 📁 <strong style="color:var(--text);">${escHtml(bName)}/</strong></div>`;
+          const list = groups[bName];
+          const shown = list.slice(0, 3);
+          const fPad = sub ? 'padding-left:40px;' : 'padding-left:24px;';
+          shown.forEach((it, fIdx) => {
+            const isLastF = fIdx === shown.length - 1 && list.length <= 3;
+            bodyHtml += `<div class="tree-line" style="${fPad}">${isLastF ? '└──' : '├──'} <span>${escHtml(it.outName)}</span> <span class="ext-pill">.${escHtml(it.ext)}</span></div>`;
+          });
+          if (list.length > 3) {
+            bodyHtml += `<div class="tree-line" style="${fPad}">└── +${list.length - 3} more file${list.length - 3 === 1 ? '' : 's'}</div>`;
+          }
+        });
+      } else {
+        const shown = items.slice(0, 5);
+        shown.forEach((it, idx) => {
+          const isLast = idx === shown.length - 1 && items.length <= 5;
+          bodyHtml += `<div class="tree-line" style="${pad}">${isLast ? '└──' : '├──'} <span>${escHtml(it.outName)}</span> <span class="ext-pill">.${escHtml(it.ext)}</span></div>`;
+        });
+        if (items.length > 5) {
+          bodyHtml += `<div class="tree-line" style="${pad}">└── +${items.length - 5} more file${items.length - 5 === 1 ? '' : 's'}</div>`;
+        }
+      }
+      tree.innerHTML = `<div class="tree-root">📁 ${escHtml(base)}</div>${subLine}${bodyHtml}`;
     }
+
+    window.addEventListener('cv_custom_folder_picked', (e) => {
+      const p = e && e.detail && e.detail.path;
+      if (p) {
+        state.customPath = p.replace(/\/$/, '') + '/';
+        state.mode = 'custom';
+        render();
+      }
+    });
+    window.__cvRefreshOutputPreview = render;
 
     document.getElementById('loc-stack').addEventListener('click', (e) => {
       if (e.target.closest('#btn-browse')) return;

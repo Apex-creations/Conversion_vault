@@ -99,6 +99,10 @@
       return;
     }
     const name = String(m.name || m.title || '').trim();
+    if (m.kind === 'html' || m.pluginFile) {
+      if (!name) findings.push('HTML custom module is missing a name');
+      return;
+    }
     const cmd = String(m.commandTemplate || m.command || m.ffmpegArgs || '').trim();
     if (!name || !cmd) {
       findings.push('Custom module must include "name" and "commandTemplate"');
@@ -200,7 +204,106 @@
     return { ok: true, data: clean, items: items };
   }
 
+  function validateExecutionCommand(cmd) {
+    const s = String(cmd || '').trim();
+    if (!s) return { ok: false, reason: 'Empty FFmpeg command' };
+    if (s.length > 1600) return { ok: false, reason: 'Command exceeds safe length (1600 chars)' };
+    if (s.indexOf('\0') !== -1) return { ok: false, reason: 'Null byte detected in command' };
+    if (NET_PROTOCOLS.test(s)) return { ok: false, reason: 'Network URLs/protocols are blocked for offline privacy' };
+    if (SHELL_INJECT.test(s)) return { ok: false, reason: 'Shell chaining or control characters are blocked' };
+    if (DANGEROUS_FFMPEG_FLAGS.test(s)) return { ok: false, reason: 'Blocked restricted FFmpeg script/file flag' };
+    for (let i = 0; i < XSS_PATTERNS.length; i++) {
+      if (XSS_PATTERNS[i].test(s)) return { ok: false, reason: 'Blocked unsafe script pattern in command' };
+    }
+    const cleaned = s.replace(/lut3d=file=[^:\s]+/gi, 'lut3d=file=SAFE_LUT');
+    if (/(^|[\\/])\.\.([\\/]|$)/.test(cleaned)) return { ok: false, reason: 'Path traversal is blocked in command' };
+    if (/(^|\s|=)["']?\/(storage|sdcard|data|system|proc|etc|mnt|dev|root|sys|vendor)\//i.test(cleaned)) {
+      return { ok: false, reason: 'Hardcoded device/system paths are blocked (use {INPUT} and {OUTPUT})' };
+    }
+    return { ok: true };
+  }
+
+  function validateCubeText(cubeText, findings) {
+    const norm = String(cubeText || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+    if (!norm.trim()) { findings.push('Empty .cube LUT file'); return; }
+    if (norm.indexOf('\0') !== -1) { findings.push('Null byte detected in .cube LUT'); return; }
+    for (let i = 0; i < XSS_PATTERNS.length; i++) {
+      if (XSS_PATTERNS[i].test(norm)) { findings.push('Blocked unsafe script/HTML pattern in .cube LUT'); return; }
+    }
+    if (NET_PROTOCOLS.test(norm)) { findings.push('Network URLs are blocked in .cube LUT'); return; }
+    const lines = norm.split('\n');
+    if (lines.length > 300000) { findings.push('.cube LUT exceeds safe line count'); return; }
+    const kwRx = /^(TITLE|DOMAIN_MIN|DOMAIN_MAX|LUT_1D_SIZE|LUT_3D_SIZE|LUT_1D_INPUT_RANGE|LUT_3D_INPUT_RANGE)\b/i;
+    const numRx = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
+    let hasSize = false;
+    let triplets = 0;
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i].trim();
+      if (!line || line[0] === '#') continue;
+      if (kwRx.test(line)) {
+        if (/^LUT_3D_SIZE\b/i.test(line)) {
+          const sz = parseInt(line.split(/\s+/)[1], 10) || 0;
+          if (sz < 2 || sz > 65) { findings.push('Invalid LUT_3D_SIZE (' + sz + ')'); return; }
+          hasSize = true;
+        } else if (/^LUT_1D_SIZE\b/i.test(line)) {
+          const sz = parseInt(line.split(/\s+/)[1], 10) || 0;
+          if (sz < 2 || sz > 65536) { findings.push('Invalid LUT_1D_SIZE (' + sz + ')'); return; }
+          hasSize = true;
+        }
+        continue;
+      }
+      const parts = line.split(/\s+/);
+      if (parts.length !== 3 || !numRx.test(parts[0]) || !numRx.test(parts[1]) || !numRx.test(parts[2])) {
+        findings.push('Invalid or unsafe non-numeric line in .cube LUT');
+        return;
+      }
+      triplets++;
+    }
+    if (!hasSize || triplets < 2) findings.push('Missing LUT size or RGB data in .cube LUT');
+  }
+
+  function validateGradeFile(filename, rawText) {
+    const fn = String(filename || '');
+    const str = String(rawText || '');
+    if (!str.trim()) return { ok: false, reason: 'Empty LUT / CV Grade file' };
+    if (str.length > 15 * 1024 * 1024) return { ok: false, reason: 'Grade file exceeds 15 MB limit' };
+    if (str.indexOf('\0') !== -1) return { ok: false, reason: 'Null byte detected in grade file' };
+    if (/(^|[\\/])\.\.([\\/]|$)/.test(fn)) return { ok: false, reason: 'Path traversal blocked in filename' };
+    const trimmed = str.trim();
+    const isCvGrade = /\.cvgrade$/i.test(fn) || trimmed.startsWith('{');
+    const findings = [];
+    if (isCvGrade) {
+      let parsed;
+      try {
+        parsed = JSON.parse(trimmed);
+      } catch (_) {
+        return { ok: false, reason: 'Malformed .cvgrade JSON syntax' };
+      }
+      const clean = sanitizeAndInspectTree(parsed, 0, findings);
+      if (clean && typeof clean === 'object') {
+        if (NET_PROTOCOLS.test(trimmed)) findings.push('Network URLs are blocked in .cvgrade files');
+        if (clean.fx && typeof clean.fx === 'object') {
+          Object.keys(clean.fx).forEach(k => {
+            const v = Number(clean.fx[k]);
+            if (!Number.isFinite(v) || v < -20 || v > 20) findings.push('Out-of-range FX parameter: ' + k);
+          });
+        }
+        if (typeof clean.cube === 'string' && clean.cube.trim()) {
+          validateCubeText(clean.cube, findings);
+        }
+      } else {
+        findings.push('Invalid .cvgrade object');
+      }
+    } else {
+      validateCubeText(str, findings);
+    }
+    if (findings.length > 0) return { ok: false, reason: findings[0], reasons: findings };
+    return { ok: true };
+  }
+
   global.VaultJsonGuard = {
-    validateJson
+    validateJson,
+    validateExecutionCommand,
+    validateGradeFile
   };
 })(window);

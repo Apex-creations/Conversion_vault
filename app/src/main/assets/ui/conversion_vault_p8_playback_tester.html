@@ -752,6 +752,7 @@
     let sampleStartMs = 0;
 
     function startSampleProgressUI(label) {
+      window.__cvSampleMaxPct = 0;
       sampleStartMs = Date.now();
       const box = document.getElementById('sample-progress-box');
       if (box) box.classList.remove('hidden');
@@ -771,7 +772,9 @@
 
     window.onSampleProgress = function(p) {
       if (!p) return;
-      const pct = Math.max(0, Math.min(100, Number(p.pct) || 0));
+      const rawPct = Math.max(0, Math.min(100, Number(p.pct) || 0));
+      const pct = Math.max(window.__cvSampleMaxPct || 0, rawPct);
+      window.__cvSampleMaxPct = pct;
       const fill = document.getElementById('sample-prog-fill');
       const pctEl = document.getElementById('sample-prog-pct');
       const stEl = document.getElementById('sample-prog-stage');

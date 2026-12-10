@@ -384,10 +384,10 @@
       }
 
       if (!mod) {
-        document.getElementById('cm-desc').textContent = 'Custom module not found. Go back to Home and re-import its JSON file.';
+        document.getElementById('cm-desc').textContent = 'Custom module not found. Go back to Home and re-import its JSON or HTML file.';
       } else {
         document.getElementById('cm-title').textContent = mod.name;
-        document.getElementById('cm-sub').textContent = 'CUSTOM MODULE · OUTPUT .' + mod.outputExt.toUpperCase();
+        document.getElementById('cm-sub').textContent = 'JSON CUSTOM MODULE · OUTPUT .' + mod.outputExt.toUpperCase();
         document.getElementById('cm-desc').textContent = mod.description;
 
         if (mod.inputs && mod.inputs.length > 0) {
@@ -559,6 +559,13 @@
         if (!mod || !pickedFiles.length) return;
         if (!window.AndroidBridge) { toast('Native engine runs inside Android APK'); return; }
         const cmdArgs = window.VaultCustomModules.buildCommand(mod, inputValues);
+        if (typeof window.VaultCustomModules.validateExecutionCommand === 'function') {
+          const chk = window.VaultCustomModules.validateExecutionCommand(cmdArgs);
+          if (!chk || !chk.ok) {
+            toast('🛡️ Blocked unsafe execution: ' + ((chk && chk.reason) || 'Security policy violation'));
+            return;
+          }
+        }
         const mType = mod.mediaType === 'audio' ? 'Audio' : (mod.mediaType === 'image' ? 'Image' : 'Video');
         const jobSpecs = pickedFiles.map(f => ({
           module: 'Custom_Modules',

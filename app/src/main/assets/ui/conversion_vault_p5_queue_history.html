@@ -98,9 +98,11 @@
       background: var(--surface); color: var(--muted); font-family: var(--mono);
       font-size: 10.5px; font-weight: 700; cursor: pointer; white-space: nowrap;
     }
-    .f-chip.active { background: var(--gold-soft); border-color: rgba(252, 209, 22, 0.55); color: var(--gold-text); }
-    .f-chip-grade { border-color: rgba(16, 185, 129, 0.40); color: var(--emerald); }
-    .f-chip-grade.active { background: var(--emerald-soft); border-color: rgba(16, 185, 129, 0.72); color: var(--emerald); }
+    .f-chip.active { background: var(--card-elev); border-color: var(--text); color: var(--text); }
+    .f-chip-red { border-color: rgba(219, 10, 64, 0.42); color: var(--crimson); }
+    .f-chip-red.active { background: var(--crimson-soft); border-color: rgba(219, 10, 64, 0.80); color: var(--crimson); }
+    .f-chip-gold { border-color: rgba(252, 209, 22, 0.38); color: var(--gold-text); }
+    .f-chip-gold.active { background: var(--gold-soft); border-color: rgba(252, 209, 22, 0.75); color: var(--gold-text); }
 
     /* Job & History Cards */
     .card-list { display: flex; flex-direction: column; gap: 10px; }
@@ -264,8 +266,11 @@
       border-radius: 4px; background: var(--card-elev); border: 1px solid var(--border-strong); color: var(--gold-text);
       display: inline-block; margin-bottom: 3px;
     }
-    .mod-tag-grade {
-      background: var(--emerald-soft); border-color: rgba(16, 185, 129, 0.50); color: var(--emerald);
+    .mod-tag-red {
+      background: var(--crimson-soft); border-color: rgba(219, 10, 64, 0.50); color: var(--crimson);
+    }
+    .mod-tag-gold {
+      background: var(--gold-soft); border-color: rgba(252, 209, 22, 0.45); color: var(--gold-text);
     }
     .hidden { display: none !important; }
     .toast {
@@ -512,6 +517,42 @@
       background: transparent !important;
     }
 
+
+    /* Unified 3-Option Save Mode Selector inside Check Preset Modal */
+    .ps-mode-row {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
+      margin: 2px 0 4px;
+    }
+    .ps-mode-btn {
+      padding: 7px 6px;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 9.5px;
+      font-weight: 800;
+      text-align: center;
+      cursor: pointer;
+      line-height: 1.25;
+      transition: all 0.14s ease;
+    }
+    .ps-mode-btn.active {
+      background: var(--crimson-soft);
+      border-color: var(--crimson);
+      color: var(--crimson);
+    }
+    .ps-fld-lbl {
+      font-family: var(--mono);
+      font-size: 9.5px;
+      font-weight: 800;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      margin-top: 2px;
+    }
   </style>
   <script>
     (function(){
@@ -597,11 +638,11 @@
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
           <div class="filter-row" id="hist-filters" style="flex:1;">
             <button type="button" class="f-chip active" data-filter="all">All</button>
-            <button type="button" class="f-chip" data-filter="vault_core">Conversion Engine</button>
-            <button type="button" class="f-chip f-chip-grade" data-filter="cv_grade">CV Grade</button>
-            <button type="button" class="f-chip" data-filter="metadata">Metadata Modifier</button>
-            <button type="button" class="f-chip" data-filter="compressor">Target Compressor</button>
-            <button type="button" class="f-chip" data-filter="samples">Sample Tester</button>
+            <button type="button" class="f-chip f-chip-red" data-filter="vault_core">Conversion Engine</button>
+            <button type="button" class="f-chip f-chip-red" data-filter="cv_grade">CV Grade</button>
+            <button type="button" class="f-chip f-chip-gold" data-filter="metadata">Metadata Modifier</button>
+            <button type="button" class="f-chip f-chip-gold" data-filter="compressor">Target Compressor</button>
+            <button type="button" class="f-chip f-chip-gold" data-filter="samples">Sample Tester</button>
             <button type="button" class="f-chip" data-filter="cancelled">Cancelled</button>
           </div>
           <button type="button" id="btn-clear-hist" class="btn-clear-hdr">Clear</button>
@@ -741,6 +782,15 @@
       if (m.includes('thumb')) return ['thumb', 'Thumbnail Capturer'];
       if (m.includes('sample')) return ['samples', 'Sample Tester'];
       return ['vault_core', 'Conversion Engine'];
+    }
+
+    function modTagClass(modKey, modLabel) {
+      const k = String(modKey || '').toLowerCase();
+      const l = String(modLabel || '').toLowerCase();
+      if (k === 'vault_core' || k === 'cv_grade' || l.includes('conversion engine') || l.includes('master vault') || l.includes('cv grade')) {
+        return 'mod-tag mod-tag-red';
+      }
+      return 'mod-tag mod-tag-gold';
     }
 
     function fmtWhen(ts) {
@@ -1008,14 +1058,23 @@
             const queuedCnt = b.members.filter(x => x.status === 'queued').length;
             const isBatchPaused = !runningItem && pausedCnt > 0;
             const targetOpenId = (runningItem && runningItem.id) || b.members[0].id;
-            const activePct = runningItem ? Math.max(4, runningItem.pct || 0) : 0;
             const bKey = 'q_' + b.batchId;
             const showFiles = state.openBatchIds.has(bKey) || state.bundleOpen || state.selectMode || hasSearch;
             const idsAttr = esc(JSON.stringify(b.members.map(m => m.id)));
             const cardCls = b.isRunning ? 'job-card q-now-hero is-batch-card' : 'job-card q-queued-card is-batch-card';
             const totalCnt = b.totalCount || b.members.length;
             const doneCnt = b.doneCount || 0;
-            const ovPct = b.overallBatchPct || 0;
+            window.__cvQhMaxPctMap = window.__cvQhMaxPctMap || {};
+            const batchPctKey = 'batch_' + (b.batchId || b.members.map(m => m.id).join(','));
+            const rawOvPct = b.overallBatchPct || 0;
+            const ovPct = Math.max(window.__cvQhMaxPctMap[batchPctKey] || 0, rawOvPct);
+            window.__cvQhMaxPctMap[batchPctKey] = ovPct;
+            if (runningItem && runningItem.id) {
+              const rKey = 'job_' + runningItem.id;
+              runningItem.pct = Math.max(window.__cvQhMaxPctMap[rKey] || 0, runningItem.pct || 0);
+              window.__cvQhMaxPctMap[rKey] = runningItem.pct;
+            }
+            const activePct = runningItem ? Math.max(4, runningItem.pct || 0) : 0;
             const curPos = Math.min(totalCnt, doneCnt + 1);
             const allIdsAttr = esc(JSON.stringify(b.allJobIds || b.members.map(m => m.id)));
             const heroBanner = b.isRunning ? `
@@ -1128,7 +1187,7 @@
                   </div>
                   ${!isRun ? `<span class="status-pill ${q.inputExists === false ? 'sp-missing' : 'sp-wait'}">${q.inputExists === false ? 'SOURCE MISSING' : (isPaused ? 'PAUSED' : 'QUEUED')}</span>` : ''}
                 </div>
-                ${isRun ? `<div class="prog-track" style="height:8px;"><div class="prog-fill" style="width:${Math.max(4, q.pct)}%;"></div></div>` : ''}
+                ${isRun ? `<div class="prog-track" style="height:8px;"><div class="prog-fill" style="width:${Math.max(4, (window.__cvQhMaxPctMap && (window.__cvQhMaxPctMap['job_' + q.id] = Math.max(window.__cvQhMaxPctMap['job_' + q.id] || 0, q.pct || 0))) || q.pct)}%;"></div></div>` : ''}
                 ${(!isRun && q.inputExists === false) ? `<div class="missing-banner">⚠ Source file was deleted or moved from storage</div>` : ''}
                 <div class="job-metrics">
                   <span>${esc(q.speed)}</span>
@@ -1182,7 +1241,7 @@
                   <div style="min-width:0;">
                     <div style="display:flex; align-items:center; flex-wrap:wrap; gap:4px; margin-bottom:2px;">
                       <span class="kind-chip kind-single">${singleIcon}<span>Single</span></span>
-                      <span class="mod-tag">${esc(h.modLabel)}</span>${isCvGradeJob(h) && h.mod !== 'cv_grade' ? ' <span class="mod-tag mod-tag-grade">CV Grade</span>' : ''}
+                      <span class="${modTagClass(h.mod, h.modLabel)}">${esc(h.modLabel)}</span>${isCvGradeJob(h) && h.mod !== 'cv_grade' ? ' <span class="mod-tag mod-tag-red">CV Grade</span>' : ''}
                     </div>
                     <div class="job-title">${esc(h.title)}</div>
                     <div class="job-sub">${esc(h.preset)} · ${esc(h.when)}</div>
@@ -1284,7 +1343,7 @@
                   <span class="status-pill ${openedBatch.doneCnt === openedBatch.members.length ? 'sp-done' : (openedBatch.doneCnt > 0 ? 'sp-wait' : 'sp-fail')}">${openedBatch.doneCnt}/${openedBatch.members.length} DONE</span>
                 </div>
                 <div style="margin-top:4px;">
-                  <div style="display:flex; align-items:center; flex-wrap:wrap; gap:4px; margin-bottom:2px;"><span class="mod-tag">${esc(openedBatch.modName)} · BATCH #${openedBatch.batchNum}</span></div>
+                  <div style="display:flex; align-items:center; flex-wrap:wrap; gap:4px; margin-bottom:2px;"><span class="${modTagClass(null, openedBatch.modName)}">${esc(openedBatch.modName)} · BATCH #${openedBatch.batchNum}</span></div>
                   <div class="job-title">Batch Conversion #${openedBatch.batchNum} · ${openedBatch.members.length} Files</div>
                   <div class="job-sub">${fmtWhen(openedBatch.createdAt)}${openedBatch.missingCnt ? (' · ' + openedBatch.missingCnt + ' deleted from storage') : ''}${openedBatch.failCnt ? (' · ' + openedBatch.failCnt + ' failed') : ''}${openedBatch.cancelCnt ? (' · ' + openedBatch.cancelCnt + ' cancelled') : ''}</div>
                 </div>
@@ -1327,7 +1386,7 @@
                   <div style="min-width:0;">
                     <div style="display:flex; align-items:center; flex-wrap:wrap; gap:4px; margin-bottom:2px;">
                       <span class="kind-chip ${batchChipCls}">${batchIcon}<span>Batch · ${b.members.length} Files</span></span>
-                      <span class="mod-tag">${esc(b.modName)}</span>
+                      <span class="${modTagClass(null, b.modName)}">${esc(b.modName)}</span>
                     </div>
                     <div class="job-title">${allCancelled ? ('Cancelled Batch #' + b.batchNum) : ('Batch Conversion #' + b.batchNum)}</div>
                     <div class="job-sub">${fmtWhen(b.createdAt)}${b.totOut > 0 ? (' · ' + fmtSize(b.totOut)) : ''}${b.missingCnt ? (' · ' + b.missingCnt + ' deleted') : ''}</div>
@@ -2143,6 +2202,311 @@
       return cLbl + ' ' + String(cfg.container || 'mp4').toUpperCase() + (cfg.codec === 'copy' ? '' : (' CRF ' + (cfg.crf != null ? cfg.crf : 20)));
     }
 
+
+    function inspectGradeMeta(lutKey, gradeCacheKey) {
+      const raw = String(lutKey || '').trim();
+      if (!raw || raw === 'none') return null;
+      let luts = [];
+      if (window.AndroidBridge && typeof window.AndroidBridge.listLuts === 'function') {
+        try {
+          const parsed = JSON.parse(window.AndroidBridge.listLuts() || '{}');
+          if (parsed && Array.isArray(parsed.luts)) luts = parsed.luts;
+        } catch (_) {}
+      }
+      const stripName = (v) => String(v || '').replace(/^(generated|custom|log_cache|job_cache):/, '').trim();
+      const baseRaw = stripName(raw).toLowerCase();
+      const cleanBaseRaw = baseRaw.replace(/\.(cvgrade|cube)$/i, '').replace(/_/g, ' ').trim();
+
+      const matched = luts.find(x => {
+        if (!x) return false;
+        const idL = String(x.id || '').toLowerCase();
+        const nmL = String(x.name || '').toLowerCase();
+        const stId = stripName(x.id).toLowerCase();
+        return idL === raw.toLowerCase() || stId === baseRaw || nmL === cleanBaseRaw;
+      }) || null;
+
+      const isCvGrade = matched
+        ? Boolean(matched.ext === 'cvgrade' || matched.group === 'cvgrade' || /\.cvgrade$/i.test(String(matched.id || '')))
+        : /\.cvgrade$/i.test(raw) || /\.cvgrade$/i.test(String(gradeCacheKey || ''));
+      const cleanName = matched
+        ? String(matched.name || cleanBaseRaw || 'Color Grade')
+        : (stripName(raw).replace(/\.(cvgrade|cube)$/i, '').replace(/_/g, ' ').trim() || 'Color Grade');
+
+      // Always try to load raw grade text (from job cache first, then live library) so saving works even if original was deleted
+      let rawContent = '';
+      if (window.AndroidBridge && !(matched && matched.isBuiltIn)) {
+        const keysToTry = [];
+        if (gradeCacheKey && String(gradeCacheKey).trim()) keysToTry.push(String(gradeCacheKey).trim());
+        if (matched && matched.id) keysToTry.push(String(matched.id));
+        keysToTry.push(raw);
+        for (const k of keysToTry) {
+          try {
+            if (typeof window.AndroidBridge.readRawGradeContent === 'function') {
+              rawContent = String(window.AndroidBridge.readRawGradeContent(k) || '');
+            }
+            if (!rawContent && typeof window.AndroidBridge.readLutContent === 'function') {
+              rawContent = String(window.AndroidBridge.readLutContent(k) || '');
+            }
+          } catch (_) {}
+          if (rawContent && rawContent.length > 20) break;
+        }
+      }
+
+      return {
+        rawKey: raw,
+        cacheKey: String(gradeCacheKey || '').trim(),
+        isCvGrade: isCvGrade,
+        ext: isCvGrade ? 'cvgrade' : 'cube',
+        shortKind: isCvGrade ? 'CV Grade' : '.cube LUT',
+        kindLabel: isCvGrade ? 'CV Grade (.cvgrade)' : '3D LUT (.cube)',
+        cleanName: cleanName,
+        isBuiltIn: Boolean(matched && matched.isBuiltIn),
+        isSaved: Boolean(matched),
+        savedId: matched ? String(matched.id) : null,
+        fxSummary: matched ? String(matched.fxSummary || '') : '',
+        rawContent: rawContent,
+        canSaveGrade: Boolean(rawContent && rawContent.length > 20)
+      };
+    }
+
+    function renderUnifiedSaveBoxHtml(opts) {
+      const sk = esc(opts.scopeKey || 'single');
+      const g = opts.gradeMeta;
+      const cntTxt = opts.countLabel ? (' (' + opts.countLabel + ')') : '';
+      if (!g) {
+        return `
+          <div class="ps-save-box" data-usave-box="${sk}">
+            <div class="ps-save-title">★ Save These Settings as a Preset${esc(cntTxt)}</div>
+            <div class="ps-save-sub">Save directly to Presets Hub so you can reuse these exact settings on future conversions.</div>
+            <div class="ps-fld-lbl">Preset Name</div>
+            <input type="text" class="rename-input us-preset-name" data-us="${sk}" value="${esc(opts.suggestedPresetName)}" placeholder="Preset name..." autocomplete="off">
+            <div class="ps-fld-lbl">Description (Optional)</div>
+            <input type="text" class="rename-input us-preset-desc" data-us="${sk}" style="font-size:12px; font-weight:500;" value="${esc(opts.specsSummary)}" placeholder="Short description (optional)..." autocomplete="off">
+            <div class="rename-err hidden us-err" data-us="${sk}"></div>
+            <div style="display:flex; justify-content:flex-end; gap:8px;">
+              <button type="button" class="btn-sm primary us-save-btn" data-us="${sk}" style="padding:8px 14px;">★ Save Preset to Hub</button>
+            </div>
+          </div>
+        `;
+      }
+
+      // Has a Color Grade (.cvgrade or .cube): show 3 independent options inside the Preset Save box
+      const defaultMode = 'both';
+
+      return `
+        <div class="ps-save-box" data-usave-box="${sk}" data-usave-mode="${defaultMode}">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap;">
+            <div class="ps-save-title">★ Save Options${esc(cntTxt)}</div>
+            <span class="mod-tag mod-tag-red" style="margin:0;">${esc(g.shortKind)}</span>
+          </div>
+          <div class="ps-mode-row" data-us-modes="${sk}">
+            <button type="button" class="ps-mode-btn ${defaultMode === 'both' ? 'active' : ''}" data-us="${sk}" data-mode="both">Preset +<br>${esc(g.shortKind)}</button>
+            <button type="button" class="ps-mode-btn ${defaultMode === 'preset' ? 'active' : ''}" data-us="${sk}" data-mode="preset">Preset<br>Only</button>
+            <button type="button" class="ps-mode-btn ${defaultMode === 'grade' ? 'active' : ''}" data-us="${sk}" data-mode="grade">${esc(g.shortKind)}<br>Only</button>
+          </div>
+          <div class="ps-save-sub us-mode-hint" data-us="${sk}"></div>
+
+          <div class="us-preset-fields" data-us="${sk}" style="display:flex; flex-direction:column; gap:5px;">
+            <div class="ps-fld-lbl">Preset Name</div>
+            <input type="text" class="rename-input us-preset-name" data-us="${sk}" value="${esc(opts.suggestedPresetName)}" placeholder="Enter preset name..." autocomplete="off">
+            <div class="ps-fld-lbl">Preset Description (Optional)</div>
+            <input type="text" class="rename-input us-preset-desc" data-us="${sk}" style="font-size:12px; font-weight:500;" value="${esc(opts.specsSummary)}" placeholder="Short description (optional)..." autocomplete="off">
+          </div>
+
+          <div class="us-grade-fields" data-us="${sk}" style="display:flex; flex-direction:column; gap:5px;">
+            ${g.isBuiltIn
+              ? '<div class="ps-save-sub" style="color:var(--emerald);">✓ "' + esc(g.cleanName) + '" is a built-in Log → Rec.709 LUT and will be linked automatically.</div>'
+              : '<div class="ps-fld-lbl">' + esc(g.shortKind) + ' Name (Saved to Grade Library)</div>' +
+                '<input type="text" class="rename-input us-grade-name" data-us="' + sk + '" value="' + esc(g.cleanName) + '" placeholder="Enter ' + esc(g.shortKind) + ' name..." autocomplete="off">'
+            }
+          </div>
+
+          <div class="rename-err hidden us-err" data-us="${sk}"></div>
+          <div style="display:flex; justify-content:flex-end; gap:8px;">
+            <button type="button" class="btn-sm primary us-save-btn" data-us="${sk}" style="padding:8px 14px;"></button>
+          </div>
+        </div>
+      `;
+    }
+
+    function wireUnifiedSaveBox(rootEl, opts) {
+      if (!rootEl) return;
+      const sk = opts.scopeKey || 'single';
+      const box = rootEl.querySelector('[data-usave-box="' + sk + '"]');
+      if (!box) return;
+      const g = opts.gradeMeta;
+      const pNameEl = box.querySelector('.us-preset-name');
+      const pDescEl = box.querySelector('.us-preset-desc');
+      const gNameEl = box.querySelector('.us-grade-name');
+      const pFields = box.querySelector('.us-preset-fields');
+      const gFields = box.querySelector('.us-grade-fields');
+      const hintEl = box.querySelector('.us-mode-hint');
+      const errEl = box.querySelector('.us-err');
+      const saveBtn = box.querySelector('.us-save-btn');
+
+      const showErr = (msg) => {
+        if (!errEl) return;
+        errEl.textContent = msg;
+        errEl.classList.remove('hidden');
+      };
+      const clearErr = () => { if (errEl) errEl.classList.add('hidden'); };
+
+      const saveGradeToLib = (gradeName, cb) => {
+        if (!g) return cb(null, null);
+        if (g.isBuiltIn) return cb(g.savedId || g.rawKey, g.cleanName);
+        if (!window.AndroidBridge) { showErr('Saving grades requires Android app.'); return; }
+        const nm = String(gradeName || '').trim();
+        if (!nm) { showErr('Please enter a name for the ' + g.shortKind + '.'); return; }
+
+        const finishSaveText = (contentText) => {
+          try {
+            const safeFn = nm.replace(/[^a-zA-Z0-9_\- ]+/g, '_').trim() || 'Saved_Grade';
+            const resStr = g.isCvGrade
+              ? window.AndroidBridge.saveCvGrade(safeFn + '.cvgrade', contentText)
+              : window.AndroidBridge.saveCustomLut(safeFn + '.cube', contentText);
+            const res = JSON.parse(resStr || '{}');
+            if (res && res.ok && res.id) {
+              cb(res.id, nm);
+            } else {
+              showErr((res && res.error) || ('Could not save ' + g.shortKind + '.'));
+            }
+          } catch (_) {
+            showErr('Could not save ' + g.shortKind + '.');
+          }
+        };
+
+        if (g.canSaveGrade && g.rawContent) {
+          finishSaveText(g.rawContent);
+          return;
+        }
+        // Fallback only for very old pre-cache jobs whose source grade was deleted
+        const inp = document.createElement('input');
+        inp.type = 'file';
+        inp.accept = '.cvgrade,.cube,application/json,text/plain,*/*';
+        inp.style.display = 'none';
+        document.body.appendChild(inp);
+        inp.addEventListener('change', () => {
+          const f = inp.files && inp.files[0];
+          if (f) {
+            const r = new FileReader();
+            r.onload = () => finishSaveText(String(r.result || ''));
+            r.readAsText(f);
+          }
+          setTimeout(() => { try { inp.remove(); } catch (_) {} }, 500);
+        });
+        inp.click();
+      };
+
+      const savePresetToHub = (presetName, presetDesc, cfgToSave) => {
+        if (!window.AndroidBridge || typeof window.AndroidBridge.savePreset !== 'function') {
+          showErr('Saving presets requires Android app.');
+          return false;
+        }
+        const cat = opts.cat;
+        const catTitle = cat === 'audio' ? 'Audio' : (cat === 'image' ? 'Image' : 'Video');
+        const specs = buildPresetSpecsSummary(cat, cfgToSave);
+        const desc = String(presetDesc || '').trim() || specs;
+        const savedCfg = Object.assign({}, cfgToSave, { presetName: presetName });
+        const payload = {
+          name: presetName,
+          category: catTitle,
+          codec: cat === 'image' ? (savedCfg.fmt || savedCfg.format || 'webp') : (cat === 'audio' ? (savedCfg.fmt || 'm4a') : (savedCfg.codec || 'libx264')),
+          container: cat === 'image' ? (savedCfg.fmt || savedCfg.format || 'webp') : (cat === 'audio' ? (savedCfg.fmt || 'm4a') : (savedCfg.container || 'mp4')),
+          crfOrBitrate: cat === 'image' ? ('Q' + (savedCfg.qual || savedCfg.quality || 85)) : (cat === 'audio' ? (savedCfg.br || '192k') : String(savedCfg.crf != null ? savedCfg.crf : 20)),
+          extraFlags: JSON.stringify({ desc: desc, specs: specs, cfg: savedCfg }),
+          isBuiltIn: false
+        };
+        try {
+          const res = JSON.parse(window.AndroidBridge.savePreset(JSON.stringify(payload)) || '{}');
+          if (res && res.ok) return savedCfg;
+          showErr((res && res.error) || 'Failed to save preset.');
+          return false;
+        } catch (_) {
+          showErr('Failed to save preset.');
+          return false;
+        }
+      };
+
+      const syncModeUi = () => {
+        if (!g) return;
+        const mode = box.getAttribute('data-usave-mode') || 'both';
+        box.querySelectorAll('.ps-mode-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-mode') === mode));
+        if (pFields) pFields.style.display = (mode === 'both' || mode === 'preset') ? 'flex' : 'none';
+        if (gFields) gFields.style.display = (mode === 'both' || mode === 'grade') ? 'flex' : 'none';
+        clearErr();
+        if (mode === 'both') {
+          if (hintEl) hintEl.textContent = 'Saves the ' + g.shortKind + ' into your Grade Library and saves the Preset linked to it.';
+          if (saveBtn) saveBtn.textContent = '★ Save Preset + ' + g.shortKind;
+        } else if (mode === 'preset') {
+          if (hintEl) hintEl.textContent = 'Saves ONLY the conversion settings to Presets Hub (without attaching the ' + g.shortKind + ').';
+          if (saveBtn) saveBtn.textContent = '★ Save Preset Only';
+        } else {
+          if (g.isBuiltIn) {
+            if (hintEl) hintEl.textContent = 'This is a built-in Log → Rec.709 LUT and is already always available in your library.';
+            if (saveBtn) saveBtn.textContent = '✓ Already Built-In';
+          } else {
+            if (hintEl) hintEl.textContent = g.canSaveGrade
+              ? ('Saves ONLY the ' + g.shortKind + ' file into your Color Grade Library without creating a preset.')
+              : ('Source grade file is missing — tap below to import & save only the ' + g.shortKind + ' to your library.');
+            if (saveBtn) saveBtn.textContent = g.canSaveGrade ? ('★ Save ' + g.shortKind + ' Only') : ('+ Import & Save ' + g.shortKind);
+          }
+        }
+      };
+
+      box.querySelectorAll('.ps-mode-btn').forEach(b => {
+        b.addEventListener('click', () => {
+          box.setAttribute('data-usave-mode', b.getAttribute('data-mode'));
+          syncModeUi();
+        });
+      });
+      syncModeUi();
+
+      if (saveBtn) {
+        saveBtn.addEventListener('click', () => {
+          clearErr();
+          const mode = g ? (box.getAttribute('data-usave-mode') || 'both') : 'preset_plain';
+
+          if (mode === 'grade') {
+            if (g.isBuiltIn) { showToast('Built-in LUT is already in your library'); return; }
+            const gNm = gNameEl ? gNameEl.value : g.cleanName;
+            saveGradeToLib(gNm, (savedGradeId, finalGradeName) => {
+              showToast('★ Saved ' + g.shortKind + ' "' + finalGradeName + '" to Grade Library');
+              if (typeof opts.onDone === 'function') opts.onDone({ mode: 'grade', savedGradeId: savedGradeId, gradeName: finalGradeName });
+            });
+            return;
+          }
+
+          const pNm = String((pNameEl && pNameEl.value) || '').trim();
+          if (!pNm) { showErr('Please enter a preset name.'); return; }
+          const pDesc = String((pDescEl && pDescEl.value) || '').trim();
+
+          if (mode === 'both') {
+            const gNm = g.isBuiltIn ? g.cleanName : (gNameEl ? gNameEl.value : g.cleanName);
+            saveGradeToLib(gNm, (savedGradeId, finalGradeName) => {
+              const cfgCopy = Object.assign({}, opts.cfg, { lut: savedGradeId });
+              const savedCfg = savePresetToHub(pNm, pDesc, cfgCopy);
+              if (!savedCfg) return;
+              showToast('★ Saved Preset "' + pNm + '" + ' + g.shortKind + ' "' + finalGradeName + '"');
+              if (typeof opts.onDone === 'function') opts.onDone({ mode: 'both', presetName: pNm, savedCfg: savedCfg, savedGradeId: savedGradeId });
+            });
+            return;
+          }
+
+          // mode === 'preset' (strip grade) or 'preset_plain' (no grade originally)
+          const cfgCopy = Object.assign({}, opts.cfg);
+          if (mode === 'preset') {
+            cfgCopy.lut = 'none';
+            delete cfgCopy.fxSummary;
+            delete cfgCopy.gradeCacheKey;
+          }
+          const savedCfg = savePresetToHub(pNm, pDesc, cfgCopy);
+          if (!savedCfg) return;
+          showToast('★ Saved Preset "' + pNm + '" to Presets Hub');
+          if (typeof opts.onDone === 'function') opts.onDone({ mode: mode, presetName: pNm, savedCfg: savedCfg });
+        });
+      }
+    }
+
     function openCheckPresetModal(item) {
       const modal = document.getElementById('compare-modal');
       const body = document.getElementById('cmp-body');
@@ -2193,10 +2557,11 @@
 
       const metaMap = { wipe: 'Wipe EXIF / Tags', deep: 'Deep Forensic Wipe', gps: 'Strip GPS Only', keep: 'Keep Original Metadata' };
       addRow('Preset Name', rawName || 'Custom / Unsaved', true);
-      addRow('Preset Status', matchedPreset ? (matchedPreset.isBuiltIn ? 'Built-in Preset' : 'Saved User Preset') : 'Not Saved in Presets Hub', !matchedPreset);
       addRow('Media Category', item.cat === 'audio' ? 'Audio' : (item.cat === 'image' ? 'Image' : 'Video'), false);
 
       if (item.cat === 'image') {
+        if (cfg.lut && cfg.lut !== 'none') addRow('Color Grade / LUT', String(cfg.lut).replace(/^(generated|custom):/, ''), true);
+        if (cfg.fxSummary) addRow('Finishing FX', cfg.fxSummary, true);
         addRow('Output Format', '.' + String(cfg.fmt || cfg.format || 'webp').toUpperCase(), true);
         addRow('Quality', (cfg.qual || cfg.quality || 85) + '%', false);
         addRow('Scale / Resize', cfg.scale || 'original', false);
@@ -2245,78 +2610,42 @@
 
       const suggestedName = (!isGenericCustom && rawName) ? rawName : suggestPresetName(item.cat, cfg);
       const specsSummary = buildPresetSpecsSummary(item.cat, cfg);
+      const gradeMeta = inspectGradeMeta(cfg.lut, cfg.gradeCacheKey);
 
-      const saveSectionHtml = !matchedPreset ? `
-        <div class="ps-save-box" id="ps-save-box">
-          <div class="ps-save-title">★ Save These Settings as a Preset</div>
-          <div class="ps-save-sub">Save directly to Presets Hub so you can reuse these exact settings on future conversions.</div>
-          <input type="text" id="inp-save-ps-name" class="rename-input" value="${esc(suggestedName)}" placeholder="Preset name..." autocomplete="off">
-          <input type="text" id="inp-save-ps-desc" class="rename-input" style="font-size:12px; font-weight:500;" value="${esc(specsSummary)}" placeholder="Short description (optional)..." autocomplete="off">
-          <div id="ps-save-err" class="rename-err hidden"></div>
-          <div style="display:flex; justify-content:flex-end; gap:8px;">
-            <button type="button" id="btn-save-checked-preset" class="btn-sm primary" style="padding:8px 14px;">★ Save Preset to Hub</button>
-          </div>
-        </div>
-      ` : '';
+      const saveSectionHtml = renderUnifiedSaveBoxHtml({
+        scopeKey: 'single',
+        suggestedPresetName: suggestedName,
+        specsSummary: specsSummary,
+        matchedPreset: matchedPreset,
+        gradeMeta: gradeMeta
+      });
 
       body.innerHTML =
-        '<div class="cmp-hero" style="align-items:flex-start; text-align:left; gap:6px;">' +
-          '<span class="ps-check-status ' + statusCls + '">' + esc(statusLabel) + '</span>' +
-          '<div style="font-size:11.5px; color:var(--muted); line-height:1.45;">' + esc(statusNote) + '</div>' +
-        '</div>' +
         '<div style="background:var(--card); border:1px solid var(--border); border-radius:10px; overflow:hidden;">' +
           '<table class="cmp-table"><thead><tr><th>Setting</th><th>Value Used</th></tr></thead><tbody>' + rows.join('') + '</tbody></table>' +
         '</div>' +
         saveSectionHtml +
         (isReconstructed ? '<div style="font-size:10px; font-family:var(--mono); color:var(--muted);">Settings extracted from this job\'s recorded conversion command.</div>' : '');
 
-      const btnSavePs = document.getElementById('btn-save-checked-preset');
-      if (btnSavePs) {
-        btnSavePs.addEventListener('click', () => {
-          const nameEl = document.getElementById('inp-save-ps-name');
-          const descEl = document.getElementById('inp-save-ps-desc');
-          const errEl = document.getElementById('ps-save-err');
-          const newName = String((nameEl && nameEl.value) || '').trim();
-          const newDesc = String((descEl && descEl.value) || '').trim() || specsSummary;
-          if (!newName) {
-            if (errEl) { errEl.textContent = 'Please enter a preset name.'; errEl.classList.remove('hidden'); }
-            return;
+      wireUnifiedSaveBox(body, {
+        scopeKey: 'single',
+        cat: item.cat,
+        cfg: cfg,
+        gradeMeta: gradeMeta,
+        onDone: (out) => {
+          if (out.savedGradeId) cfg.lut = out.savedGradeId;
+          const nextName = out.presetName || item.presetName || rawName || '';
+          const nextCfg = out.mode === 'both' || out.mode === 'preset_plain' ? out.savedCfg : cfg;
+          const cfgStr = JSON.stringify(nextCfg);
+          if (out.presetName) item.presetName = out.presetName;
+          item.presetCfgRaw = cfgStr;
+          if (window.AndroidBridge && typeof window.AndroidBridge.updateJobPresetMeta === 'function') {
+            window.AndroidBridge.updateJobPresetMeta(item.id, nextName, cfgStr);
           }
-          if (!window.AndroidBridge || typeof window.AndroidBridge.savePreset !== 'function') {
-            showToast('Saving presets requires Android app');
-            return;
-          }
-          const catTitle = item.cat === 'audio' ? 'Audio' : (item.cat === 'image' ? 'Image' : 'Video');
-          const savedCfg = Object.assign({}, cfg, { presetName: newName });
-          const payload = {
-            name: newName,
-            category: catTitle,
-            codec: item.cat === 'image' ? (savedCfg.fmt || savedCfg.format || 'webp') : (item.cat === 'audio' ? (savedCfg.fmt || 'm4a') : (savedCfg.codec || 'libx264')),
-            container: item.cat === 'image' ? (savedCfg.fmt || savedCfg.format || 'webp') : (item.cat === 'audio' ? (savedCfg.fmt || 'm4a') : (savedCfg.container || 'mp4')),
-            crfOrBitrate: item.cat === 'image' ? ('Q' + (savedCfg.qual || savedCfg.quality || 85)) : (item.cat === 'audio' ? (savedCfg.br || '192k') : String(savedCfg.crf != null ? savedCfg.crf : 20)),
-            extraFlags: JSON.stringify({ desc: newDesc, specs: specsSummary, cfg: savedCfg }),
-            isBuiltIn: false
-          };
-          try {
-            const res = JSON.parse(window.AndroidBridge.savePreset(JSON.stringify(payload)) || '{}');
-            if (res && res.ok) {
-              if (typeof window.AndroidBridge.updateJobPresetMeta === 'function') {
-                window.AndroidBridge.updateJobPresetMeta(item.id, newName, JSON.stringify(savedCfg));
-              }
-              item.presetName = newName;
-              item.presetCfgRaw = JSON.stringify(savedCfg);
-              showToast('★ Saved "' + newName + '" to Presets Hub');
-              loadJobsFromNative();
-              openCheckPresetModal(item);
-            } else if (errEl) {
-              errEl.textContent = (res && res.error) || 'Failed to save preset.';
-              errEl.classList.remove('hidden');
-            }
-          } catch (_) {
-            if (errEl) { errEl.textContent = 'Failed to save preset.'; errEl.classList.remove('hidden'); }
-          }
-        });
-      }
+          loadJobsFromNative();
+          openCheckPresetModal(item);
+        }
+      });
 
       modal.classList.remove('hidden');
     }
@@ -2329,9 +2658,10 @@
       };
       const metaMap = { wipe: 'Wipe EXIF / Tags', deep: 'Deep Forensic Wipe', gps: 'Strip GPS Only', keep: 'Keep Original Metadata' };
       addRow('Preset Name', rawName || 'Custom / Unsaved', true);
-      addRow('Preset Status', matchedPreset ? (matchedPreset.isBuiltIn ? 'Built-in Preset' : 'Saved User Preset') : 'Not Saved in Presets Hub', !matchedPreset);
 
       if (cat === 'image') {
+        if (cfg.lut && cfg.lut !== 'none') addRow('Color Grade / LUT', String(cfg.lut).replace(/^(generated|custom):/, ''), true);
+        if (cfg.fxSummary) addRow('Finishing FX', cfg.fxSummary, true);
         addRow('Output Format', '.' + String(cfg.fmt || cfg.format || 'webp').toUpperCase(), true);
         addRow('Quality', (cfg.qual || cfg.quality || 85) + '%', false);
         addRow('Scale / Resize', cfg.scale || 'original', false);
@@ -2451,23 +2781,23 @@
           const stPillCls = matchedPreset ? 'ps-st-saved' : 'ps-st-unsaved';
           const stPillTxt = matchedPreset ? (matchedPreset.isBuiltIn ? '✓ BUILT-IN' : '✓ SAVED') : '✎ UNSAVED';
           const suggestedName = (!isGenericCustom && g.rawName) ? g.rawName : suggestPresetName(g.cat, g.cfg);
+          const gradeMeta = inspectGradeMeta(g.cfg && g.cfg.lut, g.cfg && g.cfg.gradeCacheKey);
 
-          groupRegistry[gKey] = { group: g, matchedPreset: matchedPreset, batchId: batchId };
+          groupRegistry[gKey] = { group: g, matchedPreset: matchedPreset, batchId: batchId, gradeMeta: gradeMeta };
 
           const fileChips = g.items.map(it => '<span class="bp-file-chip">' + esc(it.title) + '</span>').join('');
           const specRows = buildPresetSpecRows(g.cat, g.cfg, g.rawName, matchedPreset);
-          const saveBox = !matchedPreset ? `
-            <div class="ps-save-box">
-              <div class="ps-save-title">★ Save This Preset (${esc(cntLabel)})</div>
-              <div class="ps-save-sub">Save these exact settings to Presets Hub for reuse.</div>
-              <input type="text" class="rename-input bp-save-name" data-gkey="${gKey}" value="${esc(suggestedName)}" placeholder="Preset name..." autocomplete="off">
-              <input type="text" class="rename-input bp-save-desc" data-gkey="${gKey}" style="font-size:12px; font-weight:500;" value="${esc(g.specs)}" placeholder="Short description (optional)..." autocomplete="off">
-              <div class="rename-err hidden bp-save-err" data-gkey="${gKey}"></div>
-              <div style="display:flex; justify-content:flex-end;">
-                <button type="button" class="btn-sm primary bp-save-btn" data-gkey="${gKey}" style="padding:7px 13px;">★ Save Preset to Hub</button>
-              </div>
-            </div>
-          ` : '';
+          const saveBox = renderUnifiedSaveBoxHtml({
+            scopeKey: gKey,
+            suggestedPresetName: suggestedName,
+            specsSummary: g.specs,
+            matchedPreset: matchedPreset,
+            gradeMeta: gradeMeta,
+            countLabel: cntLabel
+          });
+          const gradePillHtml = gradeMeta
+            ? ('<span class="mod-tag mod-tag-red" style="margin:0;">' + esc(gradeMeta.shortKind) + '</span>')
+            : '';
 
           return `
             <div class="bp-acc ${catDef.accCls}" data-bp-acc="${gKey}">
@@ -2475,7 +2805,7 @@
                 <div style="min-width:0; flex:1;">
                   <div style="display:flex; align-items:center; flex-wrap:wrap; gap:5px; margin-bottom:2px;">
                     <span class="mod-tag">${esc(cntLabel)}</span>
-                    <span class="ps-check-status ${stPillCls}" style="padding:2px 7px; font-size:9.5px;">${esc(stPillTxt)}</span>
+                    ${gradePillHtml}
                   </div>
                   <div class="bp-acc-title">${esc(displayName)}</div>
                   <div class="bp-acc-sub">${esc(g.specs)}</div>
@@ -2511,7 +2841,7 @@
       body.innerHTML =
         '<div class="cmp-hero" style="align-items:flex-start; text-align:left; gap:4px;">' +
           '<div style="font-size:12.5px; font-weight:800; color:var(--text);">' + totalDistinctGroups + ' Distinct ' + (totalDistinctGroups === 1 ? 'Preset' : 'Presets') + ' Used Across ' + members.length + ' Files</div>' +
-          '<div style="font-size:11px; color:var(--muted); line-height:1.4;">Tap any preset group below to inspect its exact settings, see which files used it, or save unsaved custom presets to Presets Hub.</div>' +
+          '<div style="font-size:11px; color:var(--muted); line-height:1.4;">Tap any preset group below to inspect its exact settings, see which files used it, or save presets and color grades.</div>' +
         '</div>' +
         sectionsHtml.join('');
 
@@ -2523,56 +2853,29 @@
         });
       });
 
-      body.querySelectorAll('.bp-save-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const gk = btn.getAttribute('data-gkey');
-          const entry = groupRegistry[gk];
-          if (!entry) return;
-          const g = entry.group;
-          const nameEl = body.querySelector('.bp-save-name[data-gkey="' + gk + '"]');
-          const descEl = body.querySelector('.bp-save-desc[data-gkey="' + gk + '"]');
-          const errEl = body.querySelector('.bp-save-err[data-gkey="' + gk + '"]');
-          const newName = String((nameEl && nameEl.value) || '').trim();
-          const newDesc = String((descEl && descEl.value) || '').trim() || g.specs;
-          if (!newName) {
-            if (errEl) { errEl.textContent = 'Please enter a preset name.'; errEl.classList.remove('hidden'); }
-            return;
-          }
-          if (!window.AndroidBridge || typeof window.AndroidBridge.savePreset !== 'function') {
-            showToast('Saving presets requires Android app');
-            return;
-          }
-          const catTitle = g.cat === 'audio' ? 'Audio' : (g.cat === 'image' ? 'Image' : 'Video');
-          const savedCfg = Object.assign({}, g.cfg, { presetName: newName });
-          const payload = {
-            name: newName,
-            category: catTitle,
-            codec: g.cat === 'image' ? (savedCfg.fmt || savedCfg.format || 'webp') : (g.cat === 'audio' ? (savedCfg.fmt || 'm4a') : (savedCfg.codec || 'libx264')),
-            container: g.cat === 'image' ? (savedCfg.fmt || savedCfg.format || 'webp') : (g.cat === 'audio' ? (savedCfg.fmt || 'm4a') : (savedCfg.container || 'mp4')),
-            crfOrBitrate: g.cat === 'image' ? ('Q' + (savedCfg.qual || savedCfg.quality || 85)) : (g.cat === 'audio' ? (savedCfg.br || '192k') : String(savedCfg.crf != null ? savedCfg.crf : 20)),
-            extraFlags: JSON.stringify({ desc: newDesc, specs: g.specs, cfg: savedCfg }),
-            isBuiltIn: false
-          };
-          try {
-            const res = JSON.parse(window.AndroidBridge.savePreset(JSON.stringify(payload)) || '{}');
-            if (res && res.ok) {
-              const cfgStr = JSON.stringify(savedCfg);
-              g.items.forEach(it => {
-                if (typeof window.AndroidBridge.updateJobPresetMeta === 'function') {
-                  window.AndroidBridge.updateJobPresetMeta(it.id, newName, cfgStr);
-                }
-                it.presetName = newName;
-                it.presetCfgRaw = cfgStr;
-              });
-              showToast('★ Saved "' + newName + '" to Presets Hub');
-              loadJobsFromNative();
-              openCheckBatchPresetsModal(entry.batchId);
-            } else if (errEl) {
-              errEl.textContent = (res && res.error) || 'Failed to save preset.';
-              errEl.classList.remove('hidden');
-            }
-          } catch (_) {
-            if (errEl) { errEl.textContent = 'Failed to save preset.'; errEl.classList.remove('hidden'); }
+      Object.keys(groupRegistry).forEach(gk => {
+        const entry = groupRegistry[gk];
+        if (!entry) return;
+        const g = entry.group;
+        wireUnifiedSaveBox(body, {
+          scopeKey: gk,
+          cat: g.cat,
+          cfg: g.cfg,
+          gradeMeta: entry.gradeMeta,
+          onDone: (out) => {
+            if (out.savedGradeId) g.cfg.lut = out.savedGradeId;
+            const nextCfg = (out.mode === 'both' || out.mode === 'preset_plain') ? out.savedCfg : g.cfg;
+            const cfgStr = JSON.stringify(nextCfg);
+            g.items.forEach(it => {
+              const nextNm = out.presetName || it.presetName || g.rawName || '';
+              if (out.presetName) it.presetName = out.presetName;
+              it.presetCfgRaw = cfgStr;
+              if (window.AndroidBridge && typeof window.AndroidBridge.updateJobPresetMeta === 'function') {
+                window.AndroidBridge.updateJobPresetMeta(it.id, nextNm, cfgStr);
+              }
+            });
+            loadJobsFromNative();
+            openCheckBatchPresetsModal(entry.batchId);
           }
         });
       });

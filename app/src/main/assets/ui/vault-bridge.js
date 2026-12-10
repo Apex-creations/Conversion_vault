@@ -1108,7 +1108,6 @@
 
     if (window.__pickingCustomDest && mode === 'folder') {
       window.__pickingCustomDest = false;
-      try { window.dispatchEvent(new CustomEvent('cv_custom_folder_picked', { detail: { path: pickedDir } })); } catch (_) {}
       const folderPath = (payload.folderPath && payload.folderPath.trim())
         || ((files[0] && files[0].path) ? files[0].path.substring(0, files[0].path.lastIndexOf('/')) : ('/storage/emulated/0/' + (payload.folderName || 'ConversionVault')));
       if (page === 'conversion_vault_p6_settings.html') {
@@ -1122,10 +1121,10 @@
       }
       if (page === 'conversion_vault_p3b_output.html' || page === 'conversion_vault_p3b_output_single.html') {
         window.__cvCustomOutDir = folderPath;
+        safeSet('cv_last_custom_out_dir', folderPath);
+        try { window.dispatchEvent(new CustomEvent('cv_custom_folder_picked', { detail: { path: folderPath } })); } catch (_) {}
         const cLbl = document.getElementById('lbl-custom-path');
         if (cLbl) cLbl.textContent = folderPath.replace(/\/$/, '') + '/';
-        const customOpt = document.querySelector('[data-mode="custom"], [data-loc="custom"]');
-        if (customOpt) customOpt.click();
         toast('Custom folder set: ' + folderPath);
         return;
       }
@@ -2705,6 +2704,78 @@
         const subPill = document.querySelector('#sub-mode-pills [data-submode="' + savedSettings.defaultSubfolderStyle + '"], #sub-mode-pills [data-sub="' + savedSettings.defaultSubfolderStyle + '"]');
         if (subPill) subPill.click();
       }
+      // Hydrate real Source Directory, Custom Folder, and live Output Preview from active files + pending config
+      (function hydrateRealOutputPreview() {
+        const activeFiles = getActiveFiles();
+        let pending = {};
+        try { pending = JSON.parse(safeGet('cv_pending_convert_cfg', '{}') || '{}'); } catch (_) {}
+        const defSuf = (savedSettings.defaultSuffixRule === '_vault' || savedSettings.defaultSuffixRule === '_converted') ? savedSettings.defaultSuffixRule : '';
+
+        // 1. Source Directory card
+        const parentDirs = Array.from(new Set(activeFiles.map(f => {
+          const p = String((f && f.path) || '');
+          const idx = p.lastIndexOf('/');
+          return idx > 0 ? p.substring(0, idx + 1) : '';
+        }).filter(Boolean)));
+        const srcLbl = document.getElementById('lbl-source-path');
+        if (parentDirs.length === 1) {
+          window.__cvSourceDir = parentDirs[0];
+          if (srcLbl) srcLbl.textContent = parentDirs[0];
+        } else if (parentDirs.length > 1) {
+          window.__cvSourceDir = 'Source Folder (Per File)/';
+          if (srcLbl) srcLbl.textContent = 'Same folder as each source file (' + parentDirs.length + ' folders)';
+        } else {
+          window.__cvSourceDir = '';
+          if (srcLbl) srcLbl.textContent = 'Same folder as selected source file';
+        }
+
+        // 2. Saved Custom Folder (if user picked one previously)
+        const savedCustom = String(safeGet('cv_last_custom_out_dir', '') || '').trim();
+        if (savedCustom && savedCustom !== '/storage/emulated/0/Documents/Exports/') {
+          window.__cvCustomOutDir = savedCustom;
+          const customLbl = document.getElementById('lbl-custom-path');
+          if (customLbl) customLbl.textContent = savedCustom.replace(/\/$/, '') + '/';
+        }
+
+        // 3. Build real preview output items
+        const previews = activeFiles.map(f => {
+          const c = classifyExt(f.name);
+          const bucket = c === 'a' ? 'Audios' : (c === 'i' ? 'Images' : 'Videos');
+          let ext = c === 'a' ? 'm4a' : (c === 'i' ? 'webp' : 'mp4');
+          if (c === 'i') {
+            const pCfg = (pending.mode === 'single_photo' && pending.photo) || (pending.batch && pending.batch.byName && pending.batch.byName[f.name]) || (pending.batch && pending.batch.byCat && pending.batch.byCat.image) || {};
+            ext = String(pCfg.format || pCfg.fmt || 'webp').replace(/^\./, '').toLowerCase() || 'webp';
+          } else if (c === 'a') {
+            const aCfg = (pending.mode === 'single_audio' && pending.audio) || (pending.batch && pending.batch.byName && pending.batch.byName[f.name]) || (pending.batch && pending.batch.byCat && pending.batch.byCat.audio) || {};
+            ext = String(aCfg.fmt || 'm4a').replace(/^\./, '').toLowerCase() || 'm4a';
+          } else {
+            const vCfg = (pending.mode === 'single_video' && pending.video) || (pending.batch && pending.batch.byName && pending.batch.byName[f.name]) || (pending.batch && pending.batch.byCat && pending.batch.byCat.video) || {};
+            ext = String(vCfg.container || 'mp4').replace(/^\./, '').toLowerCase() || 'mp4';
+          }
+          const rawName = String(f.name || 'output');
+          const stem = rawName.includes('.') ? rawName.substring(0, rawName.lastIndexOf('.')) : rawName;
+          return { bucket, ext, outName: (stem + defSuf) + '.' + ext, baseName: stem + defSuf };
+        });
+        window.__cvPreviewOutputs = previews;
+
+        // 4. Single-file screen specifics
+        if (previews.length > 0) {
+          const first = previews[0];
+          window.__cvSingleExt = first.ext;
+          window.__cvSingleBucket = first.bucket;
+          window.__cvSingleDefaultBase = first.baseName;
+          const extBadge = document.querySelector('.ext-badge');
+          if (extBadge) extBadge.textContent = '.' + first.ext;
+          const sepToggleTitle = document.querySelector('#chk-separate') && document.querySelector('#chk-separate').closest('.toggle-row') && document.querySelector('#chk-separate').closest('.toggle-row').querySelector('.toggle-title');
+          const sepToggleSub = document.querySelector('#chk-separate') && document.querySelector('#chk-separate').closest('.toggle-row') && document.querySelector('#chk-separate').closest('.toggle-row').querySelector('.toggle-sub');
+          if (page === 'conversion_vault_p3b_output_single.html') {
+            if (sepToggleTitle) sepToggleTitle.textContent = 'Save in ' + first.bucket + '/ Subfolder';
+            if (sepToggleSub) sepToggleSub.textContent = 'Creates or reuses ' + first.bucket + '/ inside destination';
+          }
+        }
+        if (typeof window.__cvRefreshOutputPreview === 'function') window.__cvRefreshOutputPreview();
+      })();
+
       // Show active filename suffix hint on Single Output screen
       const singleFnameEl = document.getElementById('inp-fname');
       if (singleFnameEl && savedSettings.defaultSuffixRule && (savedSettings.defaultSuffixRule === '_vault' || savedSettings.defaultSuffixRule === '_converted')) {
@@ -2910,9 +2981,17 @@
             const srcParent = f.path.substring(0, f.path.lastIndexOf('/'));
             customOutDir = finalSubBucket ? (srcParent + '/' + finalSubBucket) : srcParent;
           } else if (locMode === 'custom') {
-            const cBase = (window.__cvCustomOutDir || (document.getElementById('lbl-custom-path') && document.getElementById('lbl-custom-path').textContent) || '').trim().replace(/\/$/, '');
-            if (cBase) customOutDir = finalSubBucket ? (cBase + '/' + finalSubBucket) : cBase;
+            const lblTxt = (document.getElementById('lbl-custom-path') && document.getElementById('lbl-custom-path').textContent) || '';
+            const cBase = (window.__cvCustomOutDir || (lblTxt.startsWith('/') ? lblTxt : '')).trim().replace(/\/$/, '');
+            if (!cBase) {
+              toast('Tap Browse ↗ to choose a custom folder first');
+              return;
+            }
+            customOutDir = finalSubBucket ? (cBase + '/' + finalSubBucket) : cBase;
           }
+
+          const conflictSel = document.getElementById('sel-conflict');
+          const conflictPolicy = (conflictSel && conflictSel.value) || 'rename';
 
           jobSpecs.push({
             module: 'Vault_Core',
@@ -2920,6 +2999,7 @@
             presetCfg: (usedPresetCfg && typeof usedPresetCfg === 'object') ? JSON.stringify(usedPresetCfg) : '',
             outputDir: customOutDir,
             subBucket: customOutDir ? '' : finalSubBucket,
+            conflictPolicy: conflictPolicy,
             mediaType: mType,
             inputPath: f.path,
             outputBaseName: (files.length === 1 && outNameEl) ? outNameEl.value : '',
@@ -3409,8 +3489,13 @@
       if (bExportPresets) bExportPresets.addEventListener('click', (e) => {
         if (hasBridge) {
           e.preventDefault(); e.stopImmediatePropagation();
-          const res = JSON.parse(window.AndroidBridge.exportPresetsJson());
-          toast('Exported: ' + (res.path || 'Presets'));
+          const res = JSON.parse(window.AndroidBridge.exportPresetsJson() || '{}');
+          if (res && res.ok) {
+            const cnt = Number(res.count) || 1;
+            toast(cnt === 1 ? ('Exported → Presets/' + (res.name || 'preset.json')) : ('Exported ' + cnt + ' presets → Presets/'));
+          } else {
+            toast('Export failed: ' + ((res && res.error) || 'No presets'));
+          }
         }
       }, true);
 
@@ -3421,12 +3506,26 @@
       function updatePresetSelectionUI() {
         const selCount = selectedPresetIds.size;
         const total = cachedSettingsPresets.length;
+        const hasItems = total > 0;
+        const tb = document.getElementById('toolbar-preset-sel');
         const lbl = document.getElementById('lbl-preset-sel-count');
         const btnAll = document.getElementById('btn-preset-sel-all');
+        const btnDedupe = document.getElementById('btn-dedupe-presets');
+        const btnExpAll = document.getElementById('btn-export-presets');
         const btnExpSel = document.getElementById('btn-export-selected-presets');
+        if (tb) tb.classList.toggle('is-disabled', !hasItems);
         if (lbl) lbl.textContent = selCount + ' selected';
-        if (btnAll) btnAll.textContent = (total > 0 && selCount === total) ? 'Clear All' : 'Select All';
-        if (btnExpSel) btnExpSel.textContent = 'Export Selected (' + selCount + ')';
+        if (btnAll) {
+          btnAll.disabled = !hasItems;
+          btnAll.textContent = (hasItems && selCount === total) ? 'Clear All' : 'Select All';
+        }
+        if (btnDedupe) btnDedupe.disabled = !hasItems;
+        if (btnExpAll) btnExpAll.disabled = !hasItems;
+        if (btnExpSel) {
+          btnExpSel.textContent = 'Export Selected (' + selCount + ')';
+          btnExpSel.classList.toggle('hidden', selCount === 0);
+          btnExpSel.disabled = selCount === 0;
+        }
       }
 
       function renderSettingsSavedPresets() {
@@ -3540,14 +3639,28 @@
       }
 
       function updateWorkflowSelectionUI() {
+        const tb = document.getElementById('toolbar-wf-sel');
         const cntEl = document.getElementById('lbl-wf-settings-sel-count');
         const btnAll = document.getElementById('btn-wf-settings-sel-all');
+        const btnDedupe = document.getElementById('btn-dedupe-workflows');
+        const btnExpAll = document.getElementById('btn-export-workflows');
         const btnExpSel = document.getElementById('btn-export-selected-workflows');
         const total = cachedSettingsWorkflows.length;
+        const hasItems = total > 0;
         const selCount = selectedWorkflowIds.size;
+        if (tb) tb.classList.toggle('is-disabled', !hasItems);
         if (cntEl) cntEl.textContent = selCount + ' selected';
-        if (btnAll) btnAll.textContent = (total > 0 && selCount === total) ? 'Clear All' : 'Select All';
-        if (btnExpSel) btnExpSel.textContent = 'Export Selected (' + selCount + ')';
+        if (btnAll) {
+          btnAll.disabled = !hasItems;
+          btnAll.textContent = (hasItems && selCount === total) ? 'Clear All' : 'Select All';
+        }
+        if (btnDedupe) btnDedupe.disabled = !hasItems;
+        if (btnExpAll) btnExpAll.disabled = !hasItems;
+        if (btnExpSel) {
+          btnExpSel.textContent = 'Export Selected (' + selCount + ')';
+          btnExpSel.classList.toggle('hidden', selCount === 0);
+          btnExpSel.disabled = selCount === 0;
+        }
       }
 
       function renderSettingsSavedWorkflows() {
@@ -3681,25 +3794,80 @@
       const bVaultImp = document.getElementById('btn-vault-import-bundle');
       const inpVaultImp = document.getElementById('inp-vault-import-bundle');
 
+      const lblBakPresetSub = document.getElementById('lbl-bak-preset-sub');
+      const lblBakWfSub = document.getElementById('lbl-bak-wf-sub');
+
+      function applyBakRowState(chk, count, emptyMsg, activeMsg) {
+        if (!chk) return;
+        const row = chk.closest('.cap-row');
+        const isEmpty = count === 0;
+        const wasEmpty = chk.dataset.emptyLocal === '1';
+        chk.dataset.emptyLocal = isEmpty ? '1' : '0';
+        chk.disabled = isEmpty;
+        if (isEmpty) {
+          chk.checked = false;
+        } else if (wasEmpty) {
+          chk.checked = true;
+        }
+        if (row) row.classList.toggle('is-disabled', isEmpty);
+        return isEmpty ? emptyMsg : activeMsg;
+      }
+
       function refreshBackupCmCount() {
-        if (!lblBakCmSub) return;
-        const n = (window.VaultCustomModules && typeof window.VaultCustomModules.list === 'function')
+        let presetCount = 0;
+        if (hasBridge && typeof window.AndroidBridge.getPresets === 'function') {
+          try { presetCount = (JSON.parse(window.AndroidBridge.getPresets(false) || '[]') || []).length; } catch (_) {}
+        }
+        const lutCount = (window.VaultLuts && typeof window.VaultLuts.list === 'function')
+          ? window.VaultLuts.list().filter(x => !x.isBuiltIn).length
+          : 0;
+        const wfCount = (window.VaultWorkflows && typeof window.VaultWorkflows.listActive === 'function')
+          ? window.VaultWorkflows.listActive().length
+          : readAllWorkflowsRaw().filter(w => w && !w.deleted).length;
+        const cmCount = (window.VaultCustomModules && typeof window.VaultCustomModules.list === 'function')
           ? window.VaultCustomModules.list().length
           : 0;
-        lblBakCmSub.textContent = 'All installed sandboxed HTML custom modules (' + n + ' installed)';
-        if (lblBakLutSub && window.VaultLuts) { const ln = window.VaultLuts.list().filter(x => !x.isBuiltIn).length; lblBakLutSub.textContent = 'All saved CV Grades & imported .cube LUTs (' + ln + ' saved)'; }
+
+        if (lblBakPresetSub) {
+          lblBakPresetSub.textContent = applyBakRowState(
+            chkBakPresets, presetCount,
+            'No saved presets available to back up',
+            'All active custom & built-in presets (' + presetCount + ' saved)'
+          );
+        }
+        if (lblBakLutSub) {
+          lblBakLutSub.textContent = applyBakRowState(
+            chkBakLuts, lutCount,
+            'No saved CV Grades or .cube LUTs available to back up',
+            'All saved CV Grades & imported .cube LUTs (' + lutCount + ' saved)'
+          );
+        }
+        if (lblBakWfSub) {
+          lblBakWfSub.textContent = applyBakRowState(
+            chkBakWorkflows, wfCount,
+            'No saved workflows available to back up',
+            'All saved Workflows & automation rules (' + wfCount + ' saved)'
+          );
+        }
+        if (lblBakCmSub) {
+          lblBakCmSub.textContent = applyBakRowState(
+            chkBakCustomModules, cmCount,
+            'No saved custom modules available to back up',
+            'All installed JSON & HTML custom modules (' + cmCount + ' installed)'
+          );
+        }
+        updateBackupSelectionBadge();
       }
 
       function updateBackupSelectionBadge() {
-        const cnt = (chkBakSettings && chkBakSettings.checked ? 1 : 0)
-          + (chkBakPresets && chkBakPresets.checked ? 1 : 0)
-          + (chkBakLuts && chkBakLuts.checked ? 1 : 0)
-          + (chkBakWorkflows && chkBakWorkflows.checked ? 1 : 0)
-          + (chkBakCustomModules && chkBakCustomModules.checked ? 1 : 0);
+        const chks = [chkBakSettings, chkBakPresets, chkBakLuts, chkBakWorkflows, chkBakCustomModules].filter(Boolean);
+        const avail = chks.filter(c => !c.disabled).length;
+        const cnt = chks.filter(c => !c.disabled && c.checked).length;
         if (badgeBakSel) {
-          badgeBakSel.textContent = cnt + '/5 SELECTED';
+          badgeBakSel.textContent = cnt + '/' + avail + ' SELECTED';
           badgeBakSel.className = 'cap-badge ' + (cnt > 0 ? 'cb-ok' : 'cb-warn');
         }
+        if (bVaultExp) bVaultExp.disabled = cnt === 0;
       }
       [chkBakSettings, chkBakPresets, chkBakLuts, chkBakWorkflows, chkBakCustomModules].forEach(chk => {
         if (chk) chk.addEventListener('change', updateBackupSelectionBadge);
@@ -3713,13 +3881,27 @@
 
       function updateGradeSelectionUI() {
         const total = cachedSettingsGrades.length;
+        const hasItems = total > 0;
         const selCount = selectedGradeIds.size;
+        const tb = document.getElementById('toolbar-grade-sel');
         const lbl = document.getElementById('lbl-grade-sel-count');
         const btnAll = document.getElementById('btn-grade-sel-all');
+        const btnDelSel = document.getElementById('btn-del-sel-grades');
+        const btnExpAll = document.getElementById('btn-export-grades');
         const btnExpSel = document.getElementById('btn-export-selected-grades');
+        if (tb) tb.classList.toggle('is-disabled', !hasItems);
         if (lbl) lbl.textContent = selCount + ' selected';
-        if (btnAll) btnAll.textContent = (total > 0 && selCount === total) ? 'Clear All' : 'Select All';
-        if (btnExpSel) btnExpSel.textContent = 'Export Selected (' + selCount + ')';
+        if (btnAll) {
+          btnAll.disabled = !hasItems;
+          btnAll.textContent = (hasItems && selCount === total) ? 'Clear All' : 'Select All';
+        }
+        if (btnDelSel) btnDelSel.disabled = !hasItems || selCount === 0;
+        if (btnExpAll) btnExpAll.disabled = !hasItems;
+        if (btnExpSel) {
+          btnExpSel.textContent = 'Export Selected (' + selCount + ')';
+          btnExpSel.classList.toggle('hidden', selCount === 0);
+          btnExpSel.disabled = selCount === 0;
+        }
       }
 
       function renderSettingsSavedGrades() {
@@ -3978,45 +4160,58 @@
             bundle.workflows = window.VaultWorkflows ? window.VaultWorkflows.listActive() : getSavedWorkflows();
             exportedLabels.push('Workflows');
           }
+          const separatedHtmlModules = [];
           if (incCustomModules) {
             const mods = (window.VaultCustomModules && typeof window.VaultCustomModules.list === 'function')
               ? window.VaultCustomModules.list()
               : [];
-            bundle.customModules = mods.map(m => {
-              const copy = Object.assign({}, m);
-              if (copy.kind === 'html' && copy.pluginFile && hasBridge && typeof window.AndroidBridge.readHtmlPlugin === 'function') {
-                try { copy.htmlContent = window.AndroidBridge.readHtmlPlugin(copy.pluginFile) || ''; } catch (_) {}
+            bundle.customModules = [];
+            mods.forEach((m, idx) => {
+              if (!m) return;
+              if (m.kind === 'html' && m.pluginFile && hasBridge && typeof window.AndroidBridge.readHtmlPlugin === 'function') {
+                let htmlContent = '';
+                try { htmlContent = window.AndroidBridge.readHtmlPlugin(m.pluginFile) || ''; } catch (_) {}
+                if (htmlContent) {
+                  const htmlBase = String(m.name || ('custom_module_' + (idx + 1)))
+                    .replace(/[^a-zA-Z0-9._-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 44) || ('custom_module_' + (idx + 1));
+                  separatedHtmlModules.push({ baseName: htmlBase, htmlContent });
+                }
+              } else {
+                bundle.customModules.push(Object.assign({}, m));
               }
-              return copy;
             });
             exportedLabels.push('Custom Modules');
           }
           const nowD = new Date();
           const dTag = String(nowD.getFullYear()) + String(nowD.getMonth() + 1).padStart(2, '0') + String(nowD.getDate()).padStart(2, '0');
           const baseName = 'conversion_vault_backup_' + dTag;
-          const safePayload = JSON.stringify(bundle, null, 2).replace(/<\/script/gi, '<\\/script');
-          const summaryRows = [
-            incSettings ? '<li><strong>App Settings</strong>: Included</li>' : '',
-            incPresets ? ('<li><strong>Presets</strong>: ' + (bundle.presets ? bundle.presets.length : 0) + '</li>') : '',
-            incLuts ? ('<li><strong>Custom .cube LUTs</strong>: ' + (bundle.customLuts ? bundle.customLuts.length : 0) + '</li>') : '',
-            incWorkflows ? ('<li><strong>Workflows</strong>: ' + (bundle.workflows ? bundle.workflows.length : 0) + '</li>') : '',
-            incCustomModules ? ('<li><strong>Custom HTML Modules</strong>: ' + (bundle.customModules ? bundle.customModules.length : 0) + '</li>') : ''
-          ].filter(Boolean).join('');
-          const htmlStr = '<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-            + '<title>Conversion Vault Backup (' + dTag + ')</title>'
-            + '<style>body{margin:0;padding:24px;background:#0b0c10;color:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;}'
-            + '.card{max-width:560px;margin:0 auto;background:#13141b;border:1px solid #262936;border-top:3px solid #db0a40;border-radius:12px;padding:18px;}'
-            + 'h1{margin:0 0 6px;font-size:18px;}p{margin:0 0 12px;color:#a1a1aa;font-size:13px;}ul{margin:0;padding-left:18px;line-height:1.8;font-size:13px;}'
-            + '.badge{display:inline-block;padding:3px 8px;border-radius:999px;background:rgba(16,185,129,0.16);color:#10b981;font-size:11px;font-weight:700;margin-bottom:10px;}</style></head>'
-            + '<body><div class="card"><span class="badge">OFFLINE VAULT BACKUP (.HTML)</span><h1>Conversion Vault Backup</h1>'
-            + '<p>Exported on ' + bundle.exportedAt + '. Import this .html file in Conversion Vault → Settings → Backup &amp; Restore.</p>'
-            + '<ul>' + summaryRows + '</ul></div>'
-            + '<script type="application/json" id="cv-vault-backup-data">' + safePayload + '<\/script></body></html>\n';
-          if (hasBridge && typeof window.AndroidBridge.exportVaultBackupHtml === 'function') {
+          const jsonStr = JSON.stringify(bundle, null, 2);
+          let htmlExportedCnt = 0;
+          if (separatedHtmlModules.length > 0) {
+            separatedHtmlModules.forEach(hm => {
+              if (hasBridge && typeof window.AndroidBridge.exportVaultBackupHtml === 'function') {
+                try {
+                  const hr = JSON.parse(window.AndroidBridge.exportVaultBackupHtml(hm.baseName, hm.htmlContent) || '{}');
+                  if (hr && hr.ok) htmlExportedCnt++;
+                } catch (_) {}
+              } else {
+                try {
+                  const hb = new Blob([hm.htmlContent], { type: 'text/html' });
+                  const ha = document.createElement('a');
+                  ha.href = URL.createObjectURL(hb);
+                  ha.download = hm.baseName + '.html';
+                  ha.click();
+                  htmlExportedCnt++;
+                } catch (_) {}
+              }
+            });
+          }
+          const htmlSuffix = htmlExportedCnt > 0 ? (' + ' + htmlExportedCnt + ' separate HTML file' + (htmlExportedCnt === 1 ? '' : 's')) : '';
+          if (hasBridge && typeof window.AndroidBridge.exportVaultBackupJson === 'function') {
             try {
-              const res = JSON.parse(window.AndroidBridge.exportVaultBackupHtml(baseName, htmlStr) || '{}');
+              const res = JSON.parse(window.AndroidBridge.exportVaultBackupJson(baseName, jsonStr) || '{}');
               if (res && res.ok) {
-                toast('Exported ' + exportedLabels.join(' + ') + ' → Backups/' + (res.name || (baseName + '.html')));
+                toast('Exported ' + exportedLabels.join(' + ') + ' → Backups/' + (res.name || (baseName + '.json')) + htmlSuffix);
                 return;
               }
               toast('Backup failed: ' + ((res && res.error) || 'Unknown error'));
@@ -4024,12 +4219,12 @@
             } catch (_) {}
           }
           try {
-            const blob = new Blob([htmlStr], { type: 'text/html' });
+            const blob = new Blob([jsonStr], { type: 'application/json' });
             const a = document.createElement('a');
             a.href = URL.createObjectURL(blob);
-            a.download = baseName + '.html';
+            a.download = baseName + '.json';
             a.click();
-            toast('Exported ' + exportedLabels.join(' + ') + ' (' + baseName + '.html)');
+            toast('Exported ' + exportedLabels.join(' + ') + ' (' + baseName + '.json)' + htmlSuffix);
           } catch (_) { toast('Backup export failed'); }
           };
           if (incLuts) {
@@ -4043,170 +4238,260 @@
       if (bVaultImp && inpVaultImp) {
         bVaultImp.addEventListener('click', (e) => {
           e.preventDefault(); e.stopImmediatePropagation();
-          const incSettings = !!(chkBakSettings && chkBakSettings.checked);
-          const incPresets = !!(chkBakPresets && chkBakPresets.checked);
-          const incLuts = !!(chkBakLuts && chkBakLuts.checked);
-          const incWorkflows = !!(chkBakWorkflows && chkBakWorkflows.checked);
-          const incCustomModules = !!(chkBakCustomModules && chkBakCustomModules.checked);
-          if (!incSettings && !incPresets && !incLuts && !incWorkflows && !incCustomModules) {
-            toast('Select at least one category to import');
-            return;
-          }
-          if (incLuts) {
-            promptBakGradeFilter('import', () => {
-              inpVaultImp.value = '';
-              inpVaultImp.click();
-            });
-          } else {
-            activeGradeFilter = { cvgrade: true, cube: true };
-            inpVaultImp.value = '';
-            inpVaultImp.click();
-          }
+          activeGradeFilter = { cvgrade: true, cube: true };
+          inpVaultImp.value = '';
+          inpVaultImp.click();
         }, true);
 
-        inpVaultImp.addEventListener('change', () => {
-          const file = inpVaultImp.files && inpVaultImp.files[0];
-          if (!file) return;
-          const reader = new FileReader();
-          reader.onload = () => {
-            try {
-              const rawText = String(reader.result || '');
-              let payloadText = rawText;
-              const htmlMatch = rawText.match(/<script[^>]*id=["']cv-vault-backup-data["'][^>]*>([\s\S]*?)<\/script>/i);
-              if (htmlMatch && htmlMatch[1]) {
-                payloadText = htmlMatch[1].replace(/<\\\/script/gi, '</script').trim();
-              }
-              if (window.VaultJsonGuard) {
-                const baseChk = window.VaultJsonGuard.validateJson(payloadText, 'generic');
-                if (!baseChk.ok) { toast('Blocked unsafe backup HTML: ' + baseChk.reason); return; }
-              }
-              const parsed = JSON.parse(payloadText);
-              if (!parsed || typeof parsed !== 'object' || parsed.format !== 'conversion_vault_backup_v1') {
-                toast('Invalid Conversion Vault backup file');
-                return;
-              }
-              const incSettings = !!(chkBakSettings && chkBakSettings.checked);
-              const incPresets = !!(chkBakPresets && chkBakPresets.checked);
-              const incLuts = !!(chkBakLuts && chkBakLuts.checked);
-              const incWorkflows = !!(chkBakWorkflows && chkBakWorkflows.checked);
-              const incCustomModules = !!(chkBakCustomModules && chkBakCustomModules.checked);
-              const restoredParts = [];
-              const skippedMissing = [];
+        function processSingleVaultImportFile(fileName, rawText, tally) {
+          const lowName = String(fileName || '').toLowerCase();
+          const trimmed = String(rawText || '').trim();
+          if (!trimmed) { tally.errors.push(fileName + ': empty file'); return; }
 
-              if (incSettings) {
-                if (parsed.settings && typeof parsed.settings === 'object') {
-                  const st = parsed.settings;
-                  if (st.workflowTrashTtl) safeSet('cv_workflow_trash_ttl', String(st.workflowTrashTtl));
-                  if (st.theme) {
-                    document.documentElement.setAttribute('data-theme', st.theme);
-                    safeSet('cv_theme', st.theme);
-                  }
-                  if (hasBridge && typeof window.AndroidBridge.saveSettings === 'function') {
-                    window.AndroidBridge.saveSettings(JSON.stringify(st));
-                  }
-                  restoredParts.push('Settings');
-                } else {
-                  skippedMissing.push('Settings');
-                }
-              }
-
-              if (incPresets) {
-                if (Array.isArray(parsed.presets)) {
-                  if (parsed.presets.length > 0) {
-                    if (window.VaultJsonGuard) {
-                      const pChk = window.VaultJsonGuard.validateJson(JSON.stringify(parsed.presets), 'preset');
-                      if (!pChk.ok) { toast('Blocked unsafe presets in backup: ' + pChk.reason); return; }
-                    }
-                    let pCount = 0;
-                    parsed.presets.forEach(p => {
-                      if (p && p.name && hasBridge && typeof window.AndroidBridge.savePreset === 'function') {
-                        try {
-                          const r = JSON.parse(window.AndroidBridge.savePreset(JSON.stringify(p)) || '{}');
-                          if (r && r.ok) pCount++;
-                        } catch (_) {}
-                      }
-                    });
-                    if (pCount > 0) restoredParts.push(pCount + ' Presets');
-                    if (typeof renderSettingsSavedPresets === 'function') renderSettingsSavedPresets();
-                  } else {
-                    restoredParts.push('0 Presets');
-                  }
-                } else {
-                  skippedMissing.push('Presets');
-                }
-              }
-              if (incLuts) {
-                if (Array.isArray(parsed.customLuts)) {
-                  const filteredLuts = filterGradesByChoice(parsed.customLuts, activeGradeFilter);
-                  if (filteredLuts.length > 0 && hasBridge && typeof window.AndroidBridge.importCustomLutsBackupJson === 'function') {
-                    try {
-                      const lr = JSON.parse(window.AndroidBridge.importCustomLutsBackupJson(JSON.stringify(filteredLuts)) || '{}');
-                      restoredParts.push((lr.added || 0) + ' Color Grades');
-                    } catch (_) {}
-                  } else {
-                    restoredParts.push('0 Color Grades');
-                  }
-                  refreshBackupCmCount();
-                } else {
-                  skippedMissing.push('Color Grades');
-                }
-              }
-
-              if (incWorkflows) {
-                if (Array.isArray(parsed.workflows)) {
-                  if (parsed.workflows.length > 0) {
-                    if (window.VaultJsonGuard) {
-                      const wChk = window.VaultJsonGuard.validateJson(JSON.stringify(parsed.workflows), 'workflow');
-                      if (!wChk.ok) { toast('Blocked unsafe workflows in backup: ' + wChk.reason); return; }
-                    }
-                    if (window.VaultWorkflows && typeof window.VaultWorkflows.importJson === 'function') {
-                      const wr = window.VaultWorkflows.importJson(JSON.stringify(parsed.workflows));
-                      if (wr && wr.ok) restoredParts.push((wr.added || 0) + ' Workflows');
-                    }
-                    if (typeof renderSettingsSavedWorkflows === 'function') renderSettingsSavedWorkflows();
-                  } else {
-                    restoredParts.push('0 Workflows');
-                  }
-                } else {
-                  skippedMissing.push('Workflows');
-                }
-              }
-
-              if (incCustomModules) {
-                if (Array.isArray(parsed.customModules)) {
-                  if (parsed.customModules.length > 0) {
-                    let cmAdded = 0;
-                    parsed.customModules.forEach(m => {
-                      if (m && m.kind === 'html' && m.htmlContent && window.VaultCustomModules && typeof window.VaultCustomModules.importHtml === 'function') {
-                        const hr = window.VaultCustomModules.importHtml(m.pluginFile || (m.name + '.html'), m.htmlContent);
-                        if (hr && hr.ok) cmAdded++;
-                      }
-                    });
-                    restoredParts.push(cmAdded + ' Custom Modules');
-                    refreshBackupCmCount();
-                    if (typeof renderSettingsCustomModules === 'function') renderSettingsCustomModules();
-                  } else {
-                    restoredParts.push('0 Custom Modules');
-                  }
-                } else {
-                  skippedMissing.push('Custom Modules');
-                }
-              }
-
-              if (restoredParts.length === 0) {
-                toast('Not found in backup: ' + skippedMissing.join(', '));
-              } else {
-                const suffix = skippedMissing.length ? (' (not in file: ' + skippedMissing.join(', ') + ')') : '';
-                toast('Restored: ' + restoredParts.join(', ') + suffix);
-                if (incSettings && parsed.settings) {
-                  setTimeout(() => window.location.reload(), 700);
-                }
-              }
-            } catch (_) {
-              toast('Could not parse backup HTML');
+          // 1. Direct .cube LUT file -> Color Grades & LUTs library
+          if (lowName.endsWith('.cube') || /^LUT_3D_SIZE/m.test(trimmed)) {
+            if (window.VaultJsonGuard && typeof window.VaultJsonGuard.validateGradeFile === 'function') {
+              const gChk = window.VaultJsonGuard.validateGradeFile(trimmed, fileName);
+              if (!gChk.ok) { tally.errors.push(fileName + ': ' + gChk.reason); return; }
             }
-          };
-          reader.readAsText(file);
+            if (hasBridge && typeof window.AndroidBridge.saveCustomLut === 'function') {
+              const lr = JSON.parse(window.AndroidBridge.saveCustomLut(fileName, trimmed) || '{}');
+              if (lr && lr.ok) tally.luts++;
+              else tally.errors.push(fileName + ': ' + ((lr && lr.error) || 'LUT import failed'));
+            }
+            return;
+          }
+
+          // 2. Direct .cvgrade file -> Color Grades & LUTs library
+          if (lowName.endsWith('.cvgrade')) {
+            if (window.VaultJsonGuard && typeof window.VaultJsonGuard.validateGradeFile === 'function') {
+              const gChk = window.VaultJsonGuard.validateGradeFile(trimmed, fileName);
+              if (!gChk.ok) { tally.errors.push(fileName + ': ' + gChk.reason); return; }
+            }
+            if (hasBridge && typeof window.AndroidBridge.saveCvGrade === 'function') {
+              const gr = JSON.parse(window.AndroidBridge.saveCvGrade(fileName, trimmed) || '{}');
+              if (gr && gr.ok) tally.luts++;
+              else tally.errors.push(fileName + ': ' + ((gr && gr.error) || 'Grade import failed'));
+            }
+            return;
+          }
+
+          // 3. HTML file: either legacy Vault Backup (.html) OR standalone HTML Custom Module
+          const htmlMatch = trimmed.match(/<script[^>]*id=["']cv-vault-backup-data["'][^>]*>([\s\S]*?)<\/script>/i);
+          if ((lowName.endsWith('.html') || lowName.endsWith('.htm') || /^<!doctype\s+html|^<html/i.test(trimmed)) && !htmlMatch) {
+            if (window.VaultCustomModules && typeof window.VaultCustomModules.importHtml === 'function') {
+              const hr = window.VaultCustomModules.importHtml(fileName, trimmed);
+              if (hr && hr.ok) tally.customModules++;
+              else tally.errors.push(fileName + ': ' + ((hr && hr.error) || 'Blocked HTML module'));
+            }
+            return;
+          }
+
+          // 4. JSON payload (either full Vault Backup or single/array Preset, Workflow, Custom Module, or Grade)
+          let payloadText = htmlMatch && htmlMatch[1]
+            ? htmlMatch[1].replace(/<\\\/script/gi, '</script').trim()
+            : trimmed;
+          if (window.VaultJsonGuard) {
+            const baseChk = window.VaultJsonGuard.validateJson(payloadText, 'generic');
+            if (!baseChk.ok) { tally.errors.push(fileName + ': ' + baseChk.reason); return; }
+          }
+          const parsed = JSON.parse(payloadText);
+          if (!parsed || typeof parsed !== 'object') {
+            tally.errors.push(fileName + ': invalid JSON');
+            return;
+          }
+
+          // 4a. Full Vault Backup bundle
+          if (!Array.isArray(parsed) && parsed.format === 'conversion_vault_backup_v1') {
+            const anyChecked = !!(
+              (chkBakSettings && chkBakSettings.checked) ||
+              (chkBakPresets && chkBakPresets.checked) ||
+              (chkBakLuts && chkBakLuts.checked) ||
+              (chkBakWorkflows && chkBakWorkflows.checked) ||
+              (chkBakCustomModules && chkBakCustomModules.checked)
+            );
+            const incSettings = !anyChecked || !!(chkBakSettings && chkBakSettings.checked);
+            const incPresets = !anyChecked || !!(chkBakPresets && (chkBakPresets.checked || chkBakPresets.dataset.emptyLocal === '1'));
+            const incLuts = !anyChecked || !!(chkBakLuts && (chkBakLuts.checked || chkBakLuts.dataset.emptyLocal === '1'));
+            const incWorkflows = !anyChecked || !!(chkBakWorkflows && (chkBakWorkflows.checked || chkBakWorkflows.dataset.emptyLocal === '1'));
+            const incCustomModules = !anyChecked || !!(chkBakCustomModules && (chkBakCustomModules.checked || chkBakCustomModules.dataset.emptyLocal === '1'));
+
+            if (incSettings && parsed.settings && typeof parsed.settings === 'object') {
+              const st = parsed.settings;
+              if (st.workflowTrashTtl) safeSet('cv_workflow_trash_ttl', String(st.workflowTrashTtl));
+              if (st.theme) {
+                document.documentElement.setAttribute('data-theme', st.theme);
+                safeSet('cv_theme', st.theme);
+              }
+              if (hasBridge && typeof window.AndroidBridge.saveSettings === 'function') {
+                window.AndroidBridge.saveSettings(JSON.stringify(st));
+              }
+              tally.settings = true;
+            }
+            if (incPresets && Array.isArray(parsed.presets) && parsed.presets.length > 0) {
+              if (window.VaultJsonGuard) {
+                const pChk = window.VaultJsonGuard.validateJson(JSON.stringify(parsed.presets), 'preset');
+                if (!pChk.ok) { tally.errors.push('Presets blocked: ' + pChk.reason); }
+                else {
+                  parsed.presets.forEach(p => {
+                    if (p && p.name && hasBridge && typeof window.AndroidBridge.savePreset === 'function') {
+                      try {
+                        const r = JSON.parse(window.AndroidBridge.savePreset(JSON.stringify(p)) || '{}');
+                        if (r && r.ok) tally.presets++;
+                      } catch (_) {}
+                    }
+                  });
+                }
+              }
+            }
+            if (incLuts && Array.isArray(parsed.customLuts) && parsed.customLuts.length > 0) {
+              const filteredLuts = filterGradesByChoice(parsed.customLuts, activeGradeFilter);
+              if (filteredLuts.length > 0 && hasBridge && typeof window.AndroidBridge.importCustomLutsBackupJson === 'function') {
+                try {
+                  const lr = JSON.parse(window.AndroidBridge.importCustomLutsBackupJson(JSON.stringify(filteredLuts)) || '{}');
+                  tally.luts += (lr.added || 0);
+                } catch (_) {}
+              }
+            }
+            if (incWorkflows && Array.isArray(parsed.workflows) && parsed.workflows.length > 0) {
+              if (window.VaultJsonGuard) {
+                const wChk = window.VaultJsonGuard.validateJson(JSON.stringify(parsed.workflows), 'workflow');
+                if (!wChk.ok) { tally.errors.push('Workflows blocked: ' + wChk.reason); }
+                else if (window.VaultWorkflows && typeof window.VaultWorkflows.importJson === 'function') {
+                  const wr = window.VaultWorkflows.importJson(JSON.stringify(parsed.workflows));
+                  if (wr && wr.ok) tally.workflows += (wr.added || 0);
+                }
+              }
+            }
+            if (incCustomModules && Array.isArray(parsed.customModules) && parsed.customModules.length > 0) {
+              parsed.customModules.forEach(m => {
+                if (!m || !window.VaultCustomModules) return;
+                if (m.kind === 'html' && m.htmlContent && typeof window.VaultCustomModules.importHtml === 'function') {
+                  const hr = window.VaultCustomModules.importHtml(m.pluginFile || (m.name + '.html'), m.htmlContent);
+                  if (hr && hr.ok) tally.customModules++;
+                } else if (m.kind !== 'html' && m.commandTemplate && typeof window.VaultCustomModules.importJson === 'function') {
+                  const jr = window.VaultCustomModules.importJson(JSON.stringify(m));
+                  if (jr && jr.ok) tally.customModules++;
+                }
+              });
+            }
+            return;
+          }
+
+          // 4b. Individual or array file auto-detection -> route directly into its actual library
+          const sample = Array.isArray(parsed) ? parsed[0] : parsed;
+          if (!sample || typeof sample !== 'object') {
+            tally.errors.push(fileName + ': empty JSON payload');
+            return;
+          }
+
+          // Color Grade JSON (.cvgrade saved as .json)
+          if (!Array.isArray(parsed) && (sample.type === 'cvgrade' || sample.format === 'cvgrade' || (sample.params && sample.lut_size))) {
+            if (hasBridge && typeof window.AndroidBridge.saveCvGrade === 'function') {
+              const gr = JSON.parse(window.AndroidBridge.saveCvGrade(fileName.replace(/\.json$/i, '.cvgrade'), payloadText) || '{}');
+              if (gr && gr.ok) tally.luts++;
+              else tally.errors.push(fileName + ': ' + ((gr && gr.error) || 'Grade import failed'));
+            }
+            return;
+          }
+
+          // Custom Module JSON
+          if (sample.format === 'conversion_vault_custom_module_v1' || sample.commandTemplate || (sample.inputs && sample.template)) {
+            const arr = Array.isArray(parsed) ? parsed : [parsed];
+            arr.forEach(m => {
+              if (window.VaultCustomModules && typeof window.VaultCustomModules.importJson === 'function') {
+                const jr = window.VaultCustomModules.importJson(JSON.stringify(m));
+                if (jr && jr.ok) tally.customModules++;
+                else tally.errors.push((m.name || fileName) + ': ' + ((jr && jr.error) || 'Module blocked'));
+              }
+            });
+            return;
+          }
+
+          // Workflow JSON
+          if (sample.routes || sample.rules || sample.destMode || sample.presetRoute || (sample.trigger && sample.steps)) {
+            if (window.VaultJsonGuard) {
+              const wChk = window.VaultJsonGuard.validateJson(payloadText, 'workflow');
+              if (!wChk.ok) { tally.errors.push(fileName + ': ' + wChk.reason); return; }
+            }
+            if (window.VaultWorkflows && typeof window.VaultWorkflows.importJson === 'function') {
+              const wr = window.VaultWorkflows.importJson(payloadText);
+              if (wr && wr.ok) tally.workflows += (wr.added || 1);
+              else tally.errors.push(fileName + ': ' + ((wr && wr.error) || 'Workflow import failed'));
+            }
+            return;
+          }
+
+          // Preset JSON (single preset file OR array of presets)
+          if (sample.name && (sample.codec || sample.commandArgs || sample.category || sample.cfg || sample.container || sample.extraFlags)) {
+            const pArr = Array.isArray(parsed) ? parsed : [parsed];
+            if (window.VaultJsonGuard) {
+              const pChk = window.VaultJsonGuard.validateJson(JSON.stringify(pArr), 'preset');
+              if (!pChk.ok) { tally.errors.push(fileName + ': ' + pChk.reason); return; }
+            }
+            pArr.forEach(p => {
+              if (p && p.name && hasBridge && typeof window.AndroidBridge.savePreset === 'function') {
+                try {
+                  const pr = JSON.parse(window.AndroidBridge.savePreset(JSON.stringify(p)) || '{}');
+                  if (pr && pr.ok) tally.presets++;
+                } catch (_) {}
+              }
+            });
+            return;
+          }
+
+          tally.errors.push(fileName + ': unrecognized Conversion Vault file');
+        }
+
+        inpVaultImp.addEventListener('change', () => {
+          const files = Array.from(inpVaultImp.files || []);
+          if (!files.length) return;
+          const tally = { settings: false, presets: 0, luts: 0, workflows: 0, customModules: 0, errors: [] };
+          let remaining = files.length;
+
+          function finishAll() {
+            if (typeof renderSettingsSavedPresets === 'function') renderSettingsSavedPresets();
+            if (typeof renderSettingsSavedGrades === 'function') renderSettingsSavedGrades();
+            if (typeof renderSettingsSavedWorkflows === 'function') renderSettingsSavedWorkflows();
+            if (typeof renderSettingsCustomModules === 'function') renderSettingsCustomModules();
+            refreshBackupCmCount();
+
+            const parts = [];
+            if (tally.settings) parts.push('Settings');
+            if (tally.presets > 0) parts.push(tally.presets + ' Preset' + (tally.presets === 1 ? '' : 's'));
+            if (tally.luts > 0) parts.push(tally.luts + ' Grade' + (tally.luts === 1 ? '' : 's'));
+            if (tally.workflows > 0) parts.push(tally.workflows + ' Workflow' + (tally.workflows === 1 ? '' : 's'));
+            if (tally.customModules > 0) parts.push(tally.customModules + ' Module' + (tally.customModules === 1 ? '' : 's'));
+
+            if (parts.length > 0) {
+              const errNote = tally.errors.length ? (' (' + tally.errors.length + ' skipped)') : '';
+              toast('Imported into library: ' + parts.join(', ') + errNote);
+              if (tally.settings) setTimeout(() => window.location.reload(), 700);
+            } else if (tally.errors.length > 0) {
+              toast('Import failed: ' + tally.errors[0]);
+            } else {
+              toast('Nothing new found to import');
+            }
+          }
+
+          files.forEach(file => {
+            const reader = new FileReader();
+            reader.onload = () => {
+              try {
+                processSingleVaultImportFile(file.name || 'import.json', String(reader.result || ''), tally);
+              } catch (_) {
+                tally.errors.push((file.name || 'file') + ': parse error');
+              }
+              remaining--;
+              if (remaining === 0) finishAll();
+            };
+            reader.onerror = () => {
+              tally.errors.push((file.name || 'file') + ': read error');
+              remaining--;
+              if (remaining === 0) finishAll();
+            };
+            reader.readAsText(file);
+          });
         });
       }
 
@@ -4226,41 +4511,73 @@
       const selectedCmIds = new Set();
 
       function updateCmSelUi(total) {
+        const hasItems = total > 0;
         const cnt = selectedCmIds.size;
+        const tb = document.getElementById('toolbar-cm-sel');
+        if (tb) tb.classList.toggle('is-disabled', !hasItems);
         if (cmSelCountEl) cmSelCountEl.textContent = cnt + ' selected';
-        if (cmExpSelBtn) cmExpSelBtn.textContent = 'Export Selected (' + cnt + ')';
-        if (cmSelAllBtn) cmSelAllBtn.textContent = (total > 0 && cnt === total) ? 'Unselect All' : 'Select All';
+        if (cmSelAllBtn) {
+          cmSelAllBtn.disabled = !hasItems;
+          cmSelAllBtn.textContent = (hasItems && cnt === total) ? 'Unselect All' : 'Select All';
+        }
+        if (cmDelSelBtn) cmDelSelBtn.disabled = !hasItems || cnt === 0;
+        if (cmExpAllBtn) cmExpAllBtn.disabled = !hasItems;
+        if (cmExpSelBtn) {
+          cmExpSelBtn.textContent = 'Export Selected (' + cnt + ')';
+          cmExpSelBtn.classList.toggle('hidden', cnt === 0);
+          cmExpSelBtn.disabled = cnt === 0;
+        }
       }
 
       function exportCmHtmlList(mods) {
-        if (!Array.isArray(mods) || !mods.length) { toast('No HTML custom modules to export'); return; }
+        if (!Array.isArray(mods) || !mods.length) { toast('No custom modules to export'); return; }
         let exported = 0, lastName = '';
         mods.forEach(m => {
-          let htmlContent = '';
-          if (m.pluginFile && hasBridge && typeof window.AndroidBridge.readHtmlPlugin === 'function') {
-            try { htmlContent = window.AndroidBridge.readHtmlPlugin(m.pluginFile) || ''; } catch (_) {}
-          }
-          if (!htmlContent) return;
           const safeBase = String(m.name || 'custom_module').toLowerCase().replace(/[^a-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 36) || 'custom_module';
-          if (hasBridge && typeof window.AndroidBridge.exportHtmlPluginFile === 'function') {
-            try {
-              const r = JSON.parse(window.AndroidBridge.exportHtmlPluginFile(safeBase, htmlContent) || '{}');
-              if (r && r.ok) { exported++; lastName = r.name || (safeBase + '.html'); }
-            } catch (_) {}
+          if (m.kind === 'html' && m.pluginFile) {
+            let htmlContent = '';
+            if (hasBridge && typeof window.AndroidBridge.readHtmlPlugin === 'function') {
+              try { htmlContent = window.AndroidBridge.readHtmlPlugin(m.pluginFile) || ''; } catch (_) {}
+            }
+            if (!htmlContent) return;
+            if (hasBridge && typeof window.AndroidBridge.exportHtmlPluginFile === 'function') {
+              try {
+                const r = JSON.parse(window.AndroidBridge.exportHtmlPluginFile(safeBase, htmlContent) || '{}');
+                if (r && r.ok) { exported++; lastName = r.name || (safeBase + '.html'); }
+              } catch (_) {}
+            } else {
+              try {
+                const blob = new Blob([htmlContent], { type: 'text/html' });
+                const a = document.createElement('a');
+                a.href = URL.createObjectURL(blob);
+                a.download = safeBase + '.html';
+                a.click();
+                exported++; lastName = safeBase + '.html';
+              } catch (_) {}
+            }
           } else {
-            try {
-              const blob = new Blob([htmlContent], { type: 'text/html' });
-              const a = document.createElement('a');
-              a.href = URL.createObjectURL(blob);
-              a.download = safeBase + '.html';
-              a.click();
-              exported++; lastName = safeBase + '.html';
-            } catch (_) {}
+            const jsonStr = window.VaultCustomModules && window.VaultCustomModules.exportJson ? window.VaultCustomModules.exportJson(m.id) : '';
+            if (!jsonStr) return;
+            if (hasBridge && typeof window.AndroidBridge.exportCustomModuleJsonFile === 'function') {
+              try {
+                const r = JSON.parse(window.AndroidBridge.exportCustomModuleJsonFile(safeBase, jsonStr) || '{}');
+                if (r && r.ok) { exported++; lastName = r.name || (safeBase + '.json'); }
+              } catch (_) {}
+            } else {
+              try {
+                const blob = new Blob([jsonStr], { type: 'application/json' });
+                const a = document.createElement('a');
+                a.href = URL.createObjectURL(blob);
+                a.download = safeBase + '.json';
+                a.click();
+                exported++; lastName = safeBase + '.json';
+              } catch (_) {}
+            }
           }
         });
         if (exported === 1) toast('Exported → CustomModules/' + lastName);
-        else if (exported > 1) toast('Exported ' + exported + ' HTML modules → CustomModules/');
-        else toast('HTML module source not found');
+        else if (exported > 1) toast('Exported ' + exported + ' custom modules → CustomModules/');
+        else toast('Custom module source not found');
       }
 
       function renderSettingsCustomModules() {
@@ -4268,11 +4585,11 @@
         const list = (window.VaultCustomModules && typeof window.VaultCustomModules.list === 'function') ? window.VaultCustomModules.list() : [];
         const validIds = new Set(list.map(m => m.id));
         Array.from(selectedCmIds).forEach(id => { if (!validIds.has(id)) selectedCmIds.delete(id); });
-        if (cmSubEl) cmSubEl.textContent = list.length ? (list.length + ' sandboxed offline HTML module' + (list.length === 1 ? '' : 's') + ' installed') : 'No HTML custom modules installed yet';
-        if (cmBadgeEl) cmBadgeEl.textContent = list.length + ' HTML';
+        if (cmSubEl) cmSubEl.textContent = list.length ? (list.length + ' custom module' + (list.length === 1 ? '' : 's') + ' installed · Select to export or remove') : 'No saved custom modules · Tap Import HTML / JSON below';
+        if (cmBadgeEl) cmBadgeEl.textContent = list.length + ' MODULES';
         updateCmSelUi(list.length);
         if (!list.length) {
-          cmListEl.innerHTML = '<div style="padding:10px; border-radius:8px; border:1px dashed var(--border-strong); color:var(--muted); font-size:11.5px; text-align:center;">Import any .html Custom Module below or from Home.</div>';
+          cmListEl.innerHTML = '<div class="cap-row"><div class="cap-l"><span class="cap-name">No saved custom modules</span><span class="cap-sub">Import a .json FFmpeg template or .html module below or from Home.</span></div></div>';
           return;
         }
         cmListEl.innerHTML = list.map(m => {
@@ -4352,13 +4669,16 @@
           if (!f || !window.VaultCustomModules) return;
           const rd = new FileReader();
           rd.onload = () => {
-            const r = window.VaultCustomModules.importHtml(f.name || 'custom_module.html', String(rd.result || ''));
+            const r = (typeof window.VaultCustomModules.importAny === 'function')
+              ? window.VaultCustomModules.importAny(f.name || 'custom_module', String(rd.result || ''))
+              : window.VaultCustomModules.importHtml(f.name || 'custom_module.html', String(rd.result || ''));
             if (r && r.ok) {
               renderSettingsCustomModules();
               refreshBackupCmCount();
-              toast('Imported HTML module "' + (r.modules && r.modules[0] ? r.modules[0].name : f.name) + '" ✓');
+              const kindLbl = (r.kind === 'legacy' || (r.modules && r.modules[0] && r.modules[0].kind !== 'html')) ? 'JSON' : 'HTML';
+              toast('Imported ' + kindLbl + ' module "' + (r.modules && r.modules[0] ? r.modules[0].name : f.name) + '" ✓');
             } else {
-              toast((r && r.error) || 'Blocked unsafe HTML module');
+              toast((r && r.error) || 'Blocked unsafe custom module');
             }
           };
           rd.readAsText(f);
@@ -4419,26 +4739,31 @@
       }
 
       function exportWfJsonFromSettings(items, baseName) {
-        const str = JSON.stringify(items.length === 1 ? items[0] : items, null, 2);
-        if (hasBridge && typeof window.AndroidBridge.exportWorkflowJson === 'function') {
+        const list = Array.isArray(items) ? items : (items ? [items] : []);
+        if (!list.length) { toast('No workflows to export'); return; }
+        let exported = 0, lastName = '';
+        list.forEach((wf, idx) => {
+          const safeBase = String((wf && wf.name) || baseName || ('workflow_' + (idx + 1)))
+            .replace(/[^a-zA-Z0-9._-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 48) || ('workflow_' + (idx + 1));
+          const str = JSON.stringify(wf, null, 2);
+          if (hasBridge && typeof window.AndroidBridge.exportWorkflowJson === 'function') {
+            try {
+              const res = JSON.parse(window.AndroidBridge.exportWorkflowJson(safeBase, str) || '{}');
+              if (res && res.ok) { exported++; lastName = res.name || (safeBase + '.json'); return; }
+            } catch (_) {}
+          }
           try {
-            const res = JSON.parse(window.AndroidBridge.exportWorkflowJson(baseName, str) || '{}');
-            if (res && res.ok) {
-              toast('Exported ' + items.length + ' workflow' + (items.length === 1 ? '' : 's') + ' → ' + (res.path || 'Workflows'));
-              return;
-            }
-            toast('Export failed: ' + ((res && res.error) || 'Unknown error'));
-            return;
+            const blob = new Blob([str], { type: 'application/json' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = safeBase + '.json';
+            a.click();
+            exported++; lastName = safeBase + '.json';
           } catch (_) {}
-        }
-        try {
-          const blob = new Blob([str], { type: 'application/json' });
-          const a = document.createElement('a');
-          a.href = URL.createObjectURL(blob);
-          a.download = baseName + '.json';
-          a.click();
-          toast('Exported ' + items.length + ' workflow' + (items.length === 1 ? '' : 's'));
-        } catch (_) { toast('Export failed'); }
+        });
+        if (exported === 1) toast('Exported → Workflows/' + lastName);
+        else if (exported > 1) toast('Exported ' + exported + ' workflows → Workflows/');
+        else toast('Export failed');
       }
 
       const bExportAllWfs = document.getElementById('btn-export-workflows');
@@ -4537,7 +4862,8 @@
             try {
               const res = JSON.parse(window.AndroidBridge.exportSelectedPresetsJson(JSON.stringify(ids)) || '{}');
               if (res && res.ok) {
-                toast('Exported ' + (res.count || ids.length) + ' selected preset' + (ids.length === 1 ? '' : 's') + ' → ' + (res.path || 'Presets'));
+                const cnt = Number(res.count) || ids.length;
+                toast(cnt === 1 ? ('Exported → Presets/' + (res.name || 'preset.json')) : ('Exported ' + cnt + ' presets → Presets/'));
               } else {
                 toast('Export failed: ' + (res.error || 'Unknown error'));
               }

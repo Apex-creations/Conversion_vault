@@ -53,6 +53,7 @@ class ConversionForegroundService : Service() {
         @Volatile var currentActiveSession: FFmpegSession? = null
         @Volatile var currentActiveJobId: String? = null
         private val jobPipelineModes = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val jobMaxPctMap = java.util.concurrent.ConcurrentHashMap<String, Int>()
         private val jobFallbackReasons = java.util.concurrent.ConcurrentHashMap<String, String>()
 
         fun getJobPipelineMode(jobId: String): String = jobPipelineModes[jobId] ?: ""
@@ -912,9 +913,12 @@ class ConversionForegroundService : Service() {
                 { stats ->
                     try {
                         val timeMs = stats.time.toLong().coerceAtLeast(0L)
-                        val pct = if (realDurationMs > 0L) {
+                        val rawPct = if (realDurationMs > 0L) {
                             ((timeMs.toDouble() / durationMs.toDouble()) * 100.0).toInt().coerceIn(0, 99)
                         } else 0
+                        val prevPct = jobMaxPctMap[job.id] ?: 0
+                        val pct = maxOf(prevPct, rawPct)
+                        jobMaxPctMap[job.id] = pct
                         val fps = stats.videoFps
                         val speed = String.format(Locale.US, "%.2fx", stats.speed)
                         if (fps > 0f) activeLastFps = fps
@@ -958,11 +962,19 @@ class ConversionForegroundService : Service() {
         timeMs: Long = 0L,
         durationMs: Long = 0L
     ) {
+        val safePct = if (type == "job_progress") {
+            val m = maxOf(jobMaxPctMap[jobId] ?: 0, pct)
+            jobMaxPctMap[jobId] = m
+            m
+        } else {
+            if (type == "job_done" || type == "job_failed" || type == "job_cancelled") jobMaxPctMap.remove(jobId)
+            pct
+        }
         try {
             val payload = JSONObject().apply {
                 put("type", type)
                 put("jobId", jobId)
-                put("progress", pct)
+                put("progress", safePct)
                 put("fps", fps)
                 put("speed", detail)
                 put("outBytes", outBytes)

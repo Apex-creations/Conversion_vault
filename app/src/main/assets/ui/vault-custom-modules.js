@@ -53,7 +53,7 @@
       pluginFile: isHtml ? String(m.pluginFile || '').trim() : '',
       name: name,
       badge: String(m.badge || m.tag || 'Custom').trim().slice(0, 18),
-      description: String(m.description || m.desc || 'Sandboxed offline HTML Custom Module.').trim(),
+      description: String(m.description || m.desc || (isHtml ? 'Sandboxed offline HTML Custom Module.' : 'Custom FFmpeg JSON Module.')).trim(),
       mediaType: String(m.mediaType || 'any').toLowerCase(),
       framePreview: !!m.framePreview,
       outputExt: String(m.outputExt || 'mp4').replace(/^\./, '').toLowerCase() || 'mp4',
@@ -123,12 +123,43 @@
     const s = String(html || '');
     if (!s.trim()) return 'Empty HTML file';
     if (s.length > 2 * 1024 * 1024) return 'HTML file exceeds 2 MB limit';
+    if (s.indexOf('\0') !== -1) return 'Null byte detected in HTML file';
     if (/(https?|ftps?|wss?):\/\//i.test(s)) return 'External network URLs are blocked in offline HTML modules';
-    if (/\b(fetch|XMLHttpRequest|WebSocket|sendBeacon|EventSource)\b/i.test(s)) return 'Network APIs are blocked';
-    if (/<\s*(iframe|object|embed|applet)\b/i.test(s)) return 'Embedded frames/objects are blocked';
+    if (/\b(fetch|XMLHttpRequest|WebSocket|sendBeacon|EventSource|importScripts)\b/i.test(s)) return 'Network APIs are blocked';
+    if (/<\s*(iframe|object|embed|applet|frame|base)\b/i.test(s)) return 'Embedded frames/objects are blocked';
     if (/<\s*script[^>]+\bsrc\s*=/i.test(s)) return 'External script sources are blocked';
-    if (/\b(eval\s*\(|new\s+Function\s*\(|document\.write\s*\()/i.test(s)) return 'Dynamic code execution is blocked';
+    if (/<\s*link[^>]+\bhref\s*=/i.test(s)) return 'External stylesheet/link sources are blocked';
+    if (/\bon[a-z]{2,20}\s*=/i.test(s)) return 'Inline event handler attributes (on*=) are blocked';
+    if (/(\bjavascript\s*:|\bdata\s*:\s*text\/html)/i.test(s)) return 'Unsafe URI scheme is blocked';
+    if (/\b(eval\s*\(|new\s+Function\s*\(|document\.write(ln)?\s*\(|setTimeout\s*\(\s*["']|setInterval\s*\(\s*["'])/i.test(s)) return 'Dynamic code execution is blocked';
+    if (/\b(window\.open\s*\(|top\.location|parent\.location|document\.cookie)/i.test(s)) return 'Restricted browser navigation/cookie access is blocked';
+    if (/\b(clearHistory|resetSettings|saveSettings|deletePreset|deleteAll|deleteWorkflow|importCustomLutsBackupJson|saveCustomLut|deleteCustomLut|exportVaultBackup)\b/i.test(s)) return 'Restricted system bridge calls are blocked';
     return null;
+  }
+
+  function importAny(filename, rawText) {
+    const fn = String(filename || '').trim();
+    const raw = String(rawText || '');
+    const trimmed = raw.trim();
+    const isJson = /\.json$/i.test(fn) || (!/\.html?$/i.test(fn) && (trimmed.startsWith('{') || trimmed.startsWith('[')));
+    if (isJson) {
+      const r = importJson(raw);
+      return Object.assign({ kind: 'legacy' }, r);
+    }
+    const r = importHtml(fn || 'custom_module.html', raw);
+    return Object.assign({ kind: 'html' }, r);
+  }
+
+  function validateExecutionCommand(cmd) {
+    if (global.VaultJsonGuard && typeof global.VaultJsonGuard.validateExecutionCommand === 'function') {
+      return global.VaultJsonGuard.validateExecutionCommand(cmd);
+    }
+    const s = String(cmd || '').trim();
+    if (!s) return { ok: false, reason: 'Empty command' };
+    if (s.length > 1600) return { ok: false, reason: 'Command too long' };
+    if (/\b(https?|ftps?|wss?|rtmps?|rtsp|tcp|udp|srt|smb|sftp):\/\//i.test(s)) return { ok: false, reason: 'Network URLs are blocked' };
+    if (/[;`$|\r\n]|&&|\|\||\$\(/.test(s)) return { ok: false, reason: 'Shell chaining characters are blocked' };
+    return { ok: true };
   }
 
   function importHtml(filename, rawHtml) {
@@ -286,8 +317,10 @@
   global.VaultCustomModules = {
     list,
     getById,
+    importAny,
     importJson,
     importHtml,
+    validateExecutionCommand,
     remove,
     removeMany,
     update,

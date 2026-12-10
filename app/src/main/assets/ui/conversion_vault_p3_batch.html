@@ -943,6 +943,22 @@
             <span>Hybrid Pipeline (Decode &amp; Encode)</span>
             <span id="batch-enc-mode-badge" style="color:var(--emerald);">HW Dec · HW Enc</span>
           </div>
+          <div class="hw-tip-box hidden" id="batch-hw-tip" style="flex-direction:column; align-items:stretch; gap:7px;">
+            <span class="hw-tip-txt" id="batch-hw-tip-txt"><strong>Auto-Fallback Preview:</strong> Incompatible stages switch to Software CPU automatically.</span>
+            <div id="batch-hw-affected-list" class="hidden" style="display:flex; flex-direction:column; gap:3px; padding:6px 8px; border-radius:7px; background:rgba(9,13,22,0.45); border:1px solid rgba(219,10,64,0.28); font-family:var(--mono); font-size:10.5px; color:var(--text);"></div>
+            <div style="display:flex; flex-wrap:wrap; gap:6px; justify-content:flex-end;">
+              <button type="button" class="hw-tip-btn hidden" id="btn-batch-sw-affected" style="flex:1; min-width:140px; border-color:rgba(252,209,22,0.55); background:rgba(252,209,22,0.14); color:var(--gold-text);">Software for These Only</button>
+              <button type="button" class="hw-tip-btn" id="btn-batch-switch-hw" style="flex:1; min-width:120px;">Set Both SW</button>
+            </div>
+          </div>
+          <div id="batch-perclip-sw-pill" class="hidden" style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 10px; border-radius:8px; background:rgba(16,185,129,0.10); border:1px solid rgba(16,185,129,0.4); font-family:var(--mono); font-size:10.5px; color:var(--emerald);">
+            <span id="batch-perclip-sw-txt">✓ Software CPU set for affected clips</span>
+            <button type="button" id="btn-batch-reset-perclip" style="background:none; border:none; color:var(--muted); font-family:var(--mono); font-size:10px; font-weight:700; cursor:pointer; text-decoration:underline;">Reset</button>
+          </div>
+          <div id="batch-enc-lock-note" class="hidden" style="font-size:10.5px; line-height:1.4; padding:7px 9px; border-radius:8px; border:1px solid rgba(252,209,22,0.50); background:rgba(252,209,22,0.12); color:var(--gold-text);"></div>
+          <div style="font-size:10px; line-height:1.4; color:var(--muted);">
+            ℹ <strong>Auto-Fallback:</strong> Every file is checked individually before conversion. Missing hardware codecs or incompatible files (VFR, 10-bit HDR, odd resolution, interlaced, or Software-only presets) automatically fall back to Software CPU with the exact reason shown.
+          </div>
           <div style="display:flex; flex-direction:column; gap:6px;">
             <div style="display:flex; align-items:center; gap:8px;">
               <span style="font-size:10.5px; font-weight:800; color:var(--muted); width:54px; text-transform:uppercase; flex-shrink:0;">Decode</span>
@@ -959,29 +975,13 @@
               </div>
             </div>
           </div>
-          <div style="padding:8px 10px; border-radius:9px; border:1px solid rgba(16,185,129,0.34); background:rgba(16,185,129,0.08); display:flex; flex-direction:column; gap:6px; margin-top:2px;">
-            <div style="font-size:10.5px; line-height:1.45; color:var(--text);">
-              <strong style="color:var(--emerald);">★ Quality Tip (Encode vs Decode):</strong> <strong>Encode</strong> decides final video quality &amp; sharpness — choose <strong>Software CPU Encode</strong> for maximum quality. <strong>Decode</strong> only reads input frames — <strong>Hardware Decode</strong> is faster &amp; cooler with identical quality.
-            </div>
-            <div style="display:flex; flex-wrap:wrap; gap:6px;">
-              <button type="button" id="btn-batch-max-quality" class="enc-seg-btn" style="flex:1; min-width:140px; border:1px solid rgba(16,185,129,0.45); background:rgba(16,185,129,0.12); color:var(--emerald); border-radius:7px; padding:6px 8px; font-size:10.5px;">★ Max Quality (HW Dec + SW Enc)</button>
-              <button type="button" id="btn-batch-max-speed" class="enc-seg-btn" style="flex:1; min-width:130px; border:1px solid var(--border); background:var(--card); color:var(--text); border-radius:7px; padding:6px 8px; font-size:10.5px;">⚡ Max Speed (HW + HW)</button>
-            </div>
-          </div>
-          <div style="font-size:10px; line-height:1.4; color:var(--muted); margin-top:2px;">
-            ℹ Auto-fallback: Every file is checked individually before conversion. Missing hardware codecs or incompatible files (VFR, 10-bit HDR, odd resolution, interlaced, damaged) automatically fall back to Software CPU with the exact reason shown.
-          </div>
-          <div class="hw-tip-box hidden" id="batch-hw-tip" style="flex-direction:column; align-items:stretch; gap:7px;">
-            <span class="hw-tip-txt" id="batch-hw-tip-txt"><strong>Hardware chip detected:</strong> Switch to Hardware for faster conversion.</span>
-            <div id="batch-hw-affected-list" class="hidden" style="display:flex; flex-direction:column; gap:3px; padding:6px 8px; border-radius:7px; background:rgba(9,13,22,0.45); border:1px solid rgba(219,10,64,0.28); font-family:var(--mono); font-size:10.5px; color:var(--text);"></div>
-            <div style="display:flex; flex-wrap:wrap; gap:6px; justify-content:flex-end;">
-              <button type="button" class="hw-tip-btn hidden" id="btn-batch-sw-affected" style="flex:1; min-width:140px; border-color:rgba(252,209,22,0.55); background:rgba(252,209,22,0.14); color:var(--gold-text);">Software for These Only</button>
-              <button type="button" class="hw-tip-btn" id="btn-batch-switch-hw" style="flex:1; min-width:120px;">Switch ⚡</button>
-            </div>
-          </div>
-          <div id="batch-perclip-sw-pill" class="hidden" style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 10px; border-radius:8px; background:rgba(16,185,129,0.10); border:1px solid rgba(16,185,129,0.4); font-family:var(--mono); font-size:10.5px; color:var(--emerald);">
-            <span id="batch-perclip-sw-txt">✓ Software CPU set for affected clips</span>
-            <button type="button" id="btn-batch-reset-perclip" style="background:none; border:none; color:var(--muted); font-family:var(--mono); font-size:10px; font-weight:700; cursor:pointer; text-decoration:underline;">Reset</button>
+          <div style="padding:9px 11px; border-radius:9px; border:1px solid rgba(16,185,129,0.34); background:rgba(16,185,129,0.08); display:flex; flex-direction:column; gap:5px; margin-top:2px;">
+            <div style="font-size:11px; font-weight:800; color:var(--emerald); letter-spacing:0.2px;">★ Tip</div>
+            <ul style="margin:0; padding-left:16px; display:flex; flex-direction:column; gap:4px; font-size:10.5px; line-height:1.45; color:var(--text);">
+              <li><strong>Max Quality:</strong> Use <strong>Software CPU</strong> for both Decode &amp; Encode — delivers maximum quality, though conversion speed will be lower.</li>
+              <li><strong>Balanced:</strong> Use <strong>Hardware Decode + Software CPU Encode</strong> — gives both good speed and high quality.</li>
+              <li><strong>Max Speed:</strong> Use <strong>Hardware</strong> for both Decode &amp; Encode — increases conversion speed, but slightly lowers quality.</li>
+            </ul>
           </div>
         </div>
       </section>
@@ -1275,6 +1275,28 @@
       if (codec === 'libx265') return c ? !!c.hevcHwEncode : true;
       return false;
     }
+    function getBatchItemEncodeFallbackReasons(item) {
+      const reasons = [];
+      const cfg = item && item.cfg;
+      if (!cfg) return reasons;
+      if (cfg.codec === 'copy') return ['Stream Copy'];
+      if (cfg.forceSoftware) reasons.push('Per-clip SW override');
+      if (cfg.codec !== 'libx264' && cfg.codec !== 'libx265') {
+        const cName = cfg.codec === 'libsvtav1' ? 'AV1' : (cfg.codec === 'libvpx-vp9' ? 'VP9' : String(cfg.codec || 'codec'));
+        reasons.push(cName + ' has no HW encoder');
+      } else if (!batchCodecHasDeviceHw(cfg.codec)) {
+        reasons.push('Device lacks ' + (cfg.codec === 'libx265' ? 'HEVC' : 'H.264') + ' HW encoder');
+      }
+      if (Number(cfg.crf) === 0) reasons.push('Lossless CRF 0');
+      if (String(cfg.gop) === '1') reasons.push('All-I (-g 1)');
+      if (cfg.pixfmt === 'yuv422p') reasons.push('4:2:2 pixel format');
+      if (cfg.codec === 'libx264' && cfg.pixfmt === 'yuv420p10le') reasons.push('10-bit H.264');
+      if (item.isVfr) reasons.push('VFR input');
+      if (item.isHdr) reasons.push('10-bit HDR');
+      if (item.isInterlaced) reasons.push('Interlaced');
+      if (item.width > 0 && item.height > 0 && (item.width % 2 !== 0 || item.height % 2 !== 0)) reasons.push('Odd res');
+      return reasons;
+    }
     function batchCfgUsesHardware(cfg) {
       if (!cfg || cfg.forceSoftware || BATCH_ENC_ENV.encPref !== 'hw') return false;
       if (cfg.codec !== 'libx264' && cfg.codec !== 'libx265') return false;
@@ -1282,6 +1304,41 @@
       if (Number(cfg.crf) === 0 || String(cfg.gop) === '1' || cfg.pixfmt === 'yuv422p') return false;
       if (cfg.codec === 'libx264' && cfg.pixfmt === 'yuv420p10le') return false;
       return true;
+    }
+    let __cvBatchHistCalCache = null;
+    function getBatchHistorySpeedCal() {
+      if (__cvBatchHistCalCache) return __cvBatchHistCalCache;
+      const cal = { swFps1080: 0, hwFps1080: 0, swN: 0, hwN: 0 };
+      try {
+        if (window.AndroidBridge && typeof window.AndroidBridge.getAllJobs === 'function') {
+          const jobs = JSON.parse(window.AndroidBridge.getAllJobs() || '[]');
+          const swVals = [], hwVals = [];
+          for (let i = 0; i < jobs.length && (swVals.length < 12 || hwVals.length < 12); i++) {
+            const j = jobs[i];
+            if (!j || j.status !== 'DONE') continue;
+            const cmd = String(j.commandArgs || '');
+            if (!cmd || cmd.startsWith('NATIVE_PHOTO:') || cmd.includes('-c copy') || cmd.includes('-c:v copy')) continue;
+            const fps = Number(j.fps) || 0;
+            const durMs = Number(j.durationMs) || 0;
+            if (fps < 1 || durMs < 3000) continue;
+            const pm = String(j.pipelineMode || '');
+            const isHw = pm.includes('HW Enc') || cmd.includes('_mediacodec');
+            if (isHw && hwVals.length < 12) hwVals.push(fps);
+            else if (!isHw && swVals.length < 12) swVals.push(fps);
+          }
+          const med = arr => {
+            if (!arr.length) return 0;
+            const s = arr.slice().sort((a, b) => a - b);
+            return s[Math.floor(s.length / 2)];
+          };
+          cal.swFps1080 = med(swVals);
+          cal.hwFps1080 = med(hwVals);
+          cal.swN = swVals.length;
+          cal.hwN = hwVals.length;
+        }
+      } catch (_) {}
+      __cvBatchHistCalCache = cal;
+      return cal;
     }
     function setBatchDecodePreference(mode) {
       BATCH_ENC_ENV.decPref = (mode === 'sw') ? 'sw' : 'hw';
@@ -1299,6 +1356,9 @@
       const m = (mode === 'sw' || mode === 'sw_quality') ? 'sw' : 'hw';
       BATCH_ENC_ENV.encPref = m;
       BATCH_ENC_ENV.hwPref = m === 'hw' ? 'hw_fast' : 'sw_quality';
+      if (m === 'hw') {
+        (state.files || []).forEach(f => { if (f && f.cfg && f.cfg.forceSoftware) f.cfg.forceSoftware = false; });
+      }
       try {
         if (window.AndroidBridge && typeof window.AndroidBridge.saveSettings === 'function') {
           window.AndroidBridge.saveSettings(JSON.stringify({ decodePreference: BATCH_ENC_ENV.decPref, encodePreference: BATCH_ENC_ENV.encPref, hwPreference: BATCH_ENC_ENV.hwPref }));
@@ -1325,19 +1385,7 @@
           b.classList.toggle('active', b.getAttribute('data-enc-mode') === BATCH_ENC_ENV.encPref);
         });
       }
-      const btnBMaxQ = document.getElementById('btn-batch-max-quality');
-      const btnBMaxS = document.getElementById('btn-batch-max-speed');
-      if (btnBMaxQ) {
-        const isMaxQ = (BATCH_ENC_ENV.decPref === 'hw' && BATCH_ENC_ENV.encPref === 'sw');
-        btnBMaxQ.textContent = isMaxQ ? '✓ Max Quality Active (HW Dec + SW Enc)' : '★ Max Quality (HW Dec + SW Enc)';
-        btnBMaxQ.style.background = isMaxQ ? 'rgba(16,185,129,0.24)' : 'rgba(16,185,129,0.10)';
-        btnBMaxQ.style.borderColor = isMaxQ ? 'var(--emerald)' : 'rgba(16,185,129,0.40)';
-      }
-      if (btnBMaxS) {
-        const isMaxS = (BATCH_ENC_ENV.decPref === 'hw' && BATCH_ENC_ENV.encPref === 'hw');
-        btnBMaxS.textContent = isMaxS ? '✓ Max Speed Active (HW + HW)' : '⚡ Max Speed (HW + HW)';
-        btnBMaxS.style.borderColor = isMaxS ? 'var(--crimson)' : 'var(--border)';
-      }
+      // Pipeline tip is now informational-only (no quick-toggle buttons)
       let anyUsingHw = false;
       activeVids.forEach(f => {
         if (batchCfgUsesHardware(f.cfg)) anyUsingHw = true;
@@ -1348,6 +1396,33 @@
         const eLbl = BATCH_ENC_ENV.encPref === 'hw' ? (anyUsingHw ? 'HW Enc' : 'SW Enc*') : 'SW Enc';
         badge.textContent = dLbl + ' · ' + eLbl;
         badge.style.color = (anyUsingHw || BATCH_ENC_ENV.decPref === 'hw') ? 'var(--emerald)' : 'var(--crimson)';
+      }
+      const bLockEl = document.getElementById('batch-enc-lock-note');
+      if (bLockEl) {
+        const reencVids = activeVids.filter(f => f.hasPreset && f.cfg && f.cfg.codec !== 'copy');
+        if (BATCH_ENC_ENV.encPref === 'hw' && reencVids.length > 0) {
+          const lockedItems = [];
+          const reasonSet = new Set();
+          reencVids.forEach(f => {
+            const rs = getBatchItemEncodeFallbackReasons(f);
+            if (rs.length > 0) {
+              lockedItems.push(f);
+              rs.forEach(r => reasonSet.add(r));
+            }
+          });
+          bLockEl.classList.toggle('hidden', lockedItems.length === 0);
+          if (lockedItems.length > 0) {
+            const rList = Array.from(reasonSet).slice(0, 3).join(', ');
+            if (lockedItems.length === reencVids.length) {
+              bLockEl.innerHTML = '<strong>⚠ Encode auto-falls back to Software CPU</strong> for all ' + reencVids.length + ' video' + (reencVids.length === 1 ? '' : 's') + ' (' + rList + ') — Hardware &amp; Software Encode show the same time.';
+            } else {
+              const hwCnt = reencVids.length - lockedItems.length;
+              bLockEl.innerHTML = '<strong>ℹ Partial SW fallback:</strong> ' + lockedItems.length + ' of ' + reencVids.length + ' video(s) use Software Encode (' + rList + '); ' + hwCnt + ' use ⚡ Hardware Encode.';
+            }
+          }
+        } else {
+          bLockEl.classList.add('hidden');
+        }
       }
       const batchRiskSet = new Set();
       const flaggedItems = [];
@@ -1450,29 +1525,54 @@
         const isHwEnc = batchCfgUsesHardware(cfg) && !itemHasEncRisk;
         const isHwDec = (BATCH_ENC_ENV.decPref === 'hw') && !cfg.forceSoftware && !itemHasDecRisk;
         const is4KSrc = srcPx >= (2500 * 1400);
+        let filterMult = 1.0;
+        const hasLut = !!(cfg.lutPath || cfg.lutFile || (cfg.gradeSpec && String(cfg.gradeSpec).trim()));
+        if (hasLut) filterMult *= (isHwEnc ? 0.72 : 0.68);
+        const vf = String(cfg.vfilter || 'none');
+        if (vf.includes('nlmeans')) filterMult *= 0.48;
+        else if (vf.includes('hqdn3d')) filterMult *= 0.76;
+        else if (vf.includes('yadif') || vf.includes('bwdif')) filterMult *= 0.80;
+        else if (vf !== 'none' && vf !== '') filterMult *= 0.86;
+        if (targetPx !== srcPx) filterMult *= 0.90;
+
+        const histCal = getBatchHistorySpeedCal();
         let fps;
         let modePrefix;
         if (isHwEnc && isHwDec) {
-          const hwBase1080 = cfg.codec === 'libx265' ? 115 : 155;
-          fps = Math.max(14, hwBase1080 * resFactor * (0.92 + 0.08 * tMult));
+          let hwBase1080 = cfg.codec === 'libx265' ? 115 : 155;
+          if (histCal.hwN >= 2 && histCal.hwFps1080 > 15) {
+            hwBase1080 = hwBase1080 * 0.55 + Math.max(40, Math.min(240, histCal.hwFps1080)) * 0.45;
+          }
+          fps = Math.max(12, hwBase1080 * resFactor * filterMult * (0.92 + 0.08 * tMult));
           modePrefix = '⚡ HW Dec+Enc ~';
         } else if (isHwEnc && !isHwDec) {
-          const hwBase1080 = cfg.codec === 'libx265' ? 115 : 155;
-          fps = Math.max(10, hwBase1080 * resFactor * (0.50 + 0.24 * tMult));
+          let hwBase1080 = cfg.codec === 'libx265' ? 115 : 155;
+          if (histCal.hwN >= 2 && histCal.hwFps1080 > 15) {
+            hwBase1080 = hwBase1080 * 0.55 + Math.max(40, Math.min(240, histCal.hwFps1080)) * 0.45;
+          }
+          fps = Math.max(9, hwBase1080 * resFactor * filterMult * (0.50 + 0.24 * tMult));
           modePrefix = '⚡ SW Dec · HW Enc ~';
         } else {
-          const baseSw1080 = BATCH_ENC_ENV.benchFps > 0 ? BATCH_ENC_ENV.benchFps : 22;
-          const preMult = { ultrafast: 2.8, superfast: 2.2, veryfast: 1.75, faster: 1.5, fast: 1.35, medium: 1.0, slow: 0.45, slower: 0.28, veryslow: 0.16 }[cfg.preset] || 1.0;
+          let baseSw1080 = BATCH_ENC_ENV.benchFps > 0 ? Math.max(8, BATCH_ENC_ENV.benchFps * 0.52) : 16;
+          if (histCal.swN >= 2 && histCal.swFps1080 > 1) {
+            baseSw1080 = baseSw1080 * 0.50 + Math.max(5, Math.min(60, histCal.swFps1080)) * 0.50;
+          }
+          const preMult = { ultrafast: 2.6, superfast: 2.0, veryfast: 1.6, faster: 1.4, fast: 1.25, medium: 1.0, slow: 0.48, slower: 0.30, veryslow: 0.16 }[cfg.preset] || 1.0;
           const cMult = cfg.codec === 'libx265' ? 0.42 : (cfg.codec === 'libsvtav1' ? 0.26 : (cfg.codec === 'libvpx-vp9' ? 0.38 : 1.0));
-          const bit10Mult = (cfg.pixfmt === 'yuv420p10le') ? 0.38 : 1.0;
-          const decBoost = isHwDec ? (is4KSrc ? 1.24 : 1.12) : 1.0;
-          fps = Math.max(0.4, baseSw1080 * preMult * cMult * bit10Mult * resFactor * tMult * decBoost);
+          const bit10Mult = (cfg.pixfmt === 'yuv420p10le') ? 0.42 : 1.0;
+          const decBoost = isHwDec ? (is4KSrc ? 1.22 : 1.10) : 1.0;
+          fps = Math.max(0.4, baseSw1080 * preMult * cMult * bit10Mult * resFactor * filterMult * tMult * decBoost);
           modePrefix = isHwDec ? '⚡ HW Dec · SW Enc ~' : 'CPU SW Dec+Enc ~';
         }
         const srcFps = item.fps > 0 ? item.fps : 30;
         const outFps = cfg.fps === 'original' ? srcFps : (parseInt(cfg.fps, 10) || srcFps);
         const durSec = item.durSec > 0 ? item.durSec : Math.max(1, srcMB * 0.8);
-        const sec = Math.max(0.3, (durSec * outFps) / fps);
+        let rawSec = Math.max(0.3, (durSec * outFps) / fps);
+        if (!isHwEnc) {
+          if (rawSec > 240) rawSec *= 1.26;
+          else if (rawSec > 90) rawSec *= 1.15;
+        }
+        const sec = rawSec;
         const intraMult = cfg.gop === '1' ? 1.75 : 1.0;
         const cSize = cfg.codec === 'libx265' ? 0.46 : (cfg.codec === 'libsvtav1' ? 0.38 : (cfg.codec === 'libvpx-vp9' ? 0.50 : 0.68));
         const scaleRatio = Math.min(1.0, Math.sqrt(targetPx / Math.max(1, srcPx)));
@@ -2637,13 +2737,30 @@
       renderAll();
     });
     try {
-      if (window.AndroidBridge && typeof window.AndroidBridge.getSettings === 'function') {
-        const dt = String(JSON.parse(window.AndroidBridge.getSettings() || '{}').defaultThreads || '8');
-        const stEl = document.getElementById('sel-perf-threads');
-        if (stEl && Array.from(stEl.options).some(o => o.value === dt)) {
-          stEl.value = dt;
-          state.threads = parseInt(dt, 10) || 8;
+      const tel = (window.AndroidBridge && typeof window.AndroidBridge.getDeviceTelemetry === 'function')
+        ? JSON.parse(window.AndroidBridge.getDeviceTelemetry() || '{}') : {};
+      const maxCores = Math.max(4, Number(tel.totalCores) || 8);
+      const stEl = document.getElementById('sel-perf-threads');
+      if (stEl) {
+        if (maxCores > 8 && !Array.from(stEl.options).some(o => Number(o.value) === maxCores)) {
+          const opt = document.createElement('option');
+          opt.value = String(maxCores);
+          opt.textContent = 'Auto · ' + maxCores + ' Threads (Highest Cores)';
+          stEl.insertBefore(opt, stEl.firstChild);
+        } else if (stEl.options[0]) {
+          stEl.options[0].textContent = 'Auto · ' + stEl.options[0].value + ' Threads (Highest Cores)';
         }
+        const highestVal = String(Math.max(...Array.from(stEl.options).map(o => parseInt(o.value, 10) || 0)));
+        const savedSettings = (window.AndroidBridge && typeof window.AndroidBridge.getSettings === 'function')
+          ? JSON.parse(window.AndroidBridge.getSettings() || '{}') : {};
+        const dt = String(savedSettings.defaultThreads || highestVal);
+        const pick = Array.from(stEl.options).some(o => o.value === dt) ? dt : highestVal;
+        stEl.value = pick;
+        state.threads = parseInt(pick, 10) || maxCores;
+      }
+      const scEl = document.getElementById('sel-perf-cores');
+      if (scEl && scEl.options[0]) {
+        scEl.options[0].textContent = 'All ' + maxCores + ' Cores (Highest · OS Default)';
       }
     } catch (_) {}
     document.getElementById('sel-perf-cores').addEventListener('change', function() {
@@ -3077,36 +3194,7 @@
         if (btn) setBatchDecodePreference(btn.getAttribute('data-dec-mode'));
       });
     }
-    const btnBatchMaxQ = document.getElementById('btn-batch-max-quality');
-    if (btnBatchMaxQ) {
-      btnBatchMaxQ.addEventListener('click', () => {
-        BATCH_ENC_ENV.decPref = 'hw';
-        BATCH_ENC_ENV.encPref = 'sw';
-        BATCH_ENC_ENV.hwPref = 'sw_quality';
-        try {
-          if (window.AndroidBridge && typeof window.AndroidBridge.saveSettings === 'function') {
-            window.AndroidBridge.saveSettings(JSON.stringify({ decodePreference: 'hw', encodePreference: 'sw', hwPreference: 'sw_quality' }));
-          }
-        } catch (_) {}
-        renderAll();
-        showToast('★ Max Quality set: HW Decode + Software CPU Encode');
-      });
-    }
-    const btnBatchMaxS = document.getElementById('btn-batch-max-speed');
-    if (btnBatchMaxS) {
-      btnBatchMaxS.addEventListener('click', () => {
-        BATCH_ENC_ENV.decPref = 'hw';
-        BATCH_ENC_ENV.encPref = 'hw';
-        BATCH_ENC_ENV.hwPref = 'hw_fast';
-        try {
-          if (window.AndroidBridge && typeof window.AndroidBridge.saveSettings === 'function') {
-            window.AndroidBridge.saveSettings(JSON.stringify({ decodePreference: 'hw', encodePreference: 'hw', hwPreference: 'hw_fast' }));
-          }
-        } catch (_) {}
-        renderAll();
-        showToast('⚡ Max Speed set: HW Decode + HW Encode');
-      });
-    }
+    // Quick-toggle Max Quality / Max Speed buttons removed per user preference
     window.onVaultSystemBack = function() {
       const openModals = Array.from(document.querySelectorAll('.modal-backdrop')).filter(el => !el.classList.contains('hidden'));
       if (openModals.length > 0) {

@@ -327,6 +327,7 @@
       document.getElementById('verdict-box').classList.add('hidden');
       document.getElementById('checks-card').classList.add('hidden');
       document.getElementById('err-card').classList.add('hidden');
+      window.__cvIntegrityMaxPct = 0;
       const stageTxt = state.scan === 'forensic' ? 'Starting Forensic Full Diagnostic...' : (state.scan === 'deep' ? 'Starting Deep Frame & Packet Scan...' : 'Starting Quick Header & Atom Check...');
       window.onIntegrityProgress({ pct: 4, stage: stageTxt, detail: state.fname });
       if (scanTimerId) clearInterval(scanTimerId);
@@ -344,7 +345,9 @@
 
     window.onIntegrityProgress = function(p) {
       if (!p) return;
-      const pct = Math.max(0, Math.min(100, Number(p.pct) || 0));
+      const rawPct = Math.max(0, Math.min(100, Number(p.pct) || 0));
+      const pct = Math.max(window.__cvIntegrityMaxPct || 0, rawPct);
+      window.__cvIntegrityMaxPct = pct;
       const fill = document.getElementById('scan-prog-fill');
       const pctEl = document.getElementById('scan-prog-pct');
       const stEl = document.getElementById('scan-prog-stage');

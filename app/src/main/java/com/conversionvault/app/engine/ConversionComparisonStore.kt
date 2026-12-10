@@ -25,14 +25,32 @@ object ConversionComparisonStore {
         return File(getComparisonDir(context), "cmp_$safeId.json")
     }
 
+    fun getGradeCacheDir(context: Context): File {
+        val dir = File(File(VaultStorageManager.getRootDir(context), "Logs"), "grade_cache")
+        if (!dir.exists()) dir.mkdirs()
+        return dir
+    }
+
     fun deleteForJob(context: Context, jobId: String): Boolean {
         return try {
+            val deletedPaths = mutableListOf<String>()
             val f = getComparisonFile(context, jobId)
-            val deleted = if (f.exists() && f.isFile) f.delete() else false
-            if (deleted) {
-                try { MediaScannerConnection.scanFile(context, arrayOf(f.absolutePath), null, null) } catch (_: Throwable) {}
+            if (f.exists() && f.isFile && f.delete()) {
+                deletedPaths.add(f.absolutePath)
             }
-            deleted
+            val safePrefix = jobId.replace(Regex("[^a-zA-Z0-9_-]"), "_").take(28).ifBlank { "job" } + "_"
+            val gcDir = File(File(VaultStorageManager.getRootDir(context), "Logs"), "grade_cache")
+            if (gcDir.exists() && gcDir.isDirectory) {
+                gcDir.listFiles()?.forEach { gf ->
+                    if (gf.isFile && gf.name.startsWith(safePrefix) && gf.delete()) {
+                        deletedPaths.add(gf.absolutePath)
+                    }
+                }
+            }
+            if (deletedPaths.isNotEmpty()) {
+                try { MediaScannerConnection.scanFile(context, deletedPaths.toTypedArray(), null, null) } catch (_: Throwable) {}
+            }
+            deletedPaths.isNotEmpty()
         } catch (_: Throwable) {
             false
         }
@@ -40,12 +58,15 @@ object ConversionComparisonStore {
 
     fun deleteAllComparisons(context: Context): Int {
         return try {
-            val dir = File(File(VaultStorageManager.getRootDir(context), "Logs"), "comparisons")
-            if (!dir.exists() || !dir.isDirectory) return 0
+            val logsRoot = File(VaultStorageManager.getRootDir(context), "Logs")
             val deletedPaths = mutableListOf<String>()
-            dir.listFiles()?.forEach { file ->
-                if (file.isFile && file.delete()) {
-                    deletedPaths.add(file.absolutePath)
+            listOf(File(logsRoot, "comparisons"), File(logsRoot, "grade_cache")).forEach { dir ->
+                if (dir.exists() && dir.isDirectory) {
+                    dir.listFiles()?.forEach { file ->
+                        if (file.isFile && file.delete()) {
+                            deletedPaths.add(file.absolutePath)
+                        }
+                    }
                 }
             }
             if (deletedPaths.isNotEmpty()) {

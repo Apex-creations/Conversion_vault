@@ -148,6 +148,18 @@
       display: inline-flex; align-items: center; gap: 5px;
     }
     .btn-sm:hover { border-color: var(--crimson); color: var(--crimson); }
+    .btn-sm:disabled, .btn-sm.is-disabled {
+      opacity: 0.38 !important;
+      filter: grayscale(0.85);
+      pointer-events: none !important;
+      cursor: not-allowed !important;
+    }
+    .sel-toolbar.is-disabled, .cap-row.is-disabled {
+      opacity: 0.44;
+      filter: grayscale(0.75);
+      pointer-events: none;
+    }
+    .hidden { display: none !important; }
 
     .toggle-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
     .toggle-row.border-top { padding-top: 9px; border-top: 1px solid var(--border); }
@@ -404,6 +416,27 @@
       background: transparent !important;
     }
 
+
+    /* Domain-Accurate Setting Row Icons (Balanced Visual Weight) */
+    .set-lbl-row {
+      display: inline-flex !important;
+      align-items: center;
+      gap: 7px;
+    }
+    .set-ico {
+      width: 20px; height: 20px; border-radius: 6px;
+      display: inline-flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+      background: var(--card-elev);
+      border: 1px solid var(--border-strong);
+      color: var(--muted);
+    }
+    .set-ico svg { width: 12px; height: 12px; display: block; }
+    .set-ico.ic-red { background: var(--crimson-soft); border-color: rgba(219,10,64,0.38); color: var(--crimson); }
+    .set-ico.ic-gold { background: var(--gold-soft); border-color: rgba(252,209,22,0.38); color: var(--gold-text); }
+    .set-ico.ic-emerald { background: var(--emerald-soft); border-color: rgba(16,185,129,0.38); color: var(--emerald); }
+    .set-ico.ic-blue { background: rgba(56,189,248,0.13); border-color: rgba(56,189,248,0.38); color: #38bdf8; }
+    .set-ico.ic-purple { background: rgba(168,85,247,0.14); border-color: rgba(168,85,247,0.38); color: #c084fc; }
   </style>
   <script>
     (function(){
@@ -449,7 +482,7 @@
               <span class="swatch" style="background:#fcd116;"></span>
             </div>
             <div>
-              <span class="theme-name">Red Bull Dark</span>
+              <span class="theme-name set-lbl-row"><span class="set-ico ic-red" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></span><span>Red Bull Dark</span></span>
               <span class="theme-desc">Rich Black · Crimson · Gold</span>
             </div>
           </button>
@@ -460,7 +493,7 @@
               <span class="swatch" style="background:#eab308;"></span>
             </div>
             <div>
-              <span class="theme-name">Red Bull Light</span>
+              <span class="theme-name set-lbl-row"><span class="set-ico ic-gold" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="4.9" y1="4.9" x2="7.1" y2="7.1"/><line x1="16.9" y1="16.9" x2="19.1" y2="19.1"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/></svg></span><span>Red Bull Light</span></span>
               <span class="theme-desc">Crisp White · Crimson · Gold</span>
             </div>
           </button>
@@ -474,7 +507,7 @@
       </div>
       <section class="set-card" aria-label="Output Defaults">
         <div class="field">
-          <label>Default Vault Folder</label>
+          <label class="set-lbl-row"><span class="set-ico ic-gold" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></span><span>Default Vault Folder</span></label>
           <div class="path-stack">
             <div class="path-pill" id="lbl-vault-path">/storage/emulated/0/ConversionVault/</div>
             <div class="path-actions">
@@ -487,7 +520,7 @@
           </div>
         </div>
         <div class="field border-top">
-          <label for="sel-def-sub">Default Batch Subfolder Style</label>
+          <label for="sel-def-sub" class="set-lbl-row"><span class="set-ico ic-gold" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><line x1="9" y1="14" x2="15" y2="14"/><line x1="12" y1="11" x2="12" y2="17"/></svg></span><span>Default Batch Subfolder Style</span></label>
           <select id="sel-def-sub">
             <option value="numbered">Batch_Conversion_01 (Auto-Numbered)</option>
             <option value="date">Nov_23 (Clean Date)</option>
@@ -495,7 +528,7 @@
           </select>
         </div>
         <div class="field border-top">
-          <label for="sel-def-suffix">Default Filename Suffix (All Modules)</label>
+          <label for="sel-def-suffix" class="set-lbl-row"><span class="set-ico ic-blue" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg></span><span>Default Filename Suffix (All Modules)</span></label>
           <select id="sel-def-suffix">
             <option value="none">Keep Original Name (Auto _1, _2 if file exists)</option>
             <option value="_vault">Append _vault (e.g. clip_vault.mp4)</option>
@@ -504,13 +537,13 @@
         </div>
         <div class="toggle-row border-top">
           <div>
-            <span class="toggle-title">Separate Videos / Audios / Images</span>
+            <span class="toggle-title set-lbl-row"><span class="set-ico ic-emerald" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></span><span>Separate Videos / Audios / Images</span></span>
             <span class="toggle-sub">Auto-sort exports by media type</span>
           </div>
           <label class="switch"><input type="checkbox" id="chk-def-separate" checked><span class="slider"></span></label>
         </div>
         <div class="field border-top">
-          <label for="sel-src-policy">Original Source File Policy</label>
+          <label for="sel-src-policy" class="set-lbl-row"><span class="set-ico ic-red" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M9 15l2 2 4-4"/></svg></span><span>Original Source File Policy</span></label>
           <select id="sel-src-policy">
             <option value="keep" selected>Keep Original Source File (Safe Default)</option>
             <option value="ask">Ask After Every Conversion</option>
@@ -546,7 +579,7 @@
         </div>
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding-top:8px; border-top:1px solid var(--border);">
           <div>
-            <span class="toggle-title">Sample &amp; Playback Tester</span>
+            <span class="toggle-title set-lbl-row"><span class="set-ico ic-red" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><polygon points="10 7 15 10 10 13 10 7" fill="currentColor"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></span><span>Sample &amp; Playback Tester</span></span>
             <span class="toggle-sub">Generate test files (0 MB bloat) to check device playback</span>
           </div>
           <button type="button" id="btn-open-tester" class="btn-sm" style="border-color:var(--crimson); color:var(--crimson);">Open Tester ↗</button>
@@ -561,7 +594,7 @@
         <div class="field border-top" style="gap:7px;">
           <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
             <div>
-              <span class="toggle-title">Export Device &amp; Engine Report</span>
+              <span class="toggle-title set-lbl-row"><span class="set-ico ic-blue" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg></span><span>Export Device &amp; Engine Report</span></span>
               <span class="toggle-sub">Model, SoC, CPU clusters, RAM, storage, ABI, OS, verified formats &amp; threads</span>
             </div>
           </div>
@@ -586,7 +619,7 @@
         <div class="field border-top" style="gap:7px;">
           <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
             <div>
-              <span class="toggle-title">Deep Hardware Codec Inspector</span>
+              <span class="toggle-title set-lbl-row"><span class="set-ico ic-gold" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="1" y1="9" x2="4" y2="9"/></svg></span><span>Deep Hardware Codec Inspector</span></span>
               <span class="toggle-sub">Full MediaCodecList dump: HW decoders/encoders, max FPS, bitrates, 10-bit/HDR &amp; CQ modes</span>
             </div>
           </div>
@@ -608,7 +641,7 @@
           </div>
         </div>
         <div class="field border-top">
-          <label for="sel-def-threads">Default CPU Threads (-threads)</label>
+          <label for="sel-def-threads" class="set-lbl-row"><span class="set-ico ic-red" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="9" cy="6" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="11" cy="18" r="2" fill="currentColor"/></svg></span><span>Default CPU Threads (-threads)</span></label>
           <select id="sel-def-threads">
             <option value="8" selected>Auto · 8 Threads (Fastest)</option>
             <option value="6">6 Threads (Balanced Thermals)</option>
@@ -616,14 +649,14 @@
           </select>
         </div>
         <div class="field border-top">
-          <label for="sel-dec-pref">Video Decoder Engine (Hybrid)</label>
+          <label for="sel-dec-pref" class="set-lbl-row"><span class="set-ico ic-emerald" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><polyline points="9 11 12 14 15 11"/><line x1="12" y1="8" x2="12" y2="14"/></svg></span><span>Video Decoder Engine (Hybrid)</span></label>
           <select id="sel-dec-pref">
             <option value="hw" selected>MediaCodec Hardware Decode (Fastest · Auto SW Fallback)</option>
             <option value="sw">Software CPU Decode (Max Compatibility)</option>
           </select>
         </div>
         <div class="field border-top">
-          <label for="sel-enc-pref">Video Encoder Engine (Hybrid)</label>
+          <label for="sel-enc-pref" class="set-lbl-row"><span class="set-ico ic-red" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><polyline points="9 13 12 10 15 13"/><line x1="12" y1="16" x2="12" y2="10"/></svg></span><span>Video Encoder Engine (Hybrid)</span></label>
           <select id="sel-enc-pref">
             <option value="hw" selected>MediaCodec Hardware Encode (Fastest · Auto SW Fallback)</option>
             <option value="sw">Software CPU Encode — x264/x265 (Max Quality)</option>
@@ -631,7 +664,7 @@
           <span class="field-help" style="color:var(--muted); font-size:11px; margin-top:3px;">Each file is checked before conversion and falls back to Software automatically if hardware support is missing or the file is VFR, 10-bit HDR, odd-sized, interlaced, or damaged.</span>
         </div>
         <div class="field border-top">
-          <label for="sel-loglevel">FFmpeg Console Log Level (-loglevel)</label>
+          <label for="sel-loglevel" class="set-lbl-row"><span class="set-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg></span><span>FFmpeg Console Log Level (-loglevel)</span></label>
           <select id="sel-loglevel">
             <option value="info" selected>info (Standard Frame Telemetry)</option>
             <option value="warning">warning (Errors &amp; Warnings Only)</option>
@@ -640,21 +673,21 @@
         </div>
         <div class="toggle-row border-top">
           <div>
-            <span class="toggle-title">Thermal Guard (&gt;45°C Throttle)</span>
+            <span class="toggle-title set-lbl-row"><span class="set-ico ic-red" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/></svg></span><span>Thermal Guard (&gt;45°C Throttle)</span></span>
             <span class="toggle-sub">Auto-step down threads if battery heats up</span>
           </div>
           <label class="switch"><input type="checkbox" id="chk-thermal-guard" checked><span class="slider"></span></label>
         </div>
         <div class="toggle-row border-top">
           <div>
-            <span class="toggle-title">Keep Screen Awake During Run</span>
+            <span class="toggle-title set-lbl-row"><span class="set-ico ic-gold" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg></span><span>Keep Screen Awake During Run</span></span>
             <span class="toggle-sub">Prevents Android from sleeping FFmpeg</span>
           </div>
           <label class="switch"><input type="checkbox" id="chk-keep-awake" checked><span class="slider"></span></label>
         </div>
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding-top:8px; border-top:1px solid var(--border);">
           <div style="min-width:0;">
-            <span class="toggle-title">Background Conversion (Battery)</span>
+            <span class="toggle-title set-lbl-row"><span class="set-ico ic-emerald" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="6" width="18" height="12" rx="2"/><line x1="23" y1="10" x2="23" y2="14"/><polyline points="11 9 8 12 12 12 9 15"/></svg></span><span>Background Conversion (Battery)</span></span>
             <span class="toggle-sub" id="lbl-battery-opt">Allow unrestricted background power so conversions don't pause when you leave the app</span>
           </div>
           <button type="button" id="btn-battery-opt" class="btn-sm" style="border-color:rgba(219,10,64,0.55); background:var(--crimson-soft); color:var(--crimson); white-space:nowrap;">Allow ↗</button>
@@ -668,7 +701,7 @@
       </div>
       <section class="set-card" aria-label="Privacy and Cache">
         <div class="field">
-          <label for="sel-def-meta">Default Metadata Policy</label>
+          <label for="sel-def-meta" class="set-lbl-row"><span class="set-ico ic-emerald" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><rect x="9" y="11" width="6" height="5" rx="1"/><path d="M10 11V9a2 2 0 1 1 4 0v2"/></svg></span><span>Default Metadata Policy</span></label>
           <select id="sel-def-meta">
             <option value="forensic">Forensic Scrub (+bitexact, Chapters, Encoder &amp; Tags)</option>
             <option value="wipe" selected>Wipe All Tags (-map_metadata -1)</option>
@@ -678,13 +711,13 @@
         </div>
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding-top:8px; border-top:1px solid var(--border);">
           <div>
-            <span class="toggle-title">Probe &amp; Temp Cache</span>
+            <span class="toggle-title set-lbl-row"><span class="set-ico ic-gold" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3"/></svg></span><span>Probe &amp; Temp Cache</span></span>
             <span class="toggle-sub" id="lbl-cache">0.00 MB cached temp files</span>
           </div>
           <button type="button" id="btn-clear-cache" class="btn-sm">Clear Cache</button>
         </div>
         <div class="field border-top">
-          <label for="sel-sample-ttl">Auto-Delete Saved Samples After</label>
+          <label for="sel-sample-ttl" class="set-lbl-row"><span class="set-ico ic-blue" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg></span><span>Auto-Delete Saved Samples After</span></label>
           <select id="sel-sample-ttl">
             <option value="5">5 Days (Keep Storage Lean)</option>
             <option value="7">7 Days</option>
@@ -694,7 +727,7 @@
           </select>
         </div>
         <div class="field border-top">
-          <label for="sel-preset-ttl">Auto-Delete Deleted Presets (Trash) After</label>
+          <label for="sel-preset-ttl" class="set-lbl-row"><span class="set-ico ic-red" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg></span><span>Auto-Delete Deleted Presets (Trash) After</span></label>
           <select id="sel-preset-ttl">
             <option value="7">7 Days</option>
             <option value="15">15 Days</option>
@@ -704,7 +737,7 @@
           </select>
         </div>
         <div class="field border-top">
-          <label for="sel-workflow-ttl">Auto-Delete Deleted Workflows (Trash) After</label>
+          <label for="sel-workflow-ttl" class="set-lbl-row"><span class="set-ico ic-purple" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.5 6h5a3 3 0 0 1 3 3v6.5"/></svg></span><span>Auto-Delete Deleted Workflows (Trash) After</span></label>
           <select id="sel-workflow-ttl">
             <option value="7">7 Days</option>
             <option value="15">15 Days</option>
@@ -714,7 +747,7 @@
           </select>
         </div>
         <div class="field border-top">
-          <label for="sel-history-ttl">Auto-Delete History &amp; Log Files After</label>
+          <label for="sel-history-ttl" class="set-lbl-row"><span class="set-ico ic-gold" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><polyline points="3 3 3 8 8 8"/><polyline points="12 7 12 12 15 14"/></svg></span><span>Auto-Delete History &amp; Log Files After</span></label>
           <select id="sel-history-ttl">
             <option value="7">7 Days</option>
             <option value="15" selected>15 Days (Default)</option>
@@ -733,12 +766,12 @@
       <section class="set-card" aria-label="Presets">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
           <div>
-            <span class="toggle-title">Preset Library</span>
+            <span class="toggle-title set-lbl-row"><span class="set-ico ic-gold" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg></span><span>Preset Library</span></span>
             <span class="toggle-sub" id="lbl-saved-presets-sub">Loading built-in &amp; custom presets...</span>
           </div>
           <span class="cap-badge cb-warn" id="badge-saved-presets">PRESETS</span>
         </div>
-        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; padding:6px 8px; background:var(--input); border:1px solid var(--border); border-radius:8px;">
+        <div id="toolbar-preset-sel" class="sel-toolbar" style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; padding:6px 8px; background:var(--input); border:1px solid var(--border); border-radius:8px;">
           <div style="display:flex; align-items:center; gap:8px;">
             <button type="button" id="btn-preset-sel-all" class="btn-sm" style="padding:4px 9px; font-size:10px;">Select All</button>
             <span id="lbl-preset-sel-count" style="font-family:var(--mono); font-size:10px; color:var(--muted);">0 selected</span>
@@ -750,7 +783,7 @@
           <input type="file" id="inp-import-presets-file" accept=".json,application/json,text/plain,*/*" style="display:none;">
           <button type="button" id="btn-import-presets" class="btn-sm" style="flex:1; min-width:96px; justify-content:center;">Import JSON</button>
           <button type="button" id="btn-export-presets" class="btn-sm" style="flex:1; min-width:96px; justify-content:center;">Export All</button>
-          <button type="button" id="btn-export-selected-presets" class="btn-sm" style="flex:1 1 100%; justify-content:center;">Export Selected (0)</button>
+          <button type="button" id="btn-export-selected-presets" class="btn-sm hidden" style="flex:1 1 100%; justify-content:center;">Export Selected (0)</button>
         </div>
       </section>
 
@@ -762,12 +795,12 @@
       <section class="set-card" aria-label="CV Grades">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
           <div>
-            <span class="toggle-title">CV Grade Library</span>
+            <span class="toggle-title set-lbl-row"><span class="set-ico ic-red" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l8 4.5v11L12 22l-8-4.5v-11L12 2z"/><path d="M12 22V11"/><path d="M20 6.5L12 11 4 6.5"/></svg></span><span>CV Grade Library</span></span>
             <span class="toggle-sub" id="lbl-saved-grades-sub">Loading saved CV Grades &amp; LUTs...</span>
           </div>
           <span class="cap-badge cb-ok" id="badge-saved-grades">GRADES</span>
         </div>
-        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; padding:6px 8px; background:var(--input); border:1px solid var(--border); border-radius:8px;">
+        <div id="toolbar-grade-sel" class="sel-toolbar" style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; padding:6px 8px; background:var(--input); border:1px solid var(--border); border-radius:8px;">
           <div style="display:flex; align-items:center; gap:8px;">
             <button type="button" id="btn-grade-sel-all" class="btn-sm" style="padding:4px 9px; font-size:10px;">Select All</button>
             <span id="lbl-grade-sel-count" style="font-family:var(--mono); font-size:10px; color:var(--muted);">0 selected</span>
@@ -779,7 +812,7 @@
           <input type="file" id="inp-import-grades-file" accept=".cvgrade,.cube,application/json,text/plain,*/*" style="display:none;">
           <button type="button" id="btn-import-grades" class="btn-sm" style="flex:1; min-width:96px; justify-content:center;">Import Grade</button>
           <button type="button" id="btn-export-grades" class="btn-sm" style="flex:1; min-width:96px; justify-content:center;">Export All</button>
-          <button type="button" id="btn-export-selected-grades" class="btn-sm" style="flex:1 1 100%; justify-content:center;">Export Selected (0)</button>
+          <button type="button" id="btn-export-selected-grades" class="btn-sm hidden" style="flex:1 1 100%; justify-content:center;">Export Selected (0)</button>
         </div>
       </section>
 
@@ -791,12 +824,12 @@
       <section class="set-card" aria-label="Workflows">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
           <div>
-            <span class="toggle-title">Workflow Library</span>
+            <span class="toggle-title set-lbl-row"><span class="set-ico ic-purple" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="M9 6h6"/><path d="M6 9v3a6 6 0 0 0 6 6h3"/></svg></span><span>Workflow Library</span></span>
             <span class="toggle-sub" id="lbl-saved-workflows-sub">Loading saved workflows...</span>
           </div>
           <span class="cap-badge cb-warn" id="badge-saved-workflows">WORKFLOWS</span>
         </div>
-        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; padding:6px 8px; background:var(--input); border:1px solid var(--border); border-radius:8px;">
+        <div id="toolbar-wf-sel" class="sel-toolbar" style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; padding:6px 8px; background:var(--input); border:1px solid var(--border); border-radius:8px;">
           <div style="display:flex; align-items:center; gap:8px;">
             <button type="button" id="btn-wf-settings-sel-all" class="btn-sm" style="padding:4px 9px; font-size:10px;">Select All</button>
             <span id="lbl-wf-settings-sel-count" style="font-family:var(--mono); font-size:10px; color:var(--muted);">0 selected</span>
@@ -808,7 +841,7 @@
           <input type="file" id="inp-import-workflows-file" accept=".json,application/json,text/plain,*/*" style="display:none;">
           <button type="button" id="btn-import-workflows" class="btn-sm" style="flex:1; min-width:96px; justify-content:center;">Import JSON</button>
           <button type="button" id="btn-export-workflows" class="btn-sm" style="flex:1; min-width:96px; justify-content:center;">Export All</button>
-          <button type="button" id="btn-export-selected-workflows" class="btn-sm" style="flex:1 1 100%; justify-content:center;">Export Selected (0)</button>
+          <button type="button" id="btn-export-selected-workflows" class="btn-sm hidden" style="flex:1 1 100%; justify-content:center;">Export Selected (0)</button>
         </div>
       </section>
 
@@ -820,12 +853,12 @@
       <section class="set-card" aria-label="Custom Modules">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
           <div>
-            <span class="toggle-title">HTML Custom Module Library</span>
-            <span class="toggle-sub" id="lbl-saved-cm-sub">Loading sandboxed offline HTML modules...</span>
+            <span class="toggle-title set-lbl-row"><span class="set-ico ic-red" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg></span><span>Custom Module Library</span></span>
+            <span class="toggle-sub" id="lbl-saved-cm-sub">Loading JSON &amp; sandboxed HTML modules...</span>
           </div>
-          <span class="cap-badge cb-ok" id="badge-saved-cm">HTML MODULES</span>
+          <span class="cap-badge cb-ok" id="badge-saved-cm">JSON + HTML</span>
         </div>
-        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; padding:6px 8px; background:var(--input); border:1px solid var(--border); border-radius:8px;">
+        <div id="toolbar-cm-sel" class="sel-toolbar" style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; padding:6px 8px; background:var(--input); border:1px solid var(--border); border-radius:8px;">
           <div style="display:flex; align-items:center; gap:8px;">
             <button type="button" id="btn-cm-settings-sel-all" class="btn-sm" style="padding:4px 9px; font-size:10px;">Select All</button>
             <span id="lbl-cm-settings-sel-count" style="font-family:var(--mono); font-size:10px; color:var(--muted);">0 selected</span>
@@ -834,10 +867,10 @@
         </div>
         <div id="settings-saved-cm-list" style="display:flex; flex-direction:column; gap:8px;"></div>
         <div style="display:flex; flex-wrap:wrap; gap:8px; padding-top:8px; border-top:1px solid var(--border);">
-          <input type="file" id="inp-import-cm-html" accept=".html,.htm,text/html,*/*" style="display:none;">
-          <button type="button" id="btn-import-cm-settings" class="btn-sm" style="flex:1; min-width:96px; justify-content:center;">Import HTML</button>
+          <input type="file" id="inp-import-cm-html" accept=".html,.htm,.json,text/html,application/json,*/*" style="display:none;">
+          <button type="button" id="btn-import-cm-settings" class="btn-sm" style="flex:1; min-width:96px; justify-content:center;">Import HTML / JSON</button>
           <button type="button" id="btn-export-cm-settings" class="btn-sm" style="flex:1; min-width:96px; justify-content:center;">Export All</button>
-          <button type="button" id="btn-export-selected-cm-settings" class="btn-sm" style="flex:1 1 100%; justify-content:center;">Export Selected (0)</button>
+          <button type="button" id="btn-export-selected-cm-settings" class="btn-sm hidden" style="flex:1 1 100%; justify-content:center;">Export Selected (0)</button>
         </div>
       </section>
 
@@ -906,8 +939,8 @@
       <section class="set-card" aria-label="Vault Backup and Restore">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
           <div>
-            <span class="toggle-title">Selective Vault Backup</span>
-            <span class="toggle-sub">Choose which items to include when exporting or importing a single .html backup</span>
+            <span class="toggle-title set-lbl-row"><span class="set-ico ic-emerald" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><line x1="10" y1="12" x2="14" y2="12"/></svg></span><span>Selective Vault Backup</span></span>
+            <span class="toggle-sub">Export a single .json backup (HTML modules saved separately), or import any backup, preset, grade, workflow, or module directly into its library</span>
           </div>
           <span class="cap-badge cb-ok" id="badge-bak-sel">5/5 SELECTED</span>
         </div>
@@ -916,50 +949,50 @@
           <label class="cap-row" style="cursor:pointer; align-items:center; gap:10px;">
             <input type="checkbox" id="chk-bak-settings" checked style="accent-color:var(--crimson); width:16px; height:16px; flex-shrink:0;">
             <div class="cap-l" style="flex:1; min-width:0;">
-              <span class="cap-name">App Settings</span>
+              <span class="cap-name set-lbl-row"><span class="set-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span><span>App Settings</span></span>
               <span class="cap-sub">Theme, default folder, encoder preference, threads, thermal guard &amp; policies</span>
             </div>
           </label>
           <label class="cap-row" style="cursor:pointer; align-items:center; gap:10px;">
             <input type="checkbox" id="chk-bak-presets" checked style="accent-color:var(--crimson); width:16px; height:16px; flex-shrink:0;">
             <div class="cap-l" style="flex:1; min-width:0;">
-              <span class="cap-name">Presets</span>
-              <span class="cap-sub">All active custom &amp; built-in Video, Audio, and Photo presets</span>
+              <span class="cap-name set-lbl-row"><span class="set-ico ic-gold" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg></span><span>Presets</span></span>
+              <span class="cap-sub" id="lbl-bak-preset-sub">All active custom &amp; built-in Video, Audio, and Photo presets</span>
             </div>
           </label>
           <label class="cap-row" style="cursor:pointer; align-items:center; gap:10px;">
             <input type="checkbox" id="chk-bak-luts" checked style="accent-color:var(--crimson); width:16px; height:16px; flex-shrink:0;">
             <div class="cap-l" style="flex:1; min-width:0;">
-              <span class="cap-name">Color Grades &amp; LUTs</span>
+              <span class="cap-name set-lbl-row"><span class="set-ico ic-red" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l8 4.5v11L12 22l-8-4.5v-11L12 2z"/><path d="M12 22V11"/><path d="M20 6.5L12 11 4 6.5"/></svg></span><span>Color Grades &amp; LUTs</span></span>
               <span class="cap-sub" id="lbl-bak-lut-sub">All saved CV Grades (.cvgrade) &amp; imported .cube files</span>
             </div>
           </label>
           <label class="cap-row" style="cursor:pointer; align-items:center; gap:10px;">
             <input type="checkbox" id="chk-bak-workflows" checked style="accent-color:var(--crimson); width:16px; height:16px; flex-shrink:0;">
             <div class="cap-l" style="flex:1; min-width:0;">
-              <span class="cap-name">Workflows</span>
-              <span class="cap-sub">All saved Workflows with their preset routes, folders &amp; automation rules</span>
+              <span class="cap-name set-lbl-row"><span class="set-ico ic-purple" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="M9 6h6"/><path d="M6 9v3a6 6 0 0 0 6 6h3"/></svg></span><span>Workflows</span></span>
+              <span class="cap-sub" id="lbl-bak-wf-sub">All saved Workflows with their preset routes, folders &amp; automation rules</span>
             </div>
           </label>
           <label class="cap-row" style="cursor:pointer; align-items:center; gap:10px;">
             <input type="checkbox" id="chk-bak-custom-modules" checked style="accent-color:var(--crimson); width:16px; height:16px; flex-shrink:0;">
             <div class="cap-l" style="flex:1; min-width:0;">
-              <span class="cap-name">Custom Modules</span>
+              <span class="cap-name set-lbl-row"><span class="set-ico ic-red" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg></span><span>Custom Modules</span></span>
               <span class="cap-sub" id="lbl-bak-cm-sub">All installed sandboxed HTML custom modules</span>
             </div>
           </label>
         </div>
 
         <div style="display:flex; flex-wrap:wrap; gap:8px; padding-top:8px; border-top:1px solid var(--border);">
-          <input type="file" id="inp-vault-import-bundle" accept=".html,.htm,text/html,*/*" style="display:none;">
-          <button type="button" id="btn-vault-import-bundle" class="btn-sm" style="flex:1; min-width:120px; justify-content:center;">Import Backup</button>
+          <input type="file" id="inp-vault-import-bundle" accept=".json,.html,.htm,.cvgrade,.cube,application/json,text/html,*/*" multiple style="display:none;">
+          <button type="button" id="btn-vault-import-bundle" class="btn-sm" style="flex:1; min-width:120px; justify-content:center;">Import Backup / File</button>
           <button type="button" id="btn-vault-export-bundle" class="btn-sm" style="flex:1; min-width:120px; justify-content:center; border-color:rgba(16,185,129,0.5); background:var(--emerald-soft); color:var(--emerald);">Export Backup</button>
         </div>
       </section>
 
 
       <div class="about-foot">
-        Conversion Vault v2.2.11 · FFmpeg 8.1 Full-GPL · Native Photo Engine · 100% Offline
+        Conversion Vault v2.2.29 · FFmpeg 8.1 Full-GPL · Native Photo Engine · 100% Offline
       </div>
     </main>
 

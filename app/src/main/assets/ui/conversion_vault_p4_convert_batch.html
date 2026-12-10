@@ -615,32 +615,108 @@
     let pollTimer = null;
     let batchStartAt = null;
     let liveFilePct = 0;
+    let maxOverallPct = 0;
     let lastBatchJobsSnapshot = [];
     const fileStartAtMap = {};
     let batchFinished = false;
     const etaCache = {};
 
-    function computeStableEta(key, pct, elapsedSec) {
+    function computeStableEta(key, pct, elapsedSec, meta) {
       const k = String(key || 'cur');
-      if (!etaCache[k]) etaCache[k] = { emaSec: null, maxPct: 0, text: '' };
+      if (!etaCache[k]) etaCache[k] = { emaSec: null, maxPct: 0, text: '', samples: [] };
       const c = etaCache[k];
-      const effPct = Math.max(c.maxPct, Number(pct) || 0);
+      const m = meta || {};
+      const timeMs = Number(m.timeMs) || 0;
+      const durMs = Number(m.durationMs) || 0;
+      const spdNum = parseFloat(String(m.speedStr || '').replace(/x$/i, ''));
+      const exactPct = (durMs > 0 && timeMs > 0) ? Math.min(99.5, (timeMs / durMs) * 100) : (Number(pct) || 0);
+      const effPct = Math.max(c.maxPct, exactPct);
       c.maxPct = effPct;
-      if (effPct >= 0.15 && elapsedSec >= 1) {
-        const rawRem = Math.max(0, (elapsedSec / effPct) * (100 - effPct));
-        c.emaSec = (c.emaSec === null) ? rawRem : (c.emaSec * 0.68 + rawRem * 0.32);
+
+      const nowMs = Date.now();
+      if (durMs > 0 && timeMs > 0) {
+        const lastS = c.samples[c.samples.length - 1];
+        if (!lastS || (nowMs - lastS.w >= 400 && timeMs >= lastS.t)) {
+          c.samples.push({ w: nowMs, t: timeMs });
+          while (c.samples.length > 2 && (nowMs - c.samples[0].w > 7000)) c.samples.shift();
+        }
+      }
+
+      let rawRem = null;
+      if (durMs > 0 && timeMs > 0 && (effPct >= 1.8 || (timeMs >= 1500 && elapsedSec >= 2))) {
+        const remMediaSec = Math.max(0, (durMs - timeMs) / 1000);
+        let winSpeed = 0;
+        if (c.samples.length >= 2) {
+          const first = c.samples[0];
+          const last = c.samples[c.samples.length - 1];
+          const dW = (last.w - first.w) / 1000;
+          const dT = (last.t - first.t) / 1000;
+          if (dW >= 1.8 && dT > 0.05) winSpeed = dT / dW;
+        }
+        const validFfmpegSpd = (Number.isFinite(spdNum) && spdNum > 0.01) ? spdNum : 0;
+        const effSpeed = (winSpeed > 0.01 && validFfmpegSpd > 0)
+          ? (winSpeed * 0.6 + validFfmpegSpd * 0.4)
+          : (winSpeed > 0.01 ? winSpeed : validFfmpegSpd);
+        if (effSpeed > 0.01) {
+          c.effSpeed = effSpeed;
+          rawRem = remMediaSec / effSpeed;
+        } else if (elapsedSec >= 2 && effPct > 0) {
+          rawRem = Math.max(0, (elapsedSec / effPct) * (100 - effPct));
+        }
+      } else if (!durMs && effPct >= 1.5 && elapsedSec >= 2) {
+        rawRem = Math.max(0, (elapsedSec / effPct) * (100 - effPct));
+      }
+
+      if (rawRem !== null && Number.isFinite(rawRem)) {
+        if (c.emaSec === null) {
+          c.emaSec = rawRem;
+        } else {
+          const alpha = rawRem > c.emaSec ? 0.52 : 0.25;
+          c.emaSec = c.emaSec * (1 - alpha) + rawRem * alpha;
+        }
         c.text = 'ETA ' + fmtClock(Math.round(c.emaSec));
       }
-      return c.text || 'Calculating ETA...';
+      return c.text || 'Estimating ETA...';
     }
 
+    function classifyBatchJobKind(j) {
+      const cmd = String((j && j.commandArgs) || '');
+      if (cmd.startsWith('NATIVE_PHOTO:')) return 'image';
+      if (cmd.includes('-c copy') || (cmd.includes('-c:v copy') && cmd.includes('-c:a copy'))) return 'copy';
+      const mt = inferMediaType(j).toLowerCase();
+      if (mt === 'image') return 'image';
+      if (mt === 'audio') return 'audio';
+      const pm = String((j && j.pipelineMode) || '');
+      const isSw = pm.includes('SW Enc') || cmd.includes('libx264') || cmd.includes('libx265') || cmd.includes('libsvtav1') || cmd.includes('libvpx');
+      const isHw = pm.includes('HW Enc') || cmd.includes('_mediacodec');
+      return (isHw && !isSw) ? 'video_hw' : 'video_sw';
+    }
+    function estimateJobDurationSec(j) {
+      const dMs = Number(j && j.durationMs) || (j && window.__cvLiveDurMs && window.__cvLiveDurMs[j.id]) || 0;
+      if (dMs > 0) return dMs / 1000;
+      const mb = Math.max(0.1, (Number(j && j.inputSizeBytes) || 0) / 1048576);
+      const kind = classifyBatchJobKind(j);
+      if (kind === 'audio') return Math.max(5, mb * 40);
+      if (kind === 'image') return 0.7;
+      return Math.max(3, mb * 1.1);
+    }
+    function computeJobWorkWeight(j) {
+      const kind = classifyBatchJobKind(j);
+      const mb = Math.max(0.1, (Number(j && j.inputSizeBytes) || 0) / 1048576);
+      if (kind === 'image') return 2;
+      if (kind === 'copy') return Math.max(2, mb / 25);
+      const dur = estimateJobDurationSec(j);
+      if (kind === 'audio') return Math.max(2, dur / 20);
+      if (kind === 'video_hw') return Math.max(5, dur * 1.0);
+      return Math.max(8, dur * 2.6);
+    }
     function computeWeightedBatchPct(jobs, curJobId, curPctOverride) {
       if (!Array.isArray(jobs) || jobs.length === 0) return 0;
       let totalW = 0;
       let doneW = 0;
       jobs.forEach(j => {
         if (!j) return;
-        const w = (Number(j.inputSizeBytes) > 0) ? Number(j.inputSizeBytes) : 1000000;
+        const w = computeJobWorkWeight(j);
         totalW += w;
         const st = String(j.status || '').toUpperCase();
         if (st === 'DONE' || st === 'FAILED' || st === 'CANCELLED') {
@@ -654,6 +730,101 @@
       });
       if (totalW <= 0) return 0;
       return Math.max(0, Math.min(99.5, (doneW / totalW) * 100));
+    }
+    const batchOverallEtaState = { emaSec: null, lastQueuedCount: -1, text: '' };
+    function computeBatchOverallEta(jobs, curJobId, ovFloatPct, ovElapsedSec) {
+      if (!Array.isArray(jobs) || jobs.length === 0) return 'Estimating ETA...';
+      // 1. Gather observed real throughput (mediaSec / wallSec) from running & completed jobs in this batch
+      const obsSpeed = { video_sw: [], video_hw: [], audio: [], imageSec: [] };
+      let activeRemSec = null;
+      let queuedCount = 0;
+      let hasRunning = false;
+
+      jobs.forEach(j => {
+        if (!j) return;
+        const st = String(j.status || '').toUpperCase();
+        const kind = classifyBatchJobKind(j);
+        if (st === 'RUNNING') {
+          hasRunning = true;
+          const fc = etaCache['file_' + j.id];
+          if (fc && fc.effSpeed > 0.01) {
+            if (kind === 'video_sw' || kind === 'video_hw' || kind === 'audio') obsSpeed[kind].push(fc.effSpeed);
+          } else {
+            const sp = parseFloat(String(j.speed || '').replace(/x$/i, ''));
+            if (Number.isFinite(sp) && sp > 0.01 && (kind === 'video_sw' || kind === 'video_hw' || kind === 'audio')) {
+              obsSpeed[kind].push(sp);
+            }
+          }
+          if (fc && fc.emaSec !== null && Number.isFinite(fc.emaSec)) {
+            activeRemSec = fc.emaSec;
+          } else {
+            const p = Math.max(0, Math.min(99, (String(j.id) === String(curJobId) ? liveFilePct : (Number(j.progressPct) || 0))));
+            const fStart = fileStartAtMap[j.id] || Date.now();
+            const fElap = Math.max(0, (Date.now() - fStart) / 1000);
+            if (p >= 2 && fElap >= 2) activeRemSec = (fElap / p) * (100 - p);
+          }
+        } else if (st === 'DONE') {
+          const sp = parseFloat(String(j.speed || '').replace(/x$/i, ''));
+          if (Number.isFinite(sp) && sp > 0.01 && (kind === 'video_sw' || kind === 'video_hw' || kind === 'audio')) {
+            obsSpeed[kind].push(sp);
+          } else if (kind === 'image' && j.updatedAt > j.createdAt) {
+            const dt = (j.updatedAt - j.createdAt) / 1000;
+            if (dt > 0.05 && dt < 20) obsSpeed.imageSec.push(dt);
+          }
+        } else if (st === 'QUEUED') {
+          queuedCount++;
+        }
+      });
+
+      const avgOr = (arr, fallback) => arr.length ? (arr.reduce((a, b) => a + b, 0) / arr.length) : fallback;
+      // Fallback speeds if a category hasn't been observed yet in this batch
+      const spVideoSw = avgOr(obsSpeed.video_sw, 0.35);
+      const spVideoHw = avgOr(obsSpeed.video_hw, 2.5);
+      const spAudio = avgOr(obsSpeed.audio, 90);
+      const secPerImg = avgOr(obsSpeed.imageSec, 0.7);
+
+      // 2. Sum remaining time of every QUEUED file still waiting to be converted
+      let queuedRemSec = 0;
+      jobs.forEach(j => {
+        if (!j || String(j.status || '').toUpperCase() !== 'QUEUED') return;
+        const kind = classifyBatchJobKind(j);
+        const mb = Math.max(0.1, (Number(j.inputSizeBytes) || 0) / 1048576);
+        if (kind === 'image') {
+          queuedRemSec += secPerImg;
+        } else if (kind === 'copy') {
+          queuedRemSec += Math.max(0.3, mb / 150);
+        } else if (kind === 'audio') {
+          queuedRemSec += Math.max(0.3, estimateJobDurationSec(j) / Math.max(5, spAudio));
+        } else if (kind === 'video_hw') {
+          queuedRemSec += Math.max(1.0, estimateJobDurationSec(j) / Math.max(0.25, spVideoHw));
+        } else {
+          queuedRemSec += Math.max(1.5, estimateJobDurationSec(j) / Math.max(0.05, spVideoSw));
+        }
+      });
+
+      // 3. Combine active file remaining + all queued files remaining
+      let rawTotalRem = null;
+      if (activeRemSec !== null) {
+        rawTotalRem = Math.max(0, activeRemSec) + queuedRemSec;
+      } else if (!hasRunning && queuedCount > 0) {
+        rawTotalRem = queuedRemSec;
+      } else if (ovFloatPct >= 2.0 && ovElapsedSec >= 3) {
+        rawTotalRem = Math.max(0, (ovElapsedSec / ovFloatPct) * (100 - ovFloatPct));
+      }
+
+      if (rawTotalRem !== null && Number.isFinite(rawTotalRem)) {
+        // If queued count changed (file finished/cancelled), snap faster so user sees immediate response
+        const countChanged = (batchOverallEtaState.lastQueuedCount !== -1 && batchOverallEtaState.lastQueuedCount !== queuedCount);
+        batchOverallEtaState.lastQueuedCount = queuedCount;
+        if (batchOverallEtaState.emaSec === null || countChanged) {
+          batchOverallEtaState.emaSec = rawTotalRem;
+        } else {
+          const alpha = rawTotalRem > batchOverallEtaState.emaSec ? 0.45 : 0.22;
+          batchOverallEtaState.emaSec = batchOverallEtaState.emaSec * (1 - alpha) + rawTotalRem * alpha;
+        }
+        batchOverallEtaState.text = 'ETA ' + fmtClock(Math.round(batchOverallEtaState.emaSec));
+      }
+      return batchOverallEtaState.text || 'Estimating ETA...';
     }
 
     const OLED_CIRC = 578.05;
@@ -897,7 +1068,7 @@
         else if (st === 'CANCELLED') etaEl.textContent = 'Stopped';
         else if (st === 'QUEUED') etaEl.textContent = 'Queued · Waiting in background';
         else {
-          etaEl.textContent = computeStableEta('file_' + (j.id || activeJobId), pct, elapsedSec);
+          etaEl.textContent = computeStableEta('file_' + (j.id || activeJobId), pct, elapsedSec, { timeMs: (window.__cvLiveTimeMs && window.__cvLiveTimeMs[j.id]) || 0, durationMs: Number(j.durationMs) || 0, speedStr: j.speed || '' });
         }
       }
 
@@ -1103,7 +1274,9 @@
           batchStartAt = Date.now();
         }
         const overallFloatPct = allDone ? 100 : (batchIsWaitingInQueue ? 0 : computeWeightedBatchPct(batchJobs, activeJobId, liveFilePct));
-        const overallPct = allDone ? 100 : Math.max(0, Math.min(99, Math.round(overallFloatPct)));
+        const rawOverallPct = allDone ? 100 : Math.max(0, Math.min(99, Math.round(overallFloatPct)));
+        maxOverallPct = allDone ? 100 : Math.max(maxOverallPct, rawOverallPct);
+        const overallPct = allDone ? 100 : Math.min(99, maxOverallPct);
         const overallElapsedSec = (batchStartAt === null || batchIsWaitingInQueue) ? 0 : Math.max(0, Math.floor((Date.now() - batchStartAt) / 1000));
 
         const ovHero = document.getElementById('batch-overall-hero');
@@ -1141,7 +1314,7 @@
         if (ovEta) {
           if (allDone) ovEta.textContent = 'Completed ✓';
           else if (batchIsWaitingInQueue) ovEta.textContent = 'Queued · Waiting in background';
-          else ovEta.textContent = computeStableEta('overall_batch', overallFloatPct, overallElapsedSec);
+          else ovEta.textContent = computeBatchOverallEta(batchJobs, activeJobId, overallFloatPct, overallElapsedSec);
         }
         if (nowEye) nowEye.textContent = allDone ? '✓ LAST CONVERTED FILE' : ('▶ NOW CONVERTING (FILE ' + curPos + ' OF ' + total + ')');
         if (nowIdx) nowIdx.textContent = allDone ? (total + ' / ' + total) : ('#' + curPos + ' of ' + total);
@@ -1335,8 +1508,9 @@
       }
       if (ev.type === 'job_progress' && ev.jobId && (!activeJobId || String(ev.jobId) === String(activeJobId))) {
         activeJobId = String(ev.jobId);
-        const pct = Math.max(0, Math.min(99, parseInt(ev.progress, 10) || 0));
-        if (pct > 0) lastKnownPctMap[activeJobId] = Math.max(lastKnownPctMap[activeJobId] || 0, pct);
+        const rawPct = Math.max(0, Math.min(99, parseInt(ev.progress, 10) || 0));
+        const pct = Math.max(lastKnownPctMap[activeJobId] || 0, rawPct);
+        lastKnownPctMap[activeJobId] = pct;
         const pctEl = document.getElementById('pit-pct');
         const fillEl = document.getElementById('master-fill');
         const spdEl = document.getElementById('tele-speed');
@@ -1349,7 +1523,8 @@
         if (fillEl) fillEl.style.width = Math.max(3, pct) + '%';
         if (lastBatchJobsSnapshot.length > 0 && !batchFinished) {
           const ovFloat = computeWeightedBatchPct(lastBatchJobsSnapshot, activeJobId, pct);
-          const ovInt = Math.max(0, Math.min(99, Math.round(ovFloat)));
+          maxOverallPct = Math.max(maxOverallPct, Math.max(0, Math.min(99, Math.round(ovFloat))));
+          const ovInt = maxOverallPct;
           const ovElapSec = Math.max(0, Math.floor((Date.now() - batchStartAt) / 1000));
           const ovPctEl = document.getElementById('overall-pct');
           const ovFillEl = document.getElementById('overall-fill');
@@ -1358,7 +1533,7 @@
           if (ovPctEl) ovPctEl.textContent = ovInt + '%';
           if (ovFillEl) ovFillEl.style.width = Math.max(2, ovInt) + '%';
           if (ovElapEl) ovElapEl.textContent = 'Elapsed ' + fmtClock(ovElapSec);
-          if (ovEtaEl) ovEtaEl.textContent = computeStableEta('overall_batch', ovFloat, ovElapSec);
+          if (ovEtaEl) ovEtaEl.textContent = computeBatchOverallEta(lastBatchJobsSnapshot, activeJobId, ovFloat, ovElapSec);
         }
         const qBox = document.getElementById('queue-wait-banner');
         if (qBox) qBox.classList.add('hidden');
@@ -1393,7 +1568,7 @@
         const elapEl = document.getElementById('pit-elapsed');
         if (elapEl) elapEl.textContent = 'Elapsed ' + fmtClock(fElap);
         if (etaEl) {
-          etaEl.textContent = computeStableEta('file_' + activeJobId, pct, fElap);
+          etaEl.textContent = computeStableEta('file_' + activeJobId, pct, fElap, { timeMs: Number(ev.timeMs) || 0, durationMs: Number(ev.durationMs) || (lastJob && Number(lastJob.durationMs)) || 0, speedStr: ev.speed || '' });
         }
         renderBatchQueue();
         return;

@@ -1052,18 +1052,31 @@ class AndroidBridge(
         val rawBase = req.optString("outputBaseName", "").trim()
         val baseName = if (rawBase.isNotBlank()) rawBase else (inFile.nameWithoutExtension + suffixStr)
         val ext = req.optString("outputExt", inFile.extension).ifBlank { "mp4" }
-        val outFile = VaultStorageManager.resolveNonConflictingFile(outDir, baseName, ext)
+        val conflictPolicy = req.optString("conflictPolicy", "rename").lowercase(Locale.US)
+        val directOut = File(outDir, "$baseName.$ext")
+        if (conflictPolicy == "skip" && directOut.exists()) {
+            return JSONObject().put("ok", false).put("error", "Skipped existing file: ${directOut.name}").toString()
+        }
+        val outFile = if (conflictPolicy == "overwrite" || conflictPolicy == "skip") directOut
+        else VaultStorageManager.resolveNonConflictingFile(outDir, baseName, ext)
 
         val templateArgs = req.optString("commandArgs", "-y -i {INPUT} -c copy {OUTPUT}")
+        if (module == "Custom_Modules") {
+            val blocked = checkUnsafeCustomCommand(templateArgs)
+            if (blocked != null) return JSONObject().put("ok", false).put("error", "Security Guard: $blocked").toString()
+        }
         val isNativePhotoCmd = templateArgs.trim().startsWith("NATIVE_PHOTO:")
         val defThreads = prefs.getString("default_threads", "8") ?: "8"
         val logLvl = prefs.getString("log_level", "info") ?: "info"
         val logPrefix = if (!isNativePhotoCmd && !templateArgs.contains("-loglevel")) "-loglevel $logLvl -stats " else ""
         val threadsPrefix = logPrefix + (if (!isNativePhotoCmd && defThreads.toIntOrNull() != null && !templateArgs.contains("-threads")) "-threads $defThreads " else "")
+        val adjustedTemplate = if (conflictPolicy == "skip" && !isNativePhotoCmd) {
+            templateArgs.replace(Regex("(^|\\s)-y(\\s|$)"), "$1-n$2")
+        } else templateArgs
         val resolvedArgs = if (isNativePhotoCmd) {
-            templateArgs.trim()
+            adjustedTemplate.trim()
         } else {
-            (threadsPrefix + templateArgs)
+            (threadsPrefix + adjustedTemplate)
                 .replace("{INPUT}", "\"${inFile.absolutePath}\"")
                 .replace("{OUTPUT}", "\"${outFile.absolutePath}\"")
         }
@@ -1087,8 +1100,9 @@ class AndroidBridge(
         val presetCfg = req.optString("presetCfg", "").trim()
         if (presetName.isNotBlank() || presetCfg.isNotBlank()) {
             jobPresetsPrefs.edit().apply {
+                val cachedCfg = if (presetCfg.isNotBlank()) cacheGradeSnapshotForJob(id, presetCfg) else ""
                 if (presetName.isNotBlank()) putString(id, presetName)
-                if (presetCfg.isNotBlank()) putString("cfg_$id", presetCfg)
+                if (cachedCfg.isNotBlank()) putString("cfg_$id", cachedCfg)
             }.apply()
         }
         runBlocking { db.jobDao().upsertJob(entity) }
@@ -1117,15 +1131,29 @@ class AndroidBridge(
 
 
     private fun checkUnsafeCustomCommand(cmd: String): String? {
+        if (cmd.isBlank()) return "Empty command"
         if (cmd.length > 1600) return "Custom command too long"
-        if (Regex("\\b(https?|ftps?|rtmps?|rtsp|tcp|udp|srt|smb|sftp)://", RegexOption.IGNORE_CASE).containsMatchIn(cmd)) {
+        if (cmd.contains('\u0000')) return "Null byte blocked"
+        if (Regex("\\b(https?|ftps?|wss?|rtmps?|rtsp|tcp|udp|srt|smb|sftp|gopher|tls|ssl|mmsh?|rtmpt|hls\\+http|concat:http)://", RegexOption.IGNORE_CASE).containsMatchIn(cmd)) {
             return "Network URLs are blocked in offline custom modules"
         }
-        if (Regex("[;`$\\r\\n]|&&|\\|\\||\\$\\(").containsMatchIn(cmd)) {
+        if (Regex("[;`$\\r\\n]|&&|\\|\\||\\$\\(|>>|<<").containsMatchIn(cmd)) {
             return "Shell chaining characters are blocked"
         }
-        if (Regex("(^|\\s)-(filter_script|filter_complex_script|protocol_whitelist)(\\s|$)", RegexOption.IGNORE_CASE).containsMatchIn(cmd)) {
+        if (Regex("(^|\\s)-(filter_script|filter_complex_script|passlogfile|sdp_file|progress|protocol_whitelist|f\\s+tee)(\\s|$)", RegexOption.IGNORE_CASE).containsMatchIn(cmd)) {
             return "Restricted FFmpeg flag blocked"
+        }
+        if (Regex("(^|[\\\\/])\\.\\.([\\\\/]|$)").containsMatchIn(cmd)) {
+            return "Path traversal is blocked in custom commands"
+        }
+        val strippedLuts = cmd
+            .replace(File(context.filesDir, "luts").absolutePath, "")
+            .replace(File(context.cacheDir, "cvgrade_cubes").absolutePath, "")
+        if (Regex("(^|\\s|=)[\"']?/(storage|sdcard|data|system|proc|etc|mnt|dev|root|sys|vendor)/", RegexOption.IGNORE_CASE).containsMatchIn(strippedLuts)) {
+            return "Hardcoded system/storage paths are blocked (use {INPUT} and {OUTPUT})"
+        }
+        if (Regex("(<\\s*script\\b|javascript\\s*:|AndroidBridge\\.)", RegexOption.IGNORE_CASE).containsMatchIn(cmd)) {
+            return "Unsafe script pattern blocked"
         }
         return null
     }
@@ -1170,13 +1198,24 @@ class AndroidBridge(
                 val rawBase = req.optString("outputBaseName", "").trim()
                 val baseName = if (rawBase.isNotBlank()) rawBase else (inFile.nameWithoutExtension + suffixStr)
                 val ext = req.optString("outputExt", inFile.extension).ifBlank { "mp4" }
+                val conflictPolicy = req.optString("conflictPolicy", "rename").lowercase(Locale.US)
+                val directOut = File(outDir, "$baseName.$ext")
+                if (conflictPolicy == "skip" && (directOut.exists() || directOut.absolutePath in reservedPaths)) {
+                    continue
+                }
 
                 // Prevent two jobs in the same batch from colliding on the same outputPath before files exist
-                var outFile = VaultStorageManager.resolveNonConflictingFile(outDir, baseName, ext)
-                var suffixIdx = 1
-                while (outFile.absolutePath in reservedPaths) {
-                    outFile = File(outDir, "${baseName}_${suffixIdx}.${ext}")
-                    suffixIdx++
+                var outFile = if (conflictPolicy == "overwrite" || conflictPolicy == "skip") {
+                    directOut
+                } else {
+                    VaultStorageManager.resolveNonConflictingFile(outDir, baseName, ext)
+                }
+                if (conflictPolicy == "rename") {
+                    var suffixIdx = 1
+                    while (outFile.absolutePath in reservedPaths) {
+                        outFile = File(outDir, "${baseName}_${suffixIdx}.${ext}")
+                        suffixIdx++
+                    }
                 }
                 reservedPaths.add(outFile.absolutePath)
 
@@ -1188,10 +1227,13 @@ class AndroidBridge(
                 val isNativePhotoCmd = templateArgs.trim().startsWith("NATIVE_PHOTO:")
                 val logPrefix = if (!isNativePhotoCmd && !templateArgs.contains("-loglevel")) "-loglevel $logLvl -stats " else ""
                 val threadsPrefix = logPrefix + (if (!isNativePhotoCmd && defThreads.toIntOrNull() != null && !templateArgs.contains("-threads")) "-threads $defThreads " else "")
+                val adjustedTemplate = if (conflictPolicy == "skip" && !isNativePhotoCmd) {
+                    templateArgs.replace(Regex("(^|\\s)-y(\\s|$)"), "$1-n$2")
+                } else templateArgs
                 val resolvedArgs = if (isNativePhotoCmd) {
-                    templateArgs.trim()
+                    adjustedTemplate.trim()
                 } else {
-                    (threadsPrefix + templateArgs)
+                    (threadsPrefix + adjustedTemplate)
                         .replace("{INPUT}", "\"${inFile.absolutePath}\"")
                         .replace("{OUTPUT}", "\"${outFile.absolutePath}\"")
                 }
@@ -1203,8 +1245,9 @@ class AndroidBridge(
                 val presetCfg = req.optString("presetCfg", "").trim()
                 if (presetName.isNotBlank() || presetCfg.isNotBlank()) {
                     jobPresetsPrefs.edit().apply {
+                        val cachedCfg = if (presetCfg.isNotBlank()) cacheGradeSnapshotForJob(id, presetCfg) else ""
                         if (presetName.isNotBlank()) putString(id, presetName)
-                        if (presetCfg.isNotBlank()) putString("cfg_$id", presetCfg)
+                        if (cachedCfg.isNotBlank()) putString("cfg_$id", cachedCfg)
                     }.apply()
                 }
                 entities.add(
@@ -1900,13 +1943,48 @@ class AndroidBridge(
         }
     }
 
+    private fun exportPresetObjectsIndividually(items: List<JSONObject>): String {
+        if (items.isEmpty()) {
+            return JSONObject().put("ok", false).put("error", "No presets to export").toString()
+        }
+        val dir = VaultStorageManager.getModuleDir(context, "Presets")
+        var exported = 0
+        var lastFile: File? = null
+        items.forEachIndexed { idx, obj ->
+            val rawName = obj.optString("name", "").trim()
+            val safeBase = rawName
+                .replace(Regex("[^a-zA-Z0-9._-]+"), "_")
+                .trim('_')
+                .take(48)
+                .ifBlank { "preset_${idx + 1}" }
+            val target = VaultStorageManager.resolveNonConflictingFile(dir, safeBase, "json")
+            target.writeText(obj.toString(2))
+            exported++
+            lastFile = target
+        }
+        val outPath = if (exported == 1 && lastFile != null) lastFile!!.absolutePath else dir.absolutePath
+        return JSONObject()
+            .put("ok", true)
+            .put("count", exported)
+            .put("name", lastFile?.name ?: "")
+            .put("dir", dir.absolutePath)
+            .put("path", outPath)
+            .toString()
+    }
+
     @JavascriptInterface
     fun exportPresetsJson(): String {
-        val dir = VaultStorageManager.getModuleDir(context, "Presets")
-        val target = VaultStorageManager.resolveNonConflictingFile(dir, "conversion_vault_presets", "json")
-        val json = getPresets(false)
-        target.writeText(json)
-        return JSONObject().put("ok", true).put("path", target.absolutePath).toString()
+        return try {
+            val all = JSONArray(getPresets(false))
+            val items = mutableListOf<JSONObject>()
+            for (i in 0 until all.length()) {
+                val o = all.optJSONObject(i) ?: continue
+                items.add(o)
+            }
+            exportPresetObjectsIndividually(items)
+        } catch (t: Throwable) {
+            JSONObject().put("ok", false).put("error", t.message ?: "Export failed").toString()
+        }
     }
 
     @JavascriptInterface
@@ -1922,18 +2000,15 @@ class AndroidBridge(
                 return JSONObject().put("ok", false).put("error", "No presets selected").toString()
             }
             val all = JSONArray(getPresets(false))
-            val filtered = JSONArray()
+            val items = mutableListOf<JSONObject>()
             for (i in 0 until all.length()) {
                 val o = all.optJSONObject(i) ?: continue
-                if (wanted.contains(o.optString("id", ""))) filtered.put(o)
+                if (wanted.contains(o.optString("id", ""))) items.add(o)
             }
-            if (filtered.length() == 0) {
+            if (items.isEmpty()) {
                 return JSONObject().put("ok", false).put("error", "No matching presets found").toString()
             }
-            val dir = VaultStorageManager.getModuleDir(context, "Presets")
-            val target = VaultStorageManager.resolveNonConflictingFile(dir, "conversion_vault_selected_presets", "json")
-            target.writeText(filtered.toString(2))
-            JSONObject().put("ok", true).put("count", filtered.length()).put("path", target.absolutePath).toString()
+            exportPresetObjectsIndividually(items)
         } catch (t: Throwable) {
             JSONObject().put("ok", false).put("error", t.message ?: "Export failed").toString()
         }
@@ -1968,7 +2043,7 @@ class AndroidBridge(
             put("defaultSubfolderStyle", prefs.getString("default_subfolder_style", "none"))
             put("defaultSuffixRule", prefs.getString("default_suffix_rule", "_converted"))
             put("separateByType", prefs.getBoolean("separate_by_type", true))
-            put("defaultThreads", prefs.getString("default_threads", "8"))
+            put("defaultThreads", prefs.getString("default_threads", Runtime.getRuntime().availableProcessors().coerceAtLeast(2).toString()))
             val hwPrefVal = prefs.getString("hw_preference", "hw_fast") ?: "hw_fast"
             val defMode = if (hwPrefVal == "hw_fast") "hw" else "sw"
             put("hwPreference", hwPrefVal)
@@ -2872,7 +2947,7 @@ class AndroidBridge(
                             }
 
                             // Forensic Video Pass: Frozen / stuck frames + Black screen dropouts
-                            emitUiProgress("onIntegrityProgress", 64, "Forensic scan: frozen frames & blackouts...", file.name)
+                            emitUiProgress("onIntegrityProgress", 70, "Forensic scan: frozen frames & blackouts...", file.name)
                             val sFrz = FFmpegKit.execute("-nostdin -v info -i \"$safePath\" -map 0:v:0 -an -sn -dn -vf \"fps=10,freezedetect=n=0.005:d=1.5,blackdetect=d=1.5:pix_th=0.10\" -f null -")
                             val frzLogs = sFrz.allLogsAsString ?: ""
                             var curFStart: Double? = null
@@ -2996,7 +3071,7 @@ class AndroidBridge(
                             } else if (overallBitrate in 1L..32000L) {
                                 lowBitrateAudioMsg = "Very low bitrate (${overallBitrate / 1000} kbps)"
                             }
-                            emitUiProgress("onIntegrityProgress", 76, "Forensic scan: silence, clipping & stereo L/R...", file.name)
+                            emitUiProgress("onIntegrityProgress", 88, "Forensic scan: silence, clipping & stereo L/R...", file.name)
                             val sAF = FFmpegKit.execute("-nostdin -v info -i \"$safePath\" -map 0:a:0 -vn -sn -dn -af \"silencedetect=n=-50dB:d=2,volumedetect,astats=metadata=0:reset=0\" -f null -")
                             val afLogs = sAF.allLogsAsString ?: ""
                             var curSStart: Double? = null
@@ -3561,6 +3636,20 @@ class AndroidBridge(
     }
 
     @JavascriptInterface
+    fun exportCustomModuleJsonFile(baseName: String, content: String): String {
+        return try {
+            val safeBase = baseName.replace(Regex("[^a-zA-Z0-9_-]"), "_").ifBlank { "custom_module" }.take(48)
+            val dir = VaultStorageManager.getModuleDir(context, "CustomModules")
+            val target = VaultStorageManager.resolveNonConflictingFile(dir, safeBase, "json")
+            target.writeText(content)
+            try { MediaScannerConnection.scanFile(context, arrayOf(target.absolutePath), null, null) } catch (_: Throwable) {}
+            JSONObject().put("ok", true).put("path", target.absolutePath).put("name", target.name).toString()
+        } catch (t: Throwable) {
+            JSONObject().put("ok", false).put("error", "${t.javaClass.simpleName}: ${t.message}").toString()
+        }
+    }
+
+    @JavascriptInterface
     fun exportVaultBackupJson(baseName: String, content: String): String {
         return try {
             val safeBase = baseName.replace(Regex("[^a-zA-Z0-9_-]"), "_").ifBlank { "conversion_vault_backup" }.take(48)
@@ -3989,6 +4078,10 @@ class AndroidBridge(
                     val safeName = File(key.removePrefix("custom:")).name.replace(Regex("[^a-zA-Z0-9._-]"), "_")
                     File(File(lutRoot, "custom"), safeName)
                 }
+                key.startsWith("log_cache:") -> {
+                    val safeName = File(key.removePrefix("log_cache:")).name.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                    File(ConversionComparisonStore.getGradeCacheDir(context), safeName)
+                }
                 else -> return ""
             }
             if (!target.exists() || !target.isFile || target.length() <= 0L) return ""
@@ -4081,6 +4174,7 @@ class AndroidBridge(
             val target = when {
                 key.startsWith("generated:") -> File(File(lutRoot, "generated"), File(key.removePrefix("generated:")).name.replace(Regex("[^a-zA-Z0-9._-]"), "_"))
                 key.startsWith("custom:") -> File(File(lutRoot, "custom"), File(key.removePrefix("custom:")).name.replace(Regex("[^a-zA-Z0-9._-]"), "_"))
+                key.startsWith("log_cache:") -> File(ConversionComparisonStore.getGradeCacheDir(context), File(key.removePrefix("log_cache:")).name.replace(Regex("[^a-zA-Z0-9._-]"), "_"))
                 else -> File(resolveLutPath(key))
             }
             if (!target.exists() || !target.isFile || target.length() > 15 * 1024 * 1024) return ""
@@ -4090,6 +4184,106 @@ class AndroidBridge(
         }
     }
 
+
+    private fun cacheGradeSnapshotForJob(jobId: String, presetCfgJson: String): String {
+        if (presetCfgJson.isBlank()) return presetCfgJson
+        return try {
+            val obj = JSONObject(presetCfgJson)
+            val lutKey = obj.optString("lut", "").trim()
+            if (lutKey.isBlank() || lutKey == "none") return presetCfgJson
+            val existingCache = obj.optString("gradeCacheKey", "").trim()
+            if (existingCache.startsWith("log_cache:")) return presetCfgJson
+            val builtIns = setOf("sony_slog3", "sony_slog2", "apple_log", "dji_dlogm", "canon_clog3")
+            if (builtIns.contains(lutKey)) return presetCfgJson
+            val raw = readRawGradeContent(lutKey)
+            if (raw.isBlank() || raw.length > 15 * 1024 * 1024) return presetCfgJson
+            val cacheDir = ConversionComparisonStore.getGradeCacheDir(context)
+            val isCvGrade = parseCvGradeJson(raw) != null || lutKey.lowercase(Locale.US).endsWith(".cvgrade")
+            val ext = if (isCvGrade) "cvgrade" else "cube"
+            val safeJob = jobId.replace(Regex("[^a-zA-Z0-9_-]"), "_").take(28).ifBlank { "job" }
+            val baseStem = lutKey.substringAfter(':').substringBeforeLast('.').replace(Regex("[^a-zA-Z0-9_-]"), "_").take(36).ifBlank { "grade" }
+            val cacheFile = File(cacheDir, "${safeJob}_${baseStem}.$ext")
+            cacheFile.writeText(raw)
+            obj.put("gradeCacheKey", "log_cache:${cacheFile.name}")
+            obj.toString()
+        } catch (_: Throwable) {
+            presetCfgJson
+        }
+    }
+
+    private fun scanCubeTextSafety(cubeText: String): String? {
+        val norm = cubeText.replace("\r\n", "\n").replace("\r", "\n")
+        if (norm.contains('\u0000')) return "Null byte detected in .cube LUT"
+        val unsafeRx = Regex(
+            """(?i)(<\s*(script|iframe|object|embed|svg)\b|\bjavascript\s*:|\bdata\s*:\s*text/html|\bon(error|load|click|mouseover|focus|input|submit)\s*=|\beval\s*\(|\bnew\s+Function\s*\(|\bAndroidBridge\.|\b(https?|ftps?|wss?|rtmps?|rtsp|tcp|udp|srt|smb|sftp)://)"""
+        )
+        if (unsafeRx.containsMatchIn(norm)) return "Blocked unsafe script or network URL inside .cube file"
+        val lines = norm.split('\n')
+        if (lines.size > 300000) return ".cube LUT exceeds safe line count"
+        var hasSize = false
+        var dataTriplets = 0
+        val kwRx = Regex("""^(TITLE|DOMAIN_MIN|DOMAIN_MAX|LUT_1D_SIZE|LUT_3D_SIZE|LUT_1D_INPUT_RANGE|LUT_3D_INPUT_RANGE)\b""", RegexOption.IGNORE_CASE)
+        val numRx = Regex("""^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$""")
+        for (raw in lines) {
+            val line = raw.trim()
+            if (line.isEmpty() || line.startsWith("#")) continue
+            if (kwRx.containsMatchIn(line)) {
+                if (line.startsWith("LUT_3D_SIZE", ignoreCase = true)) {
+                    val sz = line.split(Regex("\\s+")).getOrNull(1)?.toIntOrNull() ?: 0
+                    if (sz < 2 || sz > 65) return "Invalid LUT_3D_SIZE ($sz)"
+                    hasSize = true
+                } else if (line.startsWith("LUT_1D_SIZE", ignoreCase = true)) {
+                    val sz = line.split(Regex("\\s+")).getOrNull(1)?.toIntOrNull() ?: 0
+                    if (sz < 2 || sz > 65536) return "Invalid LUT_1D_SIZE ($sz)"
+                    hasSize = true
+                }
+                continue
+            }
+            val parts = line.split(Regex("\\s+"))
+            if (parts.size != 3 || !numRx.matches(parts[0]) || !numRx.matches(parts[1]) || !numRx.matches(parts[2])) {
+                return "Invalid or unsafe non-numeric line in .cube LUT"
+            }
+            dataTriplets++
+        }
+        if (!hasSize || dataTriplets < 2) return "Missing LUT size or RGB data in .cube file"
+        return null
+    }
+
+    private fun scanGradeSafety(filename: String, content: String, isCvGrade: Boolean, cvGradeObj: JSONObject?): String? {
+        if (content.contains('\u0000')) return "Null byte detected in grade file"
+        if (Regex("(^|[\\\\/])\\.\\.([\\\\/]|$)").containsMatchIn(filename)) {
+            return "Path traversal blocked in filename"
+        }
+        val dangerousRx = Regex(
+            """(?i)(<\s*(script|iframe|object|embed|svg|frame)\b|\bjavascript\s*:|\bdata\s*:\s*text/html|\bon(error|load|click|mouseover|focus|input|submit)\s*=|\beval\s*\(|\bnew\s+Function\s*\(|\bdocument\.(cookie|write|location)\b|\bAndroidBridge\.|\b(https?|ftps?|wss?|rtmps?|rtsp|tcp|udp|srt|smb|sftp)://)"""
+        )
+        if (dangerousRx.containsMatchIn(content)) return "Blocked unsafe script, bridge, or network URL in grade file"
+        if (isCvGrade) {
+            if (Regex("""["'](__proto__|constructor|prototype)["']\s*:""").containsMatchIn(content)) {
+                return "Blocked prototype-pollution key in .cvgrade"
+            }
+            val obj = cvGradeObj ?: return "Invalid .cvgrade JSON structure"
+            val fx = obj.optJSONObject("fx")
+            if (fx != null) {
+                val keys = fx.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    val v = fx.optDouble(k, 0.0)
+                    if (v.isNaN() || v.isInfinite() || v < -20.0 || v > 20.0) {
+                        return "Out-of-range or non-finite FX parameter '$k'"
+                    }
+                }
+            }
+            val cube = obj.optString("cube", "")
+            if (cube.isNotBlank()) {
+                val cubeErr = scanCubeTextSafety(cube)
+                if (cubeErr != null) return cubeErr
+            }
+            return null
+        }
+        return scanCubeTextSafety(content)
+    }
+
     private fun writeLutToSubdir(subdir: String, prefix: String, filename: String, content: String): String {
         return try {
             if (content.length > 15 * 1024 * 1024) {
@@ -4097,6 +4291,10 @@ class AndroidBridge(
             }
             val cvGradeObj = parseCvGradeJson(content)
             val isCvGrade = cvGradeObj != null || filename.lowercase(Locale.US).endsWith(".cvgrade")
+            val secErr = scanGradeSafety(filename, content, isCvGrade, cvGradeObj)
+            if (secErr != null) {
+                return JSONObject().put("ok", false).put("error", "🛡️ Blocked unsafe grade file: $secErr").toString()
+            }
             if (isCvGrade) {
                 if (cvGradeObj == null) {
                     return JSONObject().put("ok", false).put("error", "Invalid .cvgrade JSON file").toString()
@@ -4332,16 +4530,22 @@ class AndroidBridge(
         }
     }
 
-    // === Sandboxed Offline HTML Custom Modules (replaces JSON custom modules) ===
+    // === Sandboxed Offline HTML & JSON Custom Modules ===
     private fun scanHtmlPluginSafety(html: String): String? {
+        if (html.isBlank()) return "Empty HTML file"
         if (html.length > 2 * 1024 * 1024) return "HTML plugin exceeds 2 MB limit"
+        if (html.contains('\u0000')) return "Null byte detected in HTML plugin"
         val checks = listOf(
             Regex("""(?i)(https?|ftps?|wss?)://""") to "External network URLs are blocked in offline HTML plugins",
-            Regex("""(?i)\b(fetch|XMLHttpRequest|WebSocket|sendBeacon|EventSource)\b""") to "Network APIs are blocked in offline HTML plugins",
-            Regex("""(?i)<\s*(iframe|object|embed|applet)\b""") to "Embedded frames/objects are blocked",
+            Regex("""(?i)\b(fetch|XMLHttpRequest|WebSocket|sendBeacon|EventSource|importScripts)\b""") to "Network APIs are blocked in offline HTML plugins",
+            Regex("""(?i)<\s*(iframe|object|embed|applet|frame|base)\b""") to "Embedded frames/objects are blocked",
             Regex("""(?i)<\s*script[^>]+\bsrc\s*=""") to "External script sources are blocked",
-            Regex("""(?i)\b(eval\s*\(|new\s+Function\s*\(|document\.write\s*\()""") to "Dynamic code execution (eval/Function/document.write) is blocked",
-            Regex("""(?i)\b(clearHistory|resetSettings|saveSettings|deletePreset|deleteAll)\b""") to "Restricted system bridge calls are blocked"
+            Regex("""(?i)<\s*link[^>]+\bhref\s*=""") to "External stylesheet/link sources are blocked",
+            Regex("""(?i)\bon[a-z]{2,20}\s*=""") to "Inline event handler attributes (on*=) are blocked",
+            Regex("""(?i)(\bjavascript\s*:|\bdata\s*:\s*text/html)""") to "Unsafe URI scheme (javascript:/data:text/html) is blocked",
+            Regex("""(?i)\b(eval\s*\(|new\s+Function\s*\(|document\.write(ln)?\s*\(|setTimeout\s*\(\s*["']|setInterval\s*\(\s*["'])""") to "Dynamic code execution is blocked",
+            Regex("""(?i)\b(window\.open\s*\(|top\.location|parent\.location|document\.cookie)""") to "Restricted browser navigation/cookie access is blocked",
+            Regex("""(?i)\b(clearHistory|resetSettings|saveSettings|deletePreset|deleteAll|deleteWorkflow|importCustomLutsBackupJson|saveCustomLut|deleteCustomLut|exportVaultBackup)\b""") to "Restricted system bridge calls are blocked"
         )
         for ((rx, msg) in checks) {
             if (rx.containsMatchIn(html)) return msg

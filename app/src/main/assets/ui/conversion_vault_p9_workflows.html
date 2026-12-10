@@ -815,26 +815,31 @@
       }
 
       function exportWorkflowsPayload(items, baseName) {
-        const jsonStr = JSON.stringify(items.length === 1 ? items[0] : items, null, 2);
-        if (window.AndroidBridge && typeof window.AndroidBridge.exportWorkflowJson === 'function') {
+        const list = Array.isArray(items) ? items : (items ? [items] : []);
+        if (!list.length) { toast('No workflows to export'); return; }
+        let exported = 0, lastName = '';
+        list.forEach((wf, idx) => {
+          const safeBase = String((wf && wf.name) || baseName || ('workflow_' + (idx + 1)))
+            .replace(/[^a-zA-Z0-9._-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 48) || ('workflow_' + (idx + 1));
+          const jsonStr = JSON.stringify(wf, null, 2);
+          if (window.AndroidBridge && typeof window.AndroidBridge.exportWorkflowJson === 'function') {
+            try {
+              const res = JSON.parse(window.AndroidBridge.exportWorkflowJson(safeBase, jsonStr) || '{}');
+              if (res && res.ok) { exported++; lastName = res.name || (safeBase + '.json'); return; }
+            } catch (_) {}
+          }
           try {
-            const res = JSON.parse(window.AndroidBridge.exportWorkflowJson(baseName || 'conversion_vault_workflows', jsonStr) || '{}');
-            if (res && res.ok) {
-              toast('Exported to Workflows/' + (res.name || 'workflow.json'));
-              return;
-            }
+            const blob = new Blob([jsonStr], { type: 'application/json' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = safeBase + '.json';
+            a.click();
+            exported++; lastName = safeBase + '.json';
           } catch (_) {}
-        }
-        try {
-          const blob = new Blob([jsonStr], { type: 'application/json' });
-          const a = document.createElement('a');
-          a.href = URL.createObjectURL(blob);
-          a.download = (baseName || 'workflow') + '.json';
-          a.click();
-          toast('Exported workflow JSON');
-        } catch (_) {
-          toast('Export failed');
-        }
+        });
+        if (exported === 1) toast('Exported → Workflows/' + lastName);
+        else if (exported > 1) toast('Exported ' + exported + ' workflows → Workflows/');
+        else toast('Export failed');
       }
 
       function useWorkflow(wf) {
