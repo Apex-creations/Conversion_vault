@@ -10,7 +10,7 @@
     :root, [data-theme="dark"] {
       --bg: #090d16; --surface: #0f1624; --card: #131c2e; --card-elev: #172236; --input: #0a0f1a;
       --border: #1e293b; --border-strong: #334155; --text: #f8fafc; --muted: #94a3b8;
-      --crimson: #38bdf8; --crimson-soft: rgba(56, 189, 248, 0.14); --crimson-hover: #0ea5e9;
+      --crimson: #db0a40; --crimson-soft: rgba(219, 10, 64, 0.14); --crimson-hover: #be0837;
       --gold: #fcd116; --gold-soft: rgba(252, 209, 22, 0.13);
       --emerald: #10b981; --emerald-soft: rgba(16, 185, 129, 0.14);
       --radius: 12px;
@@ -18,10 +18,10 @@
       --mono: 'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     }
     [data-theme="light"] {
-      --bg: #ffffff; --surface: #f8fafc; --card: #f1f5f9; --card-elev: #e2e8f0; --input: #ffffff;
-      --border: #e2e8f0; --border-strong: #cbd5e1; --text: #0f172a; --muted: #475569;
-      --crimson: #0284c7; --crimson-soft: rgba(2, 132, 199, 0.11); --crimson-hover: #0369a1;
-      --gold: #eab308; --gold-soft: rgba(234, 179, 8, 0.14);
+      --bg: #e6e4de; --surface: #eceae4; --card: #e0ddd6; --card-elev: #f1efe9; --input: #efede7;
+      --border: #d0cdc5; --border-strong: #b9b5ab; --text: #1c2026; --muted: #4e5662;
+      --crimson: #cf0a3c; --crimson-soft: rgba(207, 10, 60, 0.10); --crimson-hover: #b00833;
+      --gold: #d97706; --gold-soft: rgba(217, 119, 6, 0.13);
       --emerald: #059669; --emerald-soft: rgba(5, 150, 105, 0.12);
     }
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
@@ -88,7 +88,7 @@
     }
     [data-theme="light"] .hdr-pill-guide { color: #a16207; }
     .hdr-pill-reset {
-      border-color: var(--border-strong); background: var(--surface); color: var(--muted);
+      border-color: rgba(219, 10, 64, 0.42); background: var(--crimson-soft); color: #fda4af;
     }
     [data-theme="light"] .hdr-pill-reset { color: var(--crimson); }
     .btn-sm {
@@ -177,7 +177,7 @@
     #btn-hold-orig { min-width: 72px; }
     #btn-scrub-toggle { min-width: 74px; }
     .stage {
-      position: relative; width: 100%; height: clamp(164px, 24vh, 216px); flex: 0 0 auto;
+      position: relative; width: 100%; height: clamp(176px, 26vh, 232px); flex: 0 0 auto;
       background: #141820; border: 1px solid var(--border-strong); border-radius: 10px;
       overflow: hidden; display: flex; align-items: center; justify-content: center;
       contain: layout size style;
@@ -185,94 +185,12 @@
     .stage.active { background: #05070d; }
     .stage canvas { width: 100%; height: 100%; object-fit: contain; display: block; }
 
-    /* Adaptive Side-by-Side Layout for Portrait & Square Files (Locked Height, Zero Flicker) */
-    .pinned-top.is-portrait-layout .pv-shell {
-      display: grid;
-      grid-template-columns: auto minmax(0, 1fr);
-      grid-template-rows: auto auto minmax(0, 1fr);
-      column-gap: 10px;
-      row-gap: 6px;
-      height: 204px;
-      min-height: 204px;
-      max-height: 204px;
-      align-items: start;
-      overflow: hidden;
+    /* Comfortable Taller Stage for Portrait Files (Normal Vertical Layout, Locked & Flicker-Free) */
+    .pinned-top.is-portrait-stage .stage {
+      height: clamp(236px, 34vh, 292px);
     }
-    .pinned-top.is-portrait-layout .stage {
-      grid-column: 1;
-      grid-row: 1 / span 3;
-      width: auto;
-      height: 204px;
-      min-height: 204px;
-      max-height: 204px;
-      aspect-ratio: var(--pv-ar, 9 / 16);
-      max-width: 46vw;
-      min-width: 92px;
-      align-self: stretch;
-    }
-    .pinned-top.is-portrait-layout .pv-bar {
-      grid-column: 2;
-      grid-row: 1;
-      height: auto; min-height: 0; max-height: none;
-      flex-direction: column;
-      align-items: stretch;
-      justify-content: flex-start;
-      gap: 6px;
-      overflow: visible;
-    }
-    .pinned-top.is-portrait-layout #pv-status {
-      flex: 0 0 auto;
-      width: 100%;
-      font-size: 9.5px;
-      line-height: 1.25;
-    }
-    .pinned-top.is-portrait-layout .pv-acts {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 5px;
-      width: 100%;
-    }
-    .pinned-top.is-portrait-layout .pv-acts .btn-sm {
-      width: 100%;
-      height: 26px;
-      padding: 0 6px;
-    }
-    .pinned-top.is-portrait-layout #btn-hold-orig {
-      grid-column: 1 / -1;
-    }
-    .pinned-top.is-portrait-layout .pv-below-bar {
-      grid-column: 2;
-      grid-row: 2;
-      height: auto; min-height: 0; max-height: none;
-      flex-direction: column;
-      align-items: stretch;
-      gap: 5px;
-      overflow: visible;
-    }
-    .pinned-top.is-portrait-layout .undo-redo-grp {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 5px;
-      width: 100%;
-    }
-    .pinned-top.is-portrait-layout .btn-ur {
-      width: 100%;
-      height: 27px;
-      padding: 0 6px;
-      font-size: 10px;
-    }
-    .pinned-top.is-portrait-layout #btn-scrub-toggle {
-      width: 100%;
-      height: 26px !important;
-      padding: 0 8px !important;
-    }
-    .pinned-top.is-portrait-layout .scope-wrap {
-      grid-column: 2;
-      grid-row: 3;
-      height: 100%;
-      min-height: 0;
-      max-height: 54px;
-      align-self: stretch;
+    .pinned-top.is-square-stage .stage {
+      height: clamp(200px, 29vh, 256px);
     }
     .stage-empty { font-family: var(--mono); font-size: 11px; color: var(--muted); text-align: center; padding: 12px; }
     .ts-pill {
@@ -313,7 +231,7 @@
     }
     .cv-sb-thumb {
       position: absolute; left: 0; right: 0; top: 0; min-height: 34px; border-radius: 999px;
-      background: linear-gradient(180deg, #38bdf8 0%, #64748b 100%);
+      background: linear-gradient(180deg, var(--crimson) 0%, var(--gold) 100%);
       box-shadow: 0 0 8px rgba(219, 10, 64, 0.45); transition: filter 0.15s ease;
       cursor: grab; touch-action: none;
     }
@@ -339,7 +257,7 @@
     }
     .btn-pick {
       width: 100%; padding: 10px 12px; border-radius: 9px;
-      border: 1px solid rgba(56, 189, 248, 0.48); background: var(--crimson-soft); color: #7dd3fc;
+      border: 1px solid rgba(219, 10, 64, 0.55); background: var(--crimson-soft); color: #fda4af;
       font-family: var(--mono); font-size: 11.5px; font-weight: 800; cursor: pointer;
     }
     [data-theme="light"] .btn-pick { color: var(--crimson); }
@@ -363,7 +281,7 @@
       font-weight: 800; cursor: pointer; text-align: center; white-space: nowrap;
     }
     .tab-btn.active {
-      background: #0284c7; border-color: #38bdf8; color: #ffffff;
+      background: var(--crimson); border-color: var(--crimson); color: #ffffff;
       box-shadow: 0 2px 10px rgba(219, 10, 64, 0.35);
     }
     .tab-panel { display: none; flex-direction: column; gap: 10px; }
@@ -385,8 +303,8 @@
     .rst-btn:disabled { opacity: 0.35; cursor: not-allowed; }
     .confirm-acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
     .btn-danger {
-      height: 36px; padding: 0 14px; border-radius: 9px; border: 1px solid #38bdf8;
-      background: #0284c7; color: #ffffff; font-family: var(--mono); font-size: 11.5px; font-weight: 800; cursor: pointer;
+      height: 36px; padding: 0 14px; border-radius: 9px; border: 1px solid var(--crimson);
+      background: var(--crimson); color: #ffffff; font-family: var(--mono); font-size: 11.5px; font-weight: 800; cursor: pointer;
     }
     .cv-slider {
       position: relative;
@@ -678,8 +596,8 @@
       font-family: var(--mono); font-size: 11.5px;
     }
     .btn-gen {
-      height: 37px; padding: 0 13px; border-radius: 9px; border: 1px solid #38bdf8;
-      background: #0284c7; color: #ffffff; font-family: var(--mono); font-size: 11px; font-weight: 900;
+      height: 37px; padding: 0 13px; border-radius: 9px; border: 1px solid var(--crimson);
+      background: var(--crimson); color: #ffffff; font-family: var(--mono); font-size: 11px; font-weight: 900;
       cursor: pointer; white-space: nowrap; flex-shrink: 0;
     }
     .btn-exp {
@@ -3461,22 +3379,21 @@
         const stg = document.getElementById('pv-stage');
         if (!pinned || !stg || !w || !h) return;
         const ratio = w / h;
-        const isPortraitOrSquare = ratio < 1.05;
+        const isPortrait = ratio < 0.92;
+        const isSquare = !isPortrait && ratio < 1.08;
         pinned.classList.add('has-media');
-        pinned.classList.toggle('is-portrait-layout', isPortraitOrSquare);
-        const clampedAr = isPortraitOrSquare
-          ? Math.max(0.42, Math.min(1.05, ratio))
-          : Math.max(1.05, Math.min(2.6, ratio));
-        stg.style.setProperty('--pv-ar', clampedAr.toFixed(4));
-        if (isPortraitOrSquare) {
-          stg.style.height = '';
+        pinned.classList.toggle('is-portrait-stage', isPortrait);
+        pinned.classList.toggle('is-square-stage', isSquare);
+        const vh = window.innerHeight || 800;
+        let lockedH;
+        if (isPortrait) {
+          lockedH = Math.round(Math.max(236, Math.min(292, vh * 0.34)));
+        } else if (isSquare) {
+          lockedH = Math.round(Math.max(200, Math.min(256, vh * 0.29)));
         } else {
-          const shell = document.getElementById('pv-shell');
-          const availW = (shell && shell.clientWidth > 120) ? shell.clientWidth : (window.innerWidth - 24);
-          const vhCap = Math.min(216, Math.round((window.innerHeight || 800) * 0.25));
-          const lockedH = Math.round(Math.max(118, Math.min(vhCap, availW / clampedAr)));
-          stg.style.height = lockedH + 'px';
+          lockedH = Math.round(Math.max(176, Math.min(232, vh * 0.26)));
         }
+        stg.style.height = lockedH + 'px';
       }
 
       function applyImageToPreview() {

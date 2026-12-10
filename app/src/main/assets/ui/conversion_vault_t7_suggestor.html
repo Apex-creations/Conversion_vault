@@ -162,6 +162,79 @@
       transition:border-color 0.12s ease, color 0.12s ease;
     }
     .btn-test:hover{border-color:var(--gold);color:var(--gold-text);}
+    .btn-view{
+      flex:1;padding:7px 10px;border-radius:7px;
+      border:1px solid rgba(168,85,247,0.44);
+      background:rgba(168,85,247,0.12);color:#c084fc;
+      font-family:var(--mono);font-size:10.5px;font-weight:800;cursor:pointer;white-space:nowrap;text-align:center;
+      transition:background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+    }
+    .btn-view:hover{background:rgba(168,85,247,0.22);border-color:#a855f7;color:#e9d5ff;}
+    [data-theme="light"] .btn-view{color:#7e22ce;background:rgba(168,85,247,0.10);border-color:rgba(147,51,234,0.42);}
+    [data-theme="light"] .btn-view:hover{background:rgba(168,85,247,0.18);color:#581c87;}
+
+    .vp-backdrop{
+      position:fixed;inset:0;z-index:110;
+      background:rgba(5,8,15,0.80);
+      display:flex;justify-content:center;align-items:center;padding:14px;
+    }
+    .vp-sheet{
+      width:100%;max-width:440px;max-height:86vh;
+      background:var(--surface);border:1px solid var(--border-strong);border-radius:14px;
+      display:flex;flex-direction:column;overflow:hidden;
+      box-shadow:0 20px 50px rgba(0,0,0,0.60);
+    }
+    .vp-head{
+      display:flex;justify-content:space-between;align-items:center;gap:10px;
+      padding:12px 14px;border-bottom:1px solid var(--border-strong);background:var(--card);
+    }
+    .vp-title{font-size:14px;font-weight:800;color:var(--text);line-height:1.25;min-width:0;word-break:break-word;}
+    .vp-close{
+      width:28px;height:28px;border-radius:7px;border:1px solid var(--border-strong);
+      background:var(--card-elev);color:var(--muted);font-size:17px;font-weight:700;
+      cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;
+    }
+    .vp-close:hover{border-color:var(--crimson);color:var(--crimson);}
+    .vp-body{
+      padding:12px 14px;overflow-y:auto;display:flex;flex-direction:column;gap:10px;
+    }
+    .vp-hero{
+      background:var(--card);border:1px solid var(--border-strong);border-radius:10px;
+      padding:10px 11px;display:flex;flex-direction:column;gap:6px;
+    }
+    .vp-hero-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;}
+    .vp-cat-pill{
+      font-family:var(--mono);font-size:9.5px;font-weight:800;padding:2px 8px;border-radius:999px;
+      background:rgba(168,85,247,0.16);color:#c084fc;border:1px solid rgba(168,85,247,0.42);
+      text-transform:uppercase;letter-spacing:0.05em;
+    }
+    [data-theme="light"] .vp-cat-pill{color:#7e22ce;}
+    .vp-why{font-size:11.5px;color:var(--muted);line-height:1.45;}
+    .vp-table-wrap{
+      background:var(--card);border:1px solid var(--border-strong);border-radius:10px;overflow:hidden;
+    }
+    .cmp-table{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:10.5px;}
+    .cmp-table th{
+      text-align:left;padding:7px 9px;border-bottom:1px solid var(--border-strong);
+      color:var(--gold-text);font-size:9.5px;text-transform:uppercase;letter-spacing:0.05em;
+      background:var(--card-elev);
+    }
+    .cmp-table td{padding:6px 9px;border-bottom:1px solid var(--border);vertical-align:top;word-break:break-word;}
+    .cmp-table tr:last-child td{border-bottom:none;}
+    .cmp-k{color:var(--muted);font-weight:700;width:44%;}
+    .cmp-new{color:var(--text);font-weight:700;width:56%;}
+    .cmp-new.changed{color:var(--emerald);}
+    .vp-sec-row td{
+      background:rgba(168,85,247,0.09);color:#c084fc;font-size:9.5px;font-weight:800;
+      text-transform:uppercase;letter-spacing:0.06em;padding:5px 9px;
+      border-top:1px solid var(--border-strong);border-bottom:1px solid var(--border-strong);
+    }
+    [data-theme="light"] .vp-sec-row td{color:#7e22ce;background:rgba(168,85,247,0.08);}
+    .vp-foot{
+      display:flex;gap:8px;padding:10px 14px;border-top:1px solid var(--border-strong);background:var(--card);
+    }
+    .vp-foot .btn-use{flex:1.4;padding:8px 10px;}
+    .vp-foot .btn-save{flex:1;padding:8px 10px;}
 
     .hidden{display:none!important;}
     .rec-close-btn{padding:3px 8px;border-radius:6px;border:1px solid var(--border-strong);background:var(--card-elev);color:var(--muted);font-family:var(--mono);font-size:10px;font-weight:800;cursor:pointer;}
@@ -288,6 +361,21 @@
       </div>
     </main>
   </div>
+  <!-- View Preset Settings Modal -->
+  <div class="vp-backdrop hidden" id="view-preset-modal" role="dialog" aria-modal="true" aria-label="View Preset Settings">
+    <div class="vp-sheet">
+      <div class="vp-head">
+        <div class="vp-title" id="vp-title">View Preset</div>
+        <button type="button" id="btn-vp-close" class="vp-close" aria-label="Close">×</button>
+      </div>
+      <div class="vp-body" id="vp-body"></div>
+      <div class="vp-foot">
+        <button type="button" id="btn-vp-use" class="btn-use">Use Preset in Studio ↗</button>
+        <button type="button" id="btn-vp-save" class="btn-save">Save Preset</button>
+      </div>
+    </div>
+  </div>
+
   <div class="toast" id="toast">Ready</div>
   <script>
     let activeChoice = null;
@@ -680,8 +768,12 @@
             codec: codec,
             br: br,
             ar: ar,
-            ch: '2',
+            bitDepth: depth,
+            ch: /5\.1/i.test(combined) ? '6' : '2',
+            channels: /5\.1/i.test(combined) ? '5.1' : 'stereo',
             loudnorm: loudnorm,
+            af: loudnorm ? 'loudnorm' : 'none',
+            meta: scrub ? 'deep' : 'keep',
             metaPolicy: scrub ? 'deep' : 'keep'
           },
           testerPrefill: {
@@ -718,7 +810,10 @@
             presetName: rec.name,
             fmt: fmt,
             qual: qual,
-            scale: /1920px/i.test(s) ? '1920' : 'keep',
+            scale: 'original',
+            orient: 'auto',
+            colorSpace: 'srgb_444',
+            meta: scrub ? 'deep' : 'wipe',
             metaPolicy: scrub ? 'deep' : 'keep'
           },
           testerPrefill: {
@@ -760,15 +855,9 @@
 
       const is4k = /\b4k\b|2160p/i.test(combined);
       const is720 = /720p/i.test(combined);
-      const is1080v = /1080[×x]1920|9:16/i.test(combined);
-      const is1080_45 = /1080[×x]1350|4:5/i.test(combined);
-      const is1080sq = /1080[×x]1080|1:1/i.test(combined);
-      const is1080 = !is1080v && !is1080_45 && !is1080sq && /1080p/i.test(combined);
-      const scaleVal = (is1080v || is1080_45 || is1080sq || is1080) ? '1080' : (is720 ? '720' : (is4k ? '2160' : 'original'));
-      const is16x9 = /16:9/i.test(combined);
-      const is21x9 = /21:9/i.test(combined);
-      const aspectVal = is1080v ? '9:16' : (is1080_45 ? '4:5' : (is1080sq ? '1:1' : (is21x9 ? '21:9' : (is16x9 ? '16:9' : 'source'))));
-      const orientVal = /tv|car|projector|old_phone|baseline|reels|shorts|social/i.test(combined) ? 'auto' : 'keep';
+      const scaleVal = 'original';
+      const aspectVal = 'source';
+      const orientVal = 'auto';
       const is60 = /60fps|1080p60/i.test(combined);
       const is30 = !is60 && /30fps|720p30|1080p30/i.test(combined);
       const gop = /-g\s*1\b|Intra/i.test(s) ? '1' : (/-g\s*15\b/i.test(s) ? '15' : 'auto');
@@ -825,7 +914,7 @@
           gop: gop,
           bframes: bframes,
           refs: refs,
-          fps: is60 ? '60' : (is30 ? '30' : 'original'),
+          fps: 'original',
           fpsMode: fpsMode,
           scale: scaleVal,
           aspect: aspectVal,
@@ -1013,6 +1102,7 @@
             ${compatNote ? `<div class="compat-note" role="note"><span class="compat-note-ico" aria-hidden="true">⚠</span><span>${escHtml(compatNote)}</span></div>` : ''}
             <div class="rec-actions">
               <button type="button" class="btn-use" data-act="use" data-idx="${idx}">Use Preset in Studio ↗</button>
+              <button type="button" class="btn-view" data-act="view" data-idx="${idx}">View Preset</button>
               <button type="button" class="btn-save${isSaved ? ' is-saved' : ''}" data-act="save" data-idx="${idx}">${isSaved ? '✓ Saved Preset' : 'Save Preset'}</button>
               ${canTest ? `<button type="button" class="btn-test" data-act="test" data-idx="${idx}">Test Sample ↗</button>` : ''}
             </div>
@@ -1070,12 +1160,246 @@
           });
         }
         window.location.href = 'conversion_vault_p2_select.html?mode=preset';
+      } else if (act === 'view') {
+        openViewPresetModal(rec);
       } else if (act === 'save') {
         saveSuggestedPreset(rec, b);
       } else if (act === 'test') {
         openInSampleGenerator(rec);
       }
     });
+
+    let activeViewRec = null;
+
+    function openViewPresetModal(rec) {
+      if (!rec) return;
+      activeViewRec = rec;
+      const modal = document.getElementById('view-preset-modal');
+      const titleEl = document.getElementById('vp-title');
+      const bodyEl = document.getElementById('vp-body');
+      const btnSave = document.getElementById('btn-vp-save');
+      if (!modal || !bodyEl) return;
+
+      const parsed = parseRecSpec(rec);
+      const cfg = parsed.cfg || {};
+      const isSaved = savedNames.has(String(rec.name).trim().toLowerCase());
+
+      if (titleEl) titleEl.textContent = 'View Preset · ' + rec.name;
+      if (btnSave) {
+        btnSave.classList.toggle('is-saved', isSaved);
+        btnSave.textContent = isSaved ? '✓ Saved Preset' : 'Save Preset';
+      }
+
+      const rows = [];
+      const addSec = (label) => {
+        rows.push('<tr class="vp-sec-row"><td colspan="2">' + escHtml(label) + '</td></tr>');
+      };
+      const addRow = (k, v, accent) => {
+        if (v === undefined || v === null || v === '' || v === 'undefined') return;
+        rows.push('<tr><td class="cmp-k">' + escHtml(k) + '</td><td class="cmp-new' + (accent ? ' changed' : '') + '">' + escHtml(String(v)) + '</td></tr>');
+      };
+
+      const metaMap = {
+        wipe: 'Wipe EXIF / Tags',
+        deep: 'Deep Forensic Wipe (-map_metadata -1)',
+        gps: 'Strip GPS Only',
+        keep: 'Keep Original Metadata'
+      };
+      const orientMap = {
+        auto: 'Auto (Bake Rotation)',
+        keep: 'Keep As-Is',
+        '90cw': 'Rotate 90° CW',
+        '90ccw': 'Rotate 90° CCW',
+        '180': 'Rotate 180°',
+        hflip: 'Flip Horizontal',
+        vflip: 'Flip Vertical'
+      };
+      const codecLabelMap = {
+        libx264: 'H.264 / AVC (libx264)',
+        libx265: 'HEVC / H.265 (libx265)',
+        libsvtav1: 'AV1 (libsvtav1)',
+        'libvpx-vp9': 'VP9 (libvpx-vp9)',
+        copy: 'Stream Copy (No Re-encode)',
+        libopus: 'Opus (libopus)',
+        flac: 'FLAC (Lossless)',
+        libmp3lame: 'MP3 (libmp3lame)',
+        aac: 'AAC-LC (aac)',
+        ac3: 'Dolby Digital (ac3)',
+        pcm_s16le: 'PCM WAV (pcm_s16le)',
+        libwebp: 'WebP (libwebp)'
+      };
+      const pixMap = {
+        yuv420p: '8-bit 4:2:0 (yuv420p)',
+        yuv420p10le: '10-bit 4:2:0 (yuv420p10le)',
+        yuv422p: '8-bit 4:2:2 (yuv422p)'
+      };
+      const csMap = {
+        auto: 'Auto (Preserve Source)',
+        bt709_tv: 'Rec.709 (SDR TV / Web)',
+        bt2020_hdr: 'Rec.2020 (HDR)',
+        bt601_tv: 'Rec.601 (SD Legacy)',
+        srgb_444: 'sRGB 4:4:4 (Standard)'
+      };
+      const fitMap = {
+        crop: 'Fill & Center-Crop',
+        pad: 'Fit with Black Bars',
+        blur: 'Fit with Blurred BG'
+      };
+      const scaleRuleMap = {
+        adaptive: 'Adaptive (Short Edge)',
+        max_long: 'Cap Longest Side'
+      };
+      const resizePolicyMap = {
+        both: 'Scale Up & Down',
+        downscale: 'Downscale Only',
+        upscale: 'Upscale Only'
+      };
+      const subMap = {
+        strip: 'Strip Subtitles',
+        copy: 'Keep / Copy Subtitles',
+        burn: 'Burn-in Subtitles'
+      };
+
+      if (parsed.type === 'image') {
+        addSec('Core Output & Compression');
+        addRow('Media Category', 'Image', false);
+        addRow('Output Format', '.' + String(cfg.fmt || parsed.container || 'webp').toUpperCase(), true);
+        addRow('Encoder', codecLabelMap[parsed.codec] || parsed.codec || 'libwebp', false);
+        addRow('Quality', (cfg.fmt === 'png') ? 'Lossless (100%)' : ((cfg.qual != null ? cfg.qual : 85) + '%'), true);
+        addSec('Frame, Orientation & Color');
+        addRow('Resolution / Resize', cfg.scale === 'original' ? 'Original (Auto)' : (cfg.scale || 'Original (Auto)'), false);
+        addRow('Orientation', orientMap[cfg.orient] || cfg.orient || 'Auto (Bake Rotation)', false);
+        addRow('Color Space', csMap[cfg.colorSpace] || cfg.colorSpace || 'sRGB 4:4:4 (Standard)', false);
+        addSec('Privacy & Metadata');
+        addRow('Metadata Policy', metaMap[cfg.meta || cfg.metaPolicy] || cfg.meta || 'Wipe EXIF / Tags', false);
+      } else if (parsed.type === 'audio') {
+        addSec('Core Output & Encoding');
+        addRow('Media Category', 'Audio', false);
+        addRow('Output Format', '.' + String(cfg.fmt || parsed.container || 'opus').toUpperCase(), true);
+        addRow('Audio Codec', codecLabelMap[cfg.codec || parsed.codec] || cfg.codec || 'libopus', true);
+        addRow('Bitrate', cfg.br || parsed.crfOrBitrate || '192k', true);
+        addRow('Sample Rate', cfg.ar && cfg.ar !== 'keep' ? (Number(cfg.ar).toLocaleString() + ' Hz') : 'Original', false);
+        addRow('Bit Depth', cfg.bitDepth === 's24' ? '24-bit (s24)' : (cfg.bitDepth === 's16' ? '16-bit (s16)' : 'Auto'), false);
+        addRow('Channels', cfg.channels === '5.1' ? '5.1 Surround' : (cfg.channels === 'mono' ? 'Mono (1.0)' : 'Stereo (2.0)'), false);
+        addSec('Processing & Privacy');
+        addRow('Loudness Normalization', cfg.loudnorm ? 'EBU R128 (-14 LUFS)' : 'None (Original)', Boolean(cfg.loudnorm));
+        addRow('Audio Filter', (cfg.af && cfg.af !== 'none') ? cfg.af : 'None', false);
+        addRow('Metadata Policy', metaMap[cfg.meta || cfg.metaPolicy] || cfg.metaPolicy || 'Keep Original Metadata', false);
+      } else {
+        const isCopy = cfg.codec === 'copy';
+        addSec('Core Output & Video Codec');
+        addRow('Media Category', 'Video', false);
+        addRow('Container', '.' + String(cfg.container || 'mp4').toUpperCase(), true);
+        addRow('Video Codec', codecLabelMap[cfg.codec] || cfg.codec || 'H.264 / AVC (libx264)', true);
+        if (!isCopy) {
+          const rcLabel = cfg.rcMode === 'lossless'
+            ? 'Lossless (CRF 0)'
+            : (cfg.rcMode === 'crf_cap'
+              ? ('CRF + Bitrate Cap (' + (cfg.maxrate || 16) + ' Mbps)')
+              : 'CRF Constant Quality');
+          addRow('Rate Control', rcLabel, false);
+          addRow('Quality (CRF)', 'CRF ' + (cfg.crf != null ? cfg.crf : 19), true);
+          addRow('Encoder Preset', cfg.preset || 'fast', false);
+          addRow('Codec Profile', cfg.profile && cfg.profile !== 'auto' ? cfg.profile : 'Auto', false);
+          addRow('Codec Level', cfg.level && cfg.level !== 'auto' ? ('Level ' + cfg.level) : 'Auto', false);
+          addRow('Pixel Format', pixMap[cfg.pixfmt] || cfg.pixfmt || '8-bit 4:2:0 (yuv420p)', false);
+          addRow('Color Standard', csMap[cfg.colorSpace] || cfg.colorSpace || 'Auto (Preserve Source)', false);
+          addRow('Codec Tag', cfg.codecTag && cfg.codecTag !== 'auto' ? cfg.codecTag : 'Auto', false);
+        } else {
+          addRow('Mode', 'Lossless Remux (Zero Re-encoding)', true);
+        }
+        addRow('MP4 Faststart', cfg.faststart === 'faststart' ? 'Enabled (+faststart)' : 'Standard', false);
+
+        addSec('Frame, Aspect & Orientation');
+        addRow('Resolution', cfg.scale === 'original' ? 'Original (Auto)' : (cfg.scale || 'Original (Auto)'), false);
+        addRow('Aspect Ratio', cfg.aspect === 'source' ? 'Source (Auto)' : (cfg.aspect || 'Source (Auto)'), false);
+        addRow('Fit Mode', fitMap[cfg.fitMode] || cfg.fitMode || 'Fill & Center-Crop', false);
+        addRow('Orientation & Rotation', orientMap[cfg.orient] || cfg.orient || 'Auto (Bake Rotation)', false);
+        addRow('Scaling Style', scaleRuleMap[cfg.scaleRule] || cfg.scaleRule || 'Adaptive (Short Edge)', false);
+        addRow('Resize Policy', resizePolicyMap[cfg.resizePolicy] || cfg.resizePolicy || 'Scale Up & Down', false);
+        addRow('Frame Rate', cfg.fps === 'original' ? 'Original (Auto)' : (cfg.fps + ' fps'), false);
+        addRow('Frame Timing', String(cfg.fpsMode || 'cfr').toUpperCase() === 'VFR' ? 'VFR (Variable Frame Rate)' : 'CFR (Constant Frame Rate)', false);
+
+        if (!isCopy) {
+          addSec('Advanced Encoding & Playback');
+          addRow('GOP / Keyframes', cfg.gop === '1' ? 'All-Intra (-g 1)' : (cfg.gop && cfg.gop !== 'auto' ? (cfg.gop + ' frames') : 'Auto'), false);
+          addRow('B-Frames', cfg.bframes != null ? String(cfg.bframes) : '2', false);
+          addRow('Reference Frames', cfg.refs && cfg.refs !== 'auto' ? (cfg.refs + ' refs') : 'Auto', false);
+          addRow('Encoder Tune', cfg.tune && cfg.tune !== 'none' ? cfg.tune : 'None', false);
+          addRow('Video Filter', cfg.vfilter && cfg.vfilter !== 'none' ? cfg.vfilter : 'None', false);
+          addRow('Playback Speed', (cfg.speed || '1.0') + 'x' + ((cfg.speed || '1.0') === '1.0' ? ' (Normal)' : ''), false);
+          addRow('Trim Range', (cfg.trimStart || '00:00:00') + ' → ' + (cfg.trimEnd || 'End'), false);
+          addRow('Color Grade / LUT', (cfg.lut && cfg.lut !== 'none') ? String(cfg.lut) : 'None (Original Color)', false);
+        }
+
+        addSec('Audio, Subtitles & Privacy');
+        addRow('Audio Codec', codecLabelMap[cfg.audioCodec] || cfg.audioCodec || 'AAC-LC (aac)', false);
+        addRow('Audio Bitrate', cfg.audioBr || '192k', false);
+        addRow('Audio Sample Rate', cfg.audioAr ? (Number(cfg.audioAr).toLocaleString() + ' Hz') : '48,000 Hz', false);
+        addRow('Audio Channels', cfg.audioCh === '5.1' ? '5.1 Surround' : (cfg.audioCh === 'mono' ? 'Mono (1.0)' : 'Stereo (2.0)'), false);
+        addRow('Audio Normalization', cfg.audioNorm && cfg.audioNorm !== 'none' ? cfg.audioNorm : 'None', false);
+        addRow('Audio Gain', cfg.audioGain || '0dB', false);
+        addRow('Subtitles', subMap[cfg.subMode] || cfg.subMode || 'Strip Subtitles', false);
+        addRow('Metadata Policy', metaMap[cfg.meta] || cfg.meta || 'Wipe EXIF / Tags', false);
+      }
+
+      bodyEl.innerHTML = `
+        <div class="vp-hero">
+          <div class="vp-hero-top">
+            <span class="vp-cat-pill">${escHtml(parsed.category)} Preset</span>
+            <span style="font-family:var(--mono);font-size:10px;color:var(--muted);font-weight:700;">${escHtml(parsed.crfOrBitrate || '')}</span>
+          </div>
+          <div class="spec-pill">${escHtml(rec.spec || '')}</div>
+          <div class="vp-why">${escHtml(rec.why || '')}</div>
+        </div>
+        <div class="vp-table-wrap">
+          <table class="cmp-table">
+            <thead><tr><th>Setting</th><th>Configured Value</th></tr></thead>
+            <tbody>${rows.join('')}</tbody>
+          </table>
+        </div>
+      `;
+
+      modal.classList.remove('hidden');
+    }
+
+    const vpModal = document.getElementById('view-preset-modal');
+    const btnVpClose = document.getElementById('btn-vp-close');
+    const btnVpUse = document.getElementById('btn-vp-use');
+    const btnVpSave = document.getElementById('btn-vp-save');
+    if (btnVpClose && vpModal) {
+      btnVpClose.addEventListener('click', () => vpModal.classList.add('hidden'));
+      vpModal.addEventListener('click', (e) => {
+        if (e.target === vpModal) vpModal.classList.add('hidden');
+      });
+    }
+    if (btnVpUse) {
+      btnVpUse.addEventListener('click', () => {
+        if (!activeViewRec) return;
+        const parsed = parseRecSpec(activeViewRec);
+        if (window.VaultPresets) {
+          window.VaultPresets.setPendingPreset({
+            source: 'suggestor',
+            name: activeViewRec.name,
+            cat: parsed.type,
+            category: parsed.category,
+            container: parsed.container,
+            codec: parsed.codec,
+            crfOrBitrate: parsed.crfOrBitrate,
+            specs: activeViewRec.spec,
+            cfg: parsed.cfg
+          });
+        }
+        window.location.href = 'conversion_vault_p2_select.html?mode=preset';
+      });
+    }
+    if (btnVpSave) {
+      btnVpSave.addEventListener('click', () => {
+        if (!activeViewRec) return;
+        saveSuggestedPreset(activeViewRec, btnVpSave);
+        render(false);
+      });
+    }
 
     document.getElementById('btn-back').addEventListener('click', () => {
       window.location.href = 'conversion_vault_p1_home.html';

@@ -96,8 +96,69 @@
       padding: 5px 11px; border-radius: 999px; border: 1px solid var(--border-strong);
       background: var(--surface); color: var(--muted); font-family: var(--mono);
       font-size: 10.5px; font-weight: 700; cursor: pointer; white-space: nowrap;
+      transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
     }
-    .f-chip.active { background: var(--crimson-soft); border-color: rgba(219, 10, 64, 0.55); color: var(--crimson); }
+    .f-chip.active { background: var(--card-elev); border-color: var(--text); color: var(--text); box-shadow: 0 0 0 1px rgba(255,255,255,0.12); }
+
+    /* Distinct Category Filter Pill Colors (Video = Red, Audio = Cyan, Image = Gold, My Saved = Purple) */
+    .f-chip[data-cat="video"] {
+      border-color: rgba(219, 10, 64, 0.45);
+      background: rgba(219, 10, 64, 0.09);
+      color: #fb7185;
+    }
+    .f-chip[data-cat="video"].active {
+      border-color: var(--crimson);
+      background: rgba(219, 10, 64, 0.24);
+      color: #ffffff;
+      box-shadow: 0 0 0 1px rgba(219, 10, 64, 0.55);
+    }
+    .f-chip[data-cat="audio"] {
+      border-color: rgba(56, 189, 248, 0.45);
+      background: rgba(56, 189, 248, 0.09);
+      color: #38bdf8;
+    }
+    .f-chip[data-cat="audio"].active {
+      border-color: #38bdf8;
+      background: rgba(56, 189, 248, 0.24);
+      color: #e0f2fe;
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.55);
+    }
+    .f-chip[data-cat="image"] {
+      border-color: rgba(252, 209, 22, 0.48);
+      background: rgba(252, 209, 22, 0.09);
+      color: var(--gold-text);
+    }
+    .f-chip[data-cat="image"].active {
+      border-color: var(--gold);
+      background: rgba(252, 209, 22, 0.24);
+      color: #fef08a;
+      box-shadow: 0 0 0 1px rgba(252, 209, 22, 0.55);
+    }
+    .f-chip[data-cat="saved"] {
+      border-color: rgba(168, 85, 247, 0.48);
+      background: rgba(168, 85, 247, 0.10);
+      color: #c084fc;
+    }
+    .f-chip[data-cat="saved"].active {
+      border-color: #a855f7;
+      background: rgba(168, 85, 247, 0.26);
+      color: #f3e8ff;
+      box-shadow: 0 0 0 1px rgba(168, 85, 247, 0.55);
+    }
+    .f-chip[data-cat="deleted"].active {
+      border-color: rgba(248, 113, 113, 0.65);
+      background: rgba(248, 113, 113, 0.16);
+      color: #fca5a5;
+    }
+    [data-theme="light"] .f-chip[data-cat="video"] { color: #be0837; background: rgba(219, 10, 64, 0.08); }
+    [data-theme="light"] .f-chip[data-cat="video"].active { background: var(--crimson); color: #ffffff; }
+    [data-theme="light"] .f-chip[data-cat="audio"] { color: #0284c7; background: rgba(2, 132, 199, 0.08); border-color: rgba(2, 132, 199, 0.40); }
+    [data-theme="light"] .f-chip[data-cat="audio"].active { background: #0284c7; color: #ffffff; border-color: #0284c7; }
+    [data-theme="light"] .f-chip[data-cat="image"] { color: #b45309; background: rgba(217, 119, 6, 0.10); border-color: rgba(217, 119, 6, 0.42); }
+    [data-theme="light"] .f-chip[data-cat="image"].active { background: #d97706; color: #ffffff; border-color: #d97706; }
+    [data-theme="light"] .f-chip[data-cat="saved"] { color: #7e22ce; background: rgba(147, 51, 234, 0.09); border-color: rgba(147, 51, 234, 0.42); }
+    [data-theme="light"] .f-chip[data-cat="saved"].active { background: #9333ea; color: #ffffff; border-color: #9333ea; }
+    [data-theme="light"] .f-chip[data-cat="deleted"].active { color: #b91c1c; background: rgba(220, 38, 38, 0.12); border-color: rgba(220, 38, 38, 0.5); }
 
     /* Template Cards (Alight Motion Preset Hub Style) */
     .tpl-list { display: flex; flex-direction: column; gap: 11px; }
@@ -573,7 +634,7 @@
         <div style="display:flex; align-items:center; gap:6px;"><button type="button" class="btn-hint-toggle" data-toggle-hints="1">ⓘ Hints: ON</button><button type="button" id="btn-m-close" class="modal-close">×</button></div>
       </div>
       <div class="modal-body">
-        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 10px; background:var(--card-elev); border:1px dashed var(--border-strong); border-radius:8px;">
+        <div id="m-import-json-box" style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 10px; background:var(--card-elev); border:1px dashed var(--border-strong); border-radius:8px;">
           <div style="min-width:0;">
             <div style="font-size:12px; font-weight:700;">Have a .json Preset File?</div>
             <div style="font-family:var(--mono); font-size:10px; color:var(--muted);">Import from /ConversionVault/Presets/ or storage</div>
@@ -1540,6 +1601,8 @@
       editingId = t.roomId || t.id;
       editingPresetObj = t;
       document.getElementById('m-title').textContent = 'Edit Preset';
+      const importBox = document.getElementById('m-import-json-box');
+      if (importBox) importBox.classList.add('hidden');
       const saveBtn = document.getElementById('btn-m-save');
       if (saveBtn) saveBtn.textContent = 'Save Changes';
       document.getElementById('m-name').value = t.name || '';
@@ -1556,6 +1619,8 @@
       editingId = null;
       editingPresetObj = null;
       document.getElementById('m-title').textContent = 'Create New Preset';
+      const importBox = document.getElementById('m-import-json-box');
+      if (importBox) importBox.classList.remove('hidden');
       const saveBtn = document.getElementById('btn-m-save');
       if (saveBtn) saveBtn.textContent = 'Save Template';
       document.getElementById('m-name').value = '';

@@ -18,8 +18,41 @@ body {
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
 }
+/* Eye-Comfort Soft Warm-Stone Light Mode (replaces harsh #ffffff glare across all screens) */
+:root[data-theme="light"],
+[data-theme="light"] {
+  --bg: #e6e4de;
+  --surface: #eceae4;
+  --card: #e0ddd6;
+  --card-elev: #f1efe9;
+  --card-hover: #d7d4cc;
+  --input: #efede7;
+  --border: #d0cdc5;
+  --border-strong: #b9b5ab;
+  --text: #1c2026;
+  --muted: #4e5662;
+  --subtle: #646d7a;
+  --subtle-text: #646d7a;
+  --crimson: #cf0a3c;
+  --crimson-soft: rgba(207, 10, 60, 0.10);
+  --crimson-hover: #b00833;
+  --gold: #d97706;
+  --gold-soft: rgba(217, 119, 6, 0.13);
+  --gold-text: #92400e;
+  --emerald: #059669;
+  --emerald-soft: rgba(5, 150, 105, 0.12);
+}
+[data-theme="light"] body {
+  background: var(--bg);
+  color: var(--text);
+}
 [data-theme="light"] .app-bar {
-  background: rgba(255, 255, 255, 0.92) !important;
+  background: rgba(230, 228, 222, 0.94) !important;
+  border-bottom-color: var(--border) !important;
+}
+[data-theme="light"] .bottom-bar {
+  background: #eceae4 !important;
+  border-top-color: var(--border) !important;
 }
 .bottom-bar {
   box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.28);
