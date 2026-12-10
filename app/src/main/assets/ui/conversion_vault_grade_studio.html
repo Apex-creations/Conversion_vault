@@ -10,7 +10,7 @@
     :root, [data-theme="dark"] {
       --bg: #090d16; --surface: #0f1624; --card: #131c2e; --card-elev: #172236; --input: #0a0f1a;
       --border: #1e293b; --border-strong: #334155; --text: #f8fafc; --muted: #94a3b8;
-      --crimson: #db0a40; --crimson-soft: rgba(219, 10, 64, 0.14); --crimson-hover: #be0837;
+      --crimson: #38bdf8; --crimson-soft: rgba(56, 189, 248, 0.14); --crimson-hover: #0ea5e9;
       --gold: #fcd116; --gold-soft: rgba(252, 209, 22, 0.13);
       --emerald: #10b981; --emerald-soft: rgba(16, 185, 129, 0.14);
       --radius: 12px;
@@ -20,7 +20,7 @@
     [data-theme="light"] {
       --bg: #ffffff; --surface: #f8fafc; --card: #f1f5f9; --card-elev: #e2e8f0; --input: #ffffff;
       --border: #e2e8f0; --border-strong: #cbd5e1; --text: #0f172a; --muted: #475569;
-      --crimson: #db0a40; --crimson-soft: rgba(219, 10, 64, 0.10); --crimson-hover: #be0837;
+      --crimson: #0284c7; --crimson-soft: rgba(2, 132, 199, 0.11); --crimson-hover: #0369a1;
       --gold: #eab308; --gold-soft: rgba(234, 179, 8, 0.14);
       --emerald: #059669; --emerald-soft: rgba(5, 150, 105, 0.12);
     }
@@ -88,7 +88,7 @@
     }
     [data-theme="light"] .hdr-pill-guide { color: #a16207; }
     .hdr-pill-reset {
-      border-color: rgba(219, 10, 64, 0.42); background: var(--crimson-soft); color: #fda4af;
+      border-color: var(--border-strong); background: var(--surface); color: var(--muted);
     }
     [data-theme="light"] .hdr-pill-reset { color: var(--crimson); }
     .btn-sm {
@@ -166,13 +166,114 @@
     .btn-ur:disabled {
       opacity: 0.30; filter: saturate(0.25); box-shadow: none; cursor: not-allowed;
     }
+    .pv-shell {
+      display: flex; flex-direction: column; gap: 6px; width: 100%;
+      contain: layout style;
+    }
+    .btn-sm, .btn-ur, .step-btn {
+      -webkit-tap-highlight-color: transparent;
+      user-select: none; -webkit-user-select: none;
+    }
+    #btn-hold-orig { min-width: 72px; }
+    #btn-scrub-toggle { min-width: 74px; }
     .stage {
-      position: relative; width: 100%; height: clamp(176px, 26vh, 232px); flex: 0 0 auto;
+      position: relative; width: 100%; height: clamp(164px, 24vh, 216px); flex: 0 0 auto;
       background: #141820; border: 1px solid var(--border-strong); border-radius: 10px;
       overflow: hidden; display: flex; align-items: center; justify-content: center;
+      contain: layout size style;
     }
     .stage.active { background: #05070d; }
     .stage canvas { width: 100%; height: 100%; object-fit: contain; display: block; }
+
+    /* Adaptive Side-by-Side Layout for Portrait & Square Files (Locked Height, Zero Flicker) */
+    .pinned-top.is-portrait-layout .pv-shell {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      grid-template-rows: auto auto minmax(0, 1fr);
+      column-gap: 10px;
+      row-gap: 6px;
+      height: 204px;
+      min-height: 204px;
+      max-height: 204px;
+      align-items: start;
+      overflow: hidden;
+    }
+    .pinned-top.is-portrait-layout .stage {
+      grid-column: 1;
+      grid-row: 1 / span 3;
+      width: auto;
+      height: 204px;
+      min-height: 204px;
+      max-height: 204px;
+      aspect-ratio: var(--pv-ar, 9 / 16);
+      max-width: 46vw;
+      min-width: 92px;
+      align-self: stretch;
+    }
+    .pinned-top.is-portrait-layout .pv-bar {
+      grid-column: 2;
+      grid-row: 1;
+      height: auto; min-height: 0; max-height: none;
+      flex-direction: column;
+      align-items: stretch;
+      justify-content: flex-start;
+      gap: 6px;
+      overflow: visible;
+    }
+    .pinned-top.is-portrait-layout #pv-status {
+      flex: 0 0 auto;
+      width: 100%;
+      font-size: 9.5px;
+      line-height: 1.25;
+    }
+    .pinned-top.is-portrait-layout .pv-acts {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 5px;
+      width: 100%;
+    }
+    .pinned-top.is-portrait-layout .pv-acts .btn-sm {
+      width: 100%;
+      height: 26px;
+      padding: 0 6px;
+    }
+    .pinned-top.is-portrait-layout #btn-hold-orig {
+      grid-column: 1 / -1;
+    }
+    .pinned-top.is-portrait-layout .pv-below-bar {
+      grid-column: 2;
+      grid-row: 2;
+      height: auto; min-height: 0; max-height: none;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 5px;
+      overflow: visible;
+    }
+    .pinned-top.is-portrait-layout .undo-redo-grp {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 5px;
+      width: 100%;
+    }
+    .pinned-top.is-portrait-layout .btn-ur {
+      width: 100%;
+      height: 27px;
+      padding: 0 6px;
+      font-size: 10px;
+    }
+    .pinned-top.is-portrait-layout #btn-scrub-toggle {
+      width: 100%;
+      height: 26px !important;
+      padding: 0 8px !important;
+    }
+    .pinned-top.is-portrait-layout .scope-wrap {
+      grid-column: 2;
+      grid-row: 3;
+      height: 100%;
+      min-height: 0;
+      max-height: 54px;
+      align-self: stretch;
+    }
     .stage-empty { font-family: var(--mono); font-size: 11px; color: var(--muted); text-align: center; padding: 12px; }
     .ts-pill {
       position: absolute; bottom: 6px; right: 6px; padding: 2px 7px; border-radius: 6px;
@@ -212,7 +313,7 @@
     }
     .cv-sb-thumb {
       position: absolute; left: 0; right: 0; top: 0; min-height: 34px; border-radius: 999px;
-      background: linear-gradient(180deg, var(--crimson) 0%, var(--gold) 100%);
+      background: linear-gradient(180deg, #38bdf8 0%, #64748b 100%);
       box-shadow: 0 0 8px rgba(219, 10, 64, 0.45); transition: filter 0.15s ease;
       cursor: grab; touch-action: none;
     }
@@ -238,7 +339,7 @@
     }
     .btn-pick {
       width: 100%; padding: 10px 12px; border-radius: 9px;
-      border: 1px solid rgba(219, 10, 64, 0.55); background: var(--crimson-soft); color: #fda4af;
+      border: 1px solid rgba(56, 189, 248, 0.48); background: var(--crimson-soft); color: #7dd3fc;
       font-family: var(--mono); font-size: 11.5px; font-weight: 800; cursor: pointer;
     }
     [data-theme="light"] .btn-pick { color: var(--crimson); }
@@ -262,7 +363,7 @@
       font-weight: 800; cursor: pointer; text-align: center; white-space: nowrap;
     }
     .tab-btn.active {
-      background: var(--crimson); border-color: var(--crimson); color: #ffffff;
+      background: #0284c7; border-color: #38bdf8; color: #ffffff;
       box-shadow: 0 2px 10px rgba(219, 10, 64, 0.35);
     }
     .tab-panel { display: none; flex-direction: column; gap: 10px; }
@@ -284,8 +385,8 @@
     .rst-btn:disabled { opacity: 0.35; cursor: not-allowed; }
     .confirm-acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
     .btn-danger {
-      height: 36px; padding: 0 14px; border-radius: 9px; border: 1px solid var(--crimson);
-      background: var(--crimson); color: #ffffff; font-family: var(--mono); font-size: 11.5px; font-weight: 800; cursor: pointer;
+      height: 36px; padding: 0 14px; border-radius: 9px; border: 1px solid #38bdf8;
+      background: #0284c7; color: #ffffff; font-family: var(--mono); font-size: 11.5px; font-weight: 800; cursor: pointer;
     }
     .cv-slider {
       position: relative;
@@ -475,6 +576,42 @@
     [data-theme="light"] .box-tag-lut { color: #a16207; }
     [data-theme="light"] .box-tag-adj { color: #0369a1; }
     [data-theme="light"] .box-tag-studio { color: #6d28d9; }
+
+    /* In-Page Grade/LUT Picker Button & Modal (replaces native Android <select> dialog to prevent WebView GPU black-screens) */
+    .cv-picker-btn {
+      flex: 1; min-width: 0; height: 34px; padding: 0 10px;
+      border-radius: 9px; border: 1px solid var(--border-strong);
+      background: var(--input); color: var(--text);
+      font-family: var(--sans); font-size: 11.5px; font-weight: 700;
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      cursor: pointer; text-align: left;
+    }
+    .cv-picker-btn:disabled { opacity: 0.48; cursor: not-allowed; }
+    .cv-picker-btn .pk-lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+    .cv-picker-btn .pk-chev { font-family: var(--mono); font-size: 10px; color: var(--muted); flex-shrink: 0; }
+    .card-lut .cv-picker-btn { border-color: rgba(250, 204, 21, 0.38); }
+    .card-adj .cv-picker-btn { border-color: rgba(56, 189, 248, 0.42); }
+    .gp-list { display: flex; flex-direction: column; gap: 6px; max-height: 58vh; overflow-y: auto; padding: 2px 0; }
+    .gp-grp {
+      font-family: var(--mono); font-size: 9.5px; font-weight: 800; text-transform: uppercase;
+      letter-spacing: 0.06em; color: var(--muted); padding: 6px 2px 2px;
+    }
+    .gp-item {
+      width: 100%; text-align: left; padding: 9px 11px; border-radius: 10px;
+      border: 1px solid var(--border); background: var(--card); color: var(--text);
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      cursor: pointer;
+    }
+    .gp-item.active { border-color: var(--gold); background: var(--card-elev); }
+    .gp-item.adj-mode:active, .gp-item.adj-mode.active { border-color: #38bdf8; background: rgba(56, 189, 248, 0.14); }
+    .gp-item-name { font-size: 12px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .gp-item-tag {
+      font-family: var(--mono); font-size: 9px; font-weight: 800; padding: 2px 6px; border-radius: 5px;
+      background: var(--input); border: 1px solid var(--border-strong); color: var(--muted); flex-shrink: 0;
+    }
+    .gp-item-tag.t-cv { color: #38bdf8; border-color: rgba(56, 189, 248, 0.4); background: rgba(56, 189, 248, 0.12); }
+    .gp-item-tag.t-lut { color: #facc15; border-color: rgba(250, 204, 21, 0.4); background: rgba(250, 204, 21, 0.12); }
+
     .btn-adj-file {
       height: 36px; padding: 0 11px; border-radius: 8px;
       border: 1px solid rgba(56, 189, 248, 0.5);
@@ -541,8 +678,8 @@
       font-family: var(--mono); font-size: 11.5px;
     }
     .btn-gen {
-      height: 37px; padding: 0 13px; border-radius: 9px; border: 1px solid var(--crimson);
-      background: var(--crimson); color: #ffffff; font-family: var(--mono); font-size: 11px; font-weight: 900;
+      height: 37px; padding: 0 13px; border-radius: 9px; border: 1px solid #38bdf8;
+      background: #0284c7; color: #ffffff; font-family: var(--mono); font-size: 11px; font-weight: 900;
       cursor: pointer; white-space: nowrap; flex-shrink: 0;
     }
     .btn-exp {
@@ -662,6 +799,7 @@
     </header>
 
     <section class="pinned-top locked-ui" id="pinned-preview">
+      <div class="pv-shell" id="pv-shell">
       <div class="pv-bar">
         <span class="card-k" id="pv-status">Pick a Video or Photo to Unlock</span>
         <div class="pv-acts">
@@ -686,6 +824,7 @@
       <div class="scope-wrap hidden" id="scope-wrap" title="Tap to switch scope mode" style="cursor:pointer;">
         <canvas id="scope-canvas"></canvas>
         <span class="scope-lbl" id="scope-lbl">RGB PARADE · TAP TO SWITCH</span>
+      </div>
       </div>
       <div class="scrub-wrap hidden" id="scrub-wrap">
         <div class="cv-slider" id="scrub-slider" data-min="0" data-max="10000" data-step="50" data-val="1000"><div class="cv-slider-track"></div><div class="cv-slider-thumb"></div></div>
@@ -731,7 +870,8 @@
             </span>
           </div>
           <div class="lut-row">
-            <select id="sel-base-lut" disabled></select>
+            <select id="sel-base-lut" style="display:none;" disabled></select>
+            <button type="button" id="btn-pick-base-lut" class="cv-picker-btn" disabled><span class="pk-lbl" id="lbl-base-lut">None (Original Color)</span><span class="pk-chev">▾</span></button>
             <button type="button" id="btn-imp-cube" class="btn-cube" disabled>+ CV / Cube</button>
           </div>
           <div class="sl-row">
@@ -750,7 +890,8 @@
             <button type="button" class="q-btn" data-help="bringAdj" aria-label="Help">?</button>
           </div>
           <div class="lut-row">
-            <select id="sel-bring-adj" disabled><option value="">— Bring Adjustments from .cvgrade —</option></select>
+            <select id="sel-bring-adj" style="display:none;" disabled><option value="">— Bring Adjustments from .cvgrade —</option></select>
+            <button type="button" id="btn-pick-bring-adj" class="cv-picker-btn" disabled><span class="pk-lbl" id="lbl-bring-adj">Select .cvgrade file…</span><span class="pk-chev">▾</span></button>
             <button type="button" id="btn-bring-adj-file" class="btn-adj-file" disabled>+ .cvgrade</button>
           </div>
         </section>
@@ -974,6 +1115,20 @@
     </div>
   </div>
 
+
+  <!-- In-Page LUT / CV Grade Picker Modal (avoids Android WebView native <select> surface loss) -->
+  <div class="help-backdrop hidden" id="grade-picker-modal" role="dialog" aria-modal="true" aria-label="Select Grade or LUT">
+    <div class="help-sheet" style="max-width:440px;">
+      <div class="help-hd">
+        <div>
+          <div class="help-title" id="gp-title">Select CV Grade (.cvgrade)</div>
+          <div class="help-tag" id="gp-sub">TAP TO APPLY INSTANTLY</div>
+        </div>
+        <button type="button" class="btn-sm" id="btn-gp-close">Close</button>
+      </div>
+      <div class="gp-list" id="gp-list"></div>
+    </div>
+  </div>
 
   <!-- Save / Export Grade Modal (.cvgrade Default vs .cube Color-Only) -->
   <div class="help-backdrop hidden" id="export-modal">
@@ -2243,6 +2398,15 @@
           }
         }
         if (size < 2 || size > 65 || data.length < size * size * size * 3) return null;
+        let maxRgb = 0;
+        const step = Math.max(3, Math.floor(data.length / 96) * 3);
+        for (let i = 0; i < data.length; i += step) {
+          if (data[i] > maxRgb) maxRgb = data[i];
+          if (data[i + 1] > maxRgb) maxRgb = data[i + 1];
+          if (data[i + 2] > maxRgb) maxRgb = data[i + 2];
+          if (maxRgb > 0.02) break;
+        }
+        if (maxRgb <= 0.02) return null; // Reject corrupted all-black LUT
         return { size: size, data: new Float32Array(data) };
       }
 
@@ -2300,9 +2464,11 @@
           builtInItems.forEach(x => { html += '<option value="' + escOpt(x.id) + '"' + (x.id === cur ? ' selected' : '') + '>' + escOpt(x.name || x.id) + '</option>'; });
           html += '</optgroup>';
         }
+        window.__cvLutCatalog = { all: items, cv: cvItems, cube: cubeItems, builtin: builtInItems };
         selLut.innerHTML = html;
         const hasCur = Array.from(selLut.options).some(o => o.value === cur);
         selLut.value = hasCur ? cur : 'none';
+        if (typeof syncBaseLutPickerLabel === 'function') syncBaseLutPickerLabel();
         const selBring = document.getElementById('sel-bring-adj');
         if (selBring) {
           let bHtml = '<option value="">— Bring Adjustments (.cvgrade Only) —</option>';
@@ -3152,13 +3318,25 @@
           if (!verifyWebGLRenderedNonBlack()) {
             return false;
           }
+          if (typeof gl.flush === 'function') gl.flush();
           if (!ctx) ctx = canvas.getContext('2d', { willReadFrequently: true });
           if (ctx) {
             ctx.drawImage(glCanvas, 0, 0, srcW, srcH);
             if (cachedSrcHasVisiblePixels && !holdOrig && vals.exposure > -2.6 && vals.whiteCeil > 0.1 && vals.brightness > -0.55) {
-              const p1 = ctx.getImageData(Math.floor(srcW * 0.5), Math.floor(srcH * 0.5), 1, 1).data;
-              const p2 = ctx.getImageData(Math.floor(srcW * 0.25), Math.floor(srcH * 0.25), 1, 1).data;
-              if ((p1[0] + p1[1] + p1[2] + p2[0] + p2[1] + p2[2]) === 0) {
+              const pts2d = [
+                [Math.floor(srcW * 0.5), Math.floor(srcH * 0.5)],
+                [Math.floor(srcW * 0.25), Math.floor(srcH * 0.25)],
+                [Math.floor(srcW * 0.75), Math.floor(srcH * 0.25)],
+                [Math.floor(srcW * 0.25), Math.floor(srcH * 0.75)],
+                [Math.floor(srcW * 0.75), Math.floor(srcH * 0.75)]
+              ];
+              let sum2d = 0;
+              for (let k = 0; k < pts2d.length; k++) {
+                const px = ctx.getImageData(pts2d[k][0], pts2d[k][1], 1, 1).data;
+                sum2d += px[0] + px[1] + px[2];
+                if (sum2d > 0) break;
+              }
+              if (sum2d === 0) {
                 recreatePreviewCanvas(true);
                 uploadSourceToCurrentBackend();
                 return false;
@@ -3278,8 +3456,32 @@
         } catch (_) { pvStatus.textContent = 'Frame decode error'; }
       }
 
+      function updatePreviewOrientationLayout(w, h) {
+        const pinned = document.getElementById('pinned-preview');
+        const stg = document.getElementById('pv-stage');
+        if (!pinned || !stg || !w || !h) return;
+        const ratio = w / h;
+        const isPortraitOrSquare = ratio < 1.05;
+        pinned.classList.add('has-media');
+        pinned.classList.toggle('is-portrait-layout', isPortraitOrSquare);
+        const clampedAr = isPortraitOrSquare
+          ? Math.max(0.42, Math.min(1.05, ratio))
+          : Math.max(1.05, Math.min(2.6, ratio));
+        stg.style.setProperty('--pv-ar', clampedAr.toFixed(4));
+        if (isPortraitOrSquare) {
+          stg.style.height = '';
+        } else {
+          const shell = document.getElementById('pv-shell');
+          const availW = (shell && shell.clientWidth > 120) ? shell.clientWidth : (window.innerWidth - 24);
+          const vhCap = Math.min(216, Math.round((window.innerHeight || 800) * 0.25));
+          const lockedH = Math.round(Math.max(118, Math.min(vhCap, availW / clampedAr)));
+          stg.style.height = lockedH + 'px';
+        }
+      }
+
       function applyImageToPreview() {
         if (!img.naturalWidth || !img.naturalHeight) return;
+        updatePreviewOrientationLayout(img.naturalWidth, img.naturalHeight);
         const maxEdge = PV_QUAL_PRESETS[pvQualIdx].maxEdge;
         const longEdge = Math.max(img.naturalWidth, img.naturalHeight);
         const sc = longEdge > maxEdge ? (maxEdge / longEdge) : 1;
@@ -3554,6 +3756,8 @@
         closeResetModal();
         haptic('confirm');
         selLut.value = 'none';
+        if (typeof syncBaseLutPickerLabel === 'function') syncBaseLutPickerLabel();
+        if (typeof lblBringAdj !== 'undefined' && lblBringAdj) lblBringAdj.textContent = 'Select .cvgrade file…';
         lutCache.clear();
         resetAllGrade();
         if (typeof commitGradeHistory === 'function') commitGradeHistory();
@@ -3609,6 +3813,7 @@
         }
         if (btn.getAttribute('data-reset-baselut')) {
           selLut.value = 'none';
+          if (typeof syncBaseLutPickerLabel === 'function') syncBaseLutPickerLabel();
           lutCache.clear();
           if (typeof commitGradeHistory === 'function') commitGradeHistory();
           haptic('tap');
@@ -3647,14 +3852,32 @@
       });
 
       const holdBtn = document.getElementById('btn-hold-orig');
-      const setOrig = (e) => { if (!studioUnlocked) return; if (e) e.preventDefault(); haptic('tap'); holdOrig = true; scheduleRender(); };
-      const clrOrig = () => { if (!studioUnlocked) return; holdOrig = false; scheduleRender(); };
+      const setOrig = (e) => {
+        if (!studioUnlocked) return;
+        if (e) {
+          e.preventDefault();
+          try { if (e.pointerId != null && holdBtn.setPointerCapture) holdBtn.setPointerCapture(e.pointerId); } catch (_) {}
+        }
+        if (holdOrig) return;
+        haptic('tap');
+        holdOrig = true;
+        holdBtn.classList.add('active-pill');
+        scheduleRender();
+      };
+      const clrOrig = (e) => {
+        if (e) {
+          try { if (e.pointerId != null && holdBtn.releasePointerCapture && holdBtn.hasPointerCapture(e.pointerId)) holdBtn.releasePointerCapture(e.pointerId); } catch (_) {}
+        }
+        if (!holdOrig) return;
+        holdOrig = false;
+        holdBtn.classList.remove('active-pill');
+        scheduleRender();
+      };
       holdBtn.addEventListener('pointerdown', setOrig);
       holdBtn.addEventListener('pointerup', clrOrig);
       holdBtn.addEventListener('pointercancel', clrOrig);
-      holdBtn.addEventListener('pointerleave', clrOrig);
-      holdBtn.addEventListener('touchstart', setOrig, { passive: false });
-      holdBtn.addEventListener('touchend', clrOrig);
+      holdBtn.addEventListener('lostpointercapture', clrOrig);
+      holdBtn.addEventListener('contextmenu', (e) => e.preventDefault());
 
       let scDeb = 0;
 
@@ -3871,54 +4094,112 @@
 
 
 
-      function applyCvGradeRecipe(parsed, label) {
-        const rec = parsed && parsed.recipe;
-        const fxOnly = parsed && parsed.fx && typeof parsed.fx === 'object' ? parsed.fx : null;
-        if ((!rec || !rec.vals || typeof rec.vals !== 'object') && !fxOnly) {
-          toast('This .cvgrade has no saved slider adjustments (Color LUT only).');
+      function syncBaseLutPickerLabel() {
+        const lbl = document.getElementById('lbl-base-lut');
+        if (!lbl || !selLut) return;
+        const opt = selLut.options && selLut.selectedIndex >= 0 ? selLut.options[selLut.selectedIndex] : null;
+        lbl.textContent = (opt && opt.textContent) ? opt.textContent : 'None (Original Color)';
+      }
+
+      function applyCvGradeRecipe(parsed, label, sourceId) {
+        if (!parsed || typeof parsed !== 'object') {
+          toast('Invalid .cvgrade file');
           return false;
         }
+        const rec = parsed.recipe && typeof parsed.recipe === 'object' ? parsed.recipe : null;
+        const hasRecVals = !!(rec && rec.vals && typeof rec.vals === 'object' && Object.keys(rec.vals).length > 0);
+        const fxOnly = parsed.fx && typeof parsed.fx === 'object' ? parsed.fx : null;
+        const hasCube = typeof parsed.cube === 'string' && /LUT_3D_SIZE/i.test(parsed.cube);
+
+        if (!hasRecVals && !fxOnly && !hasCube) {
+          toast('This .cvgrade file has no usable color or adjustment data.');
+          return false;
+        }
+
         holdOrig = false;
         activeGestureCount = 0;
         resetAllGrade();
-        if (rec && rec.baseLut && selLut) {
+        if (selLut) {
+          selLut.value = 'none';
+          lutCache.clear();
+        }
+
+        // Case 1: .cvgrade has no slider recipe (e.g., LUT + FX only) -> apply its 3D LUT + FX cleanly
+        if (!hasRecVals) {
+          if (hasCube && selLut) {
+            if (sourceId && Array.from(selLut.options).some(o => o.value === sourceId)) {
+              selLut.value = sourceId;
+            } else {
+              const inlineParsed = parseCube(parsed.cube);
+              if (inlineParsed) {
+                const memKey = '__inline_cvgrade__';
+                lutCache.set(memKey, inlineParsed);
+                let opt = Array.from(selLut.options).find(o => o.value === memKey);
+                if (!opt) {
+                  opt = document.createElement('option');
+                  opt.value = memKey;
+                  selLut.appendChild(opt);
+                }
+                opt.textContent = (label || parsed.name || 'Imported .cvgrade');
+                selLut.value = memKey;
+              }
+            }
+            vals.lutMix = 1.0;
+          }
+          if (fxOnly) {
+            const sliderMap = {};
+            ALL_SLIDERS.forEach(sl => { sliderMap[sl.k] = sl; });
+            ['sharpness', 'clarity', 'grain', 'halation', 'vignette'].forEach(k => {
+              const num = Number(fxOnly[k]);
+              if (Number.isFinite(num) && sliderMap[k]) {
+                vals[k] = Math.max(sliderMap[k].min, Math.min(sliderMap[k].max, num));
+              }
+            });
+          }
+          syncAllControlsUi();
+          syncBaseLutPickerLabel();
+          if (typeof commitGradeHistory === 'function') commitGradeHistory();
+          recoverPreviewSurface('apply_cvgrade_lutfx', true);
+          renderPreview();
+          schedulePostResumeRender();
+          haptic('confirm');
+          toast('Applied "' + (label || parsed.name || 'CV Grade') + '" (Color LUT + FX) ✓');
+          return true;
+        }
+
+        // Case 2: .cvgrade has full slider/wheel/curve/HSL/FX recipe
+        if (rec.baseLut && rec.baseLut !== 'none' && selLut) {
           const hasOpt = Array.from(selLut.options).some(o => o.value === rec.baseLut);
           selLut.value = hasOpt ? rec.baseLut : 'none';
           lutCache.clear();
         }
-        if (rec && rec.vals && typeof rec.vals === 'object') {
-          const sliderMap = {};
-          ALL_SLIDERS.forEach(s => { sliderMap[s.k] = s; });
-          Object.keys(rec.vals).forEach(k => {
-            const rawV = rec.vals[k];
-            if (rawV === null || rawV === undefined || rawV === '' || typeof rawV === 'boolean') return;
-            const num = Number(rawV);
-            if (!Number.isFinite(num) || vals[k] === undefined) return;
-            if (sliderMap[k]) {
-              vals[k] = Math.max(sliderMap[k].min, Math.min(sliderMap[k].max, num));
-            } else if (k === 'lutMix') {
-              vals[k] = Math.max(0, Math.min(1, num));
-            } else if (k === 'liftY' || k === 'gammaY' || k === 'gainY') {
-              vals[k] = Math.max(-0.5, Math.min(0.5, num));
-            } else {
-              vals[k] = num;
-            }
-          });
-        } else if (fxOnly) {
-          ['sharpness', 'clarity', 'grain', 'halation', 'vignette'].forEach(k => {
-            const num = Number(fxOnly[k]);
-            if (Number.isFinite(num) && vals[k] !== undefined) vals[k] = num;
-          });
-        }
-        if (rec && rec.wheels) {
+        const sliderMap = {};
+        ALL_SLIDERS.forEach(sl => { sliderMap[sl.k] = sl; });
+        Object.keys(rec.vals).forEach(k => {
+          const rawV = rec.vals[k];
+          if (rawV === null || rawV === undefined || rawV === '' || typeof rawV === 'boolean') return;
+          const num = Number(rawV);
+          if (!Number.isFinite(num) || vals[k] === undefined) return;
+          if (sliderMap[k]) {
+            vals[k] = Math.max(sliderMap[k].min, Math.min(sliderMap[k].max, num));
+          } else if (k === 'lutMix') {
+            vals[k] = Math.max(0, Math.min(1, num));
+          } else if (k === 'liftY' || k === 'gammaY' || k === 'gainY') {
+            vals[k] = Math.max(-0.5, Math.min(0.5, num));
+          }
+        });
+        if (rec.wheels) {
           ['lift', 'gamma', 'gain'].forEach(k => {
             const w = rec.wheels[k];
             if (w && Number.isFinite(Number(w.x)) && Number.isFinite(Number(w.y))) {
-              wheels[k] = { x: Number(w.x), y: Number(w.y) };
+              wheels[k] = {
+                x: Math.max(-1, Math.min(1, Number(w.x))),
+                y: Math.max(-1, Math.min(1, Number(w.y)))
+              };
             }
           });
         }
-        if (rec && rec.curves) {
+        if (rec.curves) {
           ['y', 'r', 'g', 'b'].forEach(k => {
             if (Array.isArray(rec.curves[k]) && rec.curves[k].length >= 2) {
               const pts = rec.curves[k]
@@ -3936,61 +4217,183 @@
                 for (let ci = 1; ci < pts.length - 1; ci++) {
                   if (pts[ci].x <= pts[ci - 1].x) pts[ci].x = Math.min(0.99, pts[ci - 1].x + 0.005);
                 }
-                curves[k] = pts;
+                // Reject corrupted flat-zero curve that would crush the entire preview to black
+                const maxCurveY = pts.reduce((mx, p) => Math.max(mx, p.y), 0);
+                if (maxCurveY >= 0.05) {
+                  curves[k] = pts;
+                }
               }
             }
           });
         }
-        if (rec && rec.hsl) {
+        if (rec.hsl) {
           HSL_BANDS.forEach(b => {
             const hb = rec.hsl[b.k];
             if (hb && typeof hb === 'object') {
               hsl[b.k] = {
-                h: Number.isFinite(Number(hb.h)) ? Number(hb.h) : 0,
-                s: Number.isFinite(Number(hb.s)) ? Number(hb.s) : 0,
-                l: Number.isFinite(Number(hb.l)) ? Number(hb.l) : 0
+                h: Number.isFinite(Number(hb.h)) ? Math.max(-180, Math.min(180, Number(hb.h))) : 0,
+                s: Number.isFinite(Number(hb.s)) ? Math.max(-100, Math.min(100, Number(hb.s))) : 0,
+                l: Number.isFinite(Number(hb.l)) ? Math.max(-100, Math.min(100, Number(hb.l))) : 0
               };
             }
           });
         }
+
+        // Rebuild curves and run live black-output guard so a corrupted .cvgrade can NEVER turn the preview black
+        rebuildCurveLuts();
+        let guardedNote = '';
+        const testOut = evalColor(0.85, 0.85, 0.85, getBaseLut(), buildFrameParams());
+        if ((testOut[0] + testOut[1] + testOut[2]) < 0.025) {
+          // 1. Check if Base LUT caused black output
+          if (selLut && selLut.value !== 'none') {
+            const noLutOut = evalColor(0.85, 0.85, 0.85, null, buildFrameParams());
+            if ((noLutOut[0] + noLutOut[1] + noLutOut[2]) >= 0.025) {
+              selLut.value = 'none';
+              lutCache.clear();
+              guardedNote = ' (skipped corrupt Base LUT)';
+            }
+          }
+          // 2. Check if curves caused black output
+          const testOut2 = evalColor(0.85, 0.85, 0.85, getBaseLut(), buildFrameParams());
+          if ((testOut2[0] + testOut2[1] + testOut2[2]) < 0.025) {
+            curves.y = defaultCurvePts(); curves.r = defaultCurvePts();
+            curves.g = defaultCurvePts(); curves.b = defaultCurvePts();
+            rebuildCurveLuts();
+            guardedNote = ' (reset crushed curve)';
+          }
+        }
+
         syncAllControlsUi();
+        syncBaseLutPickerLabel();
         if (typeof commitGradeHistory === 'function') commitGradeHistory();
         recoverPreviewSurface('apply_recipe', true);
+        renderPreview();
         haptic('confirm');
         schedulePostResumeRender();
-        toast('Brought adjustments from "' + (label || parsed.name || 'CV Grade') + '" ✓');
+        toast('Applied "' + (label || parsed.name || 'CV Grade') + '"' + guardedNote + ' ✓');
         return true;
+      }
+
+      // === In-Page Modal Picker for Base LUT & Bring Adjustments (zero native Android <select> surface loss) ===
+      const gpModal = document.getElementById('grade-picker-modal');
+      const gpTitle = document.getElementById('gp-title');
+      const gpSub = document.getElementById('gp-sub');
+      const gpList = document.getElementById('gp-list');
+      const btnGpClose = document.getElementById('btn-gp-close');
+      const btnPickBaseLut = document.getElementById('btn-pick-base-lut');
+      const btnPickBringAdj = document.getElementById('btn-pick-bring-adj');
+      const lblBringAdj = document.getElementById('lbl-bring-adj');
+      const closeGpModal = () => { if (gpModal) gpModal.classList.add('hidden'); };
+      if (btnGpClose) btnGpClose.addEventListener('click', () => { haptic('tap'); closeGpModal(); });
+      if (gpModal) gpModal.addEventListener('click', (e) => { if (e.target === gpModal) closeGpModal(); });
+
+      function loadCvGradeById(id, lbl) {
+        if (!id || !studioUnlocked) return;
+        if (window.AndroidBridge && typeof window.AndroidBridge.readRawGradeContent === 'function') {
+          try {
+            const raw = window.AndroidBridge.readRawGradeContent(id);
+            const parsed = JSON.parse(raw || '{}');
+            if (applyCvGradeRecipe(parsed, lbl, id)) {
+              if (lblBringAdj) lblBringAdj.textContent = lbl || parsed.name || 'Loaded .cvgrade';
+            } else {
+              recoverPreviewSurface('sel_bring_noop', true);
+              renderPreview();
+            }
+          } catch (_) {
+            recoverPreviewSurface('sel_bring_err', true);
+            renderPreview();
+            toast('Could not read adjustments from .cvgrade');
+          }
+        }
+      }
+
+      function openGradePickerModal(mode) {
+        if (!studioUnlocked || !gpModal || !gpList) return;
+        haptic('tap');
+        const cat = window.__cvLutCatalog || { all: [], cv: [], cube: [], builtin: [] };
+        const esc = (str) => String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        let html = '';
+        if (mode === 'baselut') {
+          if (gpTitle) gpTitle.textContent = 'Base LUT / CV Grade';
+          if (gpSub) gpSub.textContent = 'APPLIES AS 3D COLOR TRANSFORM BEFORE SLIDERS';
+          const cur = selLut ? (selLut.value || 'none') : 'none';
+          html += '<button type="button" class="gp-item' + (cur === 'none' ? ' active' : '') + '" data-gp-mode="baselut" data-gp-id="none"><span class="gp-item-name">None (Original Color)</span><span class="gp-item-tag">OFF</span></button>';
+          if (cat.cv.length) {
+            html += '<div class="gp-grp">CV Grades (.cvgrade)</div>';
+            cat.cv.forEach(x => {
+              html += '<button type="button" class="gp-item' + (cur === x.id ? ' active' : '') + '" data-gp-mode="baselut" data-gp-id="' + esc(x.id) + '"><span class="gp-item-name">' + esc(x.name || x.id) + '</span><span class="gp-item-tag t-cv">.cvgrade</span></button>';
+            });
+          }
+          if (cat.cube.length) {
+            html += '<div class="gp-grp">Custom LUTs (.cube)</div>';
+            cat.cube.forEach(x => {
+              html += '<button type="button" class="gp-item' + (cur === x.id ? ' active' : '') + '" data-gp-mode="baselut" data-gp-id="' + esc(x.id) + '"><span class="gp-item-name">' + esc(x.name || x.id) + '</span><span class="gp-item-tag t-lut">.cube</span></button>';
+            });
+          }
+          if (cat.builtin.length) {
+            html += '<div class="gp-grp">Built-in Log → Rec.709</div>';
+            cat.builtin.forEach(x => {
+              html += '<button type="button" class="gp-item' + (cur === x.id ? ' active' : '') + '" data-gp-mode="baselut" data-gp-id="' + esc(x.id) + '"><span class="gp-item-name">' + esc(x.name || x.id) + '</span><span class="gp-item-tag">LOG</span></button>';
+            });
+          }
+        } else {
+          if (gpTitle) gpTitle.textContent = 'Bring Adjustments (.cvgrade)';
+          if (gpSub) gpSub.textContent = 'LOADS SLIDERS, WHEELS, CURVES, HSL & FX FROM .CVGRADE';
+          if (!cat.cv.length) {
+            html = '<div style="font-size:12px; color:var(--muted); text-align:center; padding:18px 8px;">No saved .cvgrade files yet. Save a grade or tap <strong>+ .cvgrade</strong> to pick one from storage.</div>';
+          } else {
+            html += '<div class="gp-grp">Saved CV Grades (' + cat.cv.length + ')</div>';
+            cat.cv.forEach(x => {
+              const badge = x.hasRecipe === false ? 'LUT + FX' : (x.hasFx ? 'RECIPE + FX' : 'RECIPE');
+              html += '<button type="button" class="gp-item adj-mode" data-gp-mode="bringadj" data-gp-id="' + esc(x.id) + '" data-gp-name="' + esc(x.name || x.id) + '"><span class="gp-item-name">' + esc(x.name || x.id) + '</span><span class="gp-item-tag t-cv">' + badge + '</span></button>';
+            });
+          }
+        }
+        gpList.innerHTML = html;
+        gpModal.classList.remove('hidden');
+      }
+
+      if (btnPickBaseLut) btnPickBaseLut.addEventListener('click', () => openGradePickerModal('baselut'));
+      if (btnPickBringAdj) btnPickBringAdj.addEventListener('click', () => openGradePickerModal('bringadj'));
+
+      if (gpList) {
+        gpList.addEventListener('click', (e) => {
+          const item = e.target.closest('.gp-item[data-gp-id]');
+          if (!item) return;
+          const mode = item.getAttribute('data-gp-mode');
+          const id = item.getAttribute('data-gp-id');
+          const nm = item.getAttribute('data-gp-name') || '';
+          closeGpModal();
+          if (mode === 'baselut') {
+            if (selLut) {
+              selLut.value = id;
+              syncBaseLutPickerLabel();
+              holdOrig = false;
+              activeGestureCount = 0;
+              if (id && id !== 'none' && vals.lutMix <= 0.001) {
+                vals.lutMix = 1.0;
+                syncAllControlsUi();
+              }
+              haptic('tick');
+              lutCache.clear();
+              if (typeof commitGradeHistory === 'function') commitGradeHistory();
+              recoverPreviewSurface('sel_lut', true);
+              renderPreview();
+              schedulePostResumeRender();
+            }
+          } else if (mode === 'bringadj') {
+            loadCvGradeById(id, nm);
+          }
+        });
       }
 
       const selBringAdj = document.getElementById('sel-bring-adj');
       if (selBringAdj) {
         selBringAdj.addEventListener('change', () => {
           const id = selBringAdj.value;
-          if (!id || !studioUnlocked) {
-            if (srcLoaded) { recoverPreviewSurface('sel_bring_empty', true); schedulePostResumeRender(); }
-            return;
-          }
           const lbl = selBringAdj.options[selBringAdj.selectedIndex] ? selBringAdj.options[selBringAdj.selectedIndex].textContent : '';
-          if (window.AndroidBridge && typeof window.AndroidBridge.readRawGradeContent === 'function') {
-            try {
-              const raw = window.AndroidBridge.readRawGradeContent(id);
-              const parsed = JSON.parse(raw || '{}');
-              if (!applyCvGradeRecipe(parsed, lbl)) {
-                recoverPreviewSurface('sel_bring_noop', true);
-                schedulePostResumeRender();
-              }
-            } catch (_) {
-              recoverPreviewSurface('sel_bring_err', true);
-              schedulePostResumeRender();
-              toast('Could not read adjustments from .cvgrade');
-            }
-          }
           selBringAdj.value = '';
-        });
-        selBringAdj.addEventListener('blur', () => {
-          if (!studioUnlocked || !srcLoaded) return;
-          recoverPreviewSurface('sel_bring_blur', true);
-          schedulePostResumeRender();
+          if (id) loadCvGradeById(id, lbl);
         });
       }
 
@@ -4010,19 +4413,21 @@
                 const txt = String(rd.result || '');
                 if (!String(f.name || '').toLowerCase().endsWith('.cvgrade') && !txt.trim().startsWith('{')) {
                   recoverPreviewSurface('bring_file_invalid', true);
-                  schedulePostResumeRender();
-                  toast('Only .cvgrade files contain slider adjustments');
+                  renderPreview();
+                  toast('Only .cvgrade files can be loaded here');
                   return;
                 }
                 try {
                   const parsed = JSON.parse(txt || '{}');
-                  if (!applyCvGradeRecipe(parsed, parsed.name || f.name)) {
+                  if (applyCvGradeRecipe(parsed, parsed.name || f.name, '')) {
+                    if (lblBringAdj) lblBringAdj.textContent = parsed.name || f.name;
+                  } else {
                     recoverPreviewSurface('bring_file_noop', true);
-                    schedulePostResumeRender();
+                    renderPreview();
                   }
                 } catch (_) {
                   recoverPreviewSurface('bring_file_err', true);
-                  schedulePostResumeRender();
+                  renderPreview();
                   toast('Invalid .cvgrade file');
                 }
               };
@@ -4137,6 +4542,7 @@
             : 'Tap to choose from 20 film, cinema, auto & color filters';
         }
         syncAllControlsUi();
+        if (typeof syncBaseLutPickerLabel === 'function') syncBaseLutPickerLabel();
         recoverPreviewSurface('undo_redo', false);
         scheduleRender();
         syncUndoRedoButtons();
@@ -4192,6 +4598,7 @@
       } catch (_) {}
       requestAnimationFrame(syncScrollbar);
       window.onVaultSystemBack = function () {
+        if (gpModal && !gpModal.classList.contains('hidden')) { closeGpModal(); return true; }
         if (qsModal && !qsModal.classList.contains('hidden')) { closeQsModal(); return true; }
         if (exportModal && !exportModal.classList.contains('hidden')) { closeExportModal(); return true; }
         if (resetModal && !resetModal.classList.contains('hidden')) { closeResetModal(); return true; }

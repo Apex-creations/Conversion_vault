@@ -85,6 +85,59 @@
       '• Decreasing FPS (e.g., 60 → 30fps or 24fps): Cuts encoding time and file size noticeably, giving a more cinematic motion blur feel.\n\n' +
       '★ Best choice: Keep Source FPS (or 60fps for native 60fps Reels).',
 
+    'Frame, Aspect & Orientation':
+      'Controls the shape, size, and rotation of your output video in strict, predictable order:\n\n' +
+      '1. Orientation & Rotation runs first (rotates or flips pixels cleanly before sizing).\n' +
+      '2. Resolution, Scaling Style & Resize Policy set the pixel size.\n' +
+      '3. Aspect Ratio & Fit Mode frame the video (Crop, Black Bars, or Blurred Background).\n' +
+      '4. Color / LUT / Filters run last on the final frame.\n\n' +
+      '• Default Behavior: Keep Original + Keep Source Ratio + Keep Source Orientation leaves your video frame completely untouched.\n' +
+      '★ Tip: Tap any ⓘ icon inside this section for details on each setting.',
+
+    'Resolution':
+      'Sets the target pixel quality using sharp Lanczos scaling.\n\n' +
+      '• Keep Original (Default): Zero scaling — preserves every original pixel.\n' +
+      '• 2160p (4K) / 1440p (QHD) / 1080p (FHD) / 720p (HD) / 480p (SD): Standard quality tiers.\n' +
+      '• Pairs with Scaling Style (Adaptive Short-Edge vs Cap Longest Side) and Resize Policy (Scale Up & Down / Downscale Only / Upscale Only).\n\n' +
+      '★ Best choice: Keep Original for archives; 1080p for Reels, YouTube & daily sharing.',
+
+    'Aspect Ratio':
+      'Changes the shape (width-to-height proportion) of your output video.\n\n' +
+      '• Keep Source (Default): Keeps the video\'s original shape with zero cropping or black bars.\n' +
+      '• 9:16 (Reels / Shorts): Full-screen vertical phone video.\n' +
+      '• 4:5 (IG Portrait): Tall Instagram feed post.\n' +
+      '• 1:1 (Square): Classic square social frame.\n' +
+      '• 16:9 (Widescreen): Standard YouTube / TV landscape.\n' +
+      '• 21:9 (Cinema): Ultra-wide cinematic frame.\n\n' +
+      '★ Note: Picking any target ratio unlocks Fit Mode so you decide between cropping, black bars, or a blurred background.',
+
+    'Fit Mode':
+      'Decides how your video fits when the source shape differs from your chosen Aspect Ratio.\n\n' +
+      '• Fill & Center-Crop (Default): Fills the entire frame with zero black bars by cleanly cropping the outer edges.\n' +
+      '• Fit with Black Bars: Keeps 100% of your original picture visible by adding black letterbox/pillarbox bars.\n' +
+      '• Fit with Blurred Background: Keeps 100% of your video visible centered over a smooth blurred fill (Reels / Shorts style).\n\n' +
+      '★ Note: Automatically locked to Auto when Aspect Ratio is set to Keep Source.',
+
+    'Orientation & Rotation':
+      'Physically rotates or mirrors the video pixels BEFORE any scaling or cropping happens.\n\n' +
+      '• Keep Source (Default): Leaves orientation untouched.\n' +
+      '• Auto-Orient (Bake Matrix): Bakes phone rotation metadata directly into upright pixels so older TVs and editors never show it sideways.\n' +
+      '• Rotate 90° CW / 90° CCW / 180° or Flip H/V: Permanently rotates or mirrors the video.\n\n' +
+      '★ Best choice: Keep Source (or Auto-Orient if clips play sideways in other apps).',
+
+    'Scaling Style':
+      'Chooses which side of the video your selected Resolution applies to.\n\n' +
+      '• Adaptive · Short Edge (Default): Matches how 1080p works on phones & TVs — 1080p automatically gives 1920×1080 for landscape AND 1080×1920 for portrait.\n' +
+      '• Cap Longest Side: Limits the longest edge (e.g., max 1920px for 1080p) — ideal for ultra-wide 21:9 or tall 9:20 phone clips so width/height never blows up file size.\n\n' +
+      '★ Note: Locked to Auto when Resolution is set to Keep Original.',
+
+    'Resize Policy':
+      'Controls whether smaller or larger videos are allowed to change resolution.\n\n' +
+      '• Scale Up & Down (Default): Normal converter behavior — shrinks bigger videos and enlarges smaller ones to hit your chosen Resolution.\n' +
+      '• Downscale Only: Shrinks bigger videos (e.g., 4K → 1080p) but leaves smaller videos (e.g., 720p) untouched so they never get stretched blurry.\n' +
+      '• Upscale Only: Enlarges smaller videos up to the target (e.g., 480p/720p → 1080p) while leaving higher-res videos (like 4K) untouched.\n\n' +
+      '★ Note: Locked to Auto when Resolution is set to Keep Original.',
+
     'Resolution / Aspect':
       'Resizes your video using sharp Lanczos scaling.\n\n' +
       '• Keep Original: Zero scaling loss — preserves every original pixel.\n' +
@@ -311,7 +364,7 @@
       const refs = parseInt(cfg.refs, 10) || 0;
       const pix = String(cfg.pixfmt || 'yuv420p');
       const fps = String(cfg.fps || 'original');
-      const fpsMode = String(cfg.fpsMode || 'auto').toLowerCase();
+      const fpsMode = String(cfg.fpsMode || 'cfr').toLowerCase();
       const scale = String(cfg.scale || 'original');
       const cs = String(cfg.colorSpace || 'auto').toLowerCase();
       const ctag = String(cfg.codecTag || 'auto').toLowerCase();

@@ -12,7 +12,7 @@
       codec: 'libx264',
       profile: 'auto',
       level: 'auto',
-      fpsMode: 'auto',
+      fpsMode: 'cfr',
       colorSpace: 'auto',
       codecTag: 'auto',
       refs: 'auto',
@@ -24,7 +24,11 @@
       bframes: 2,
       fps: 'original',
       scale: 'original',
+      aspect: 'source',
+      fitMode: 'crop',
       orient: 'keep',
+      scaleRule: 'adaptive',
+      resizePolicy: 'both',
       pixfmt: 'yuv420p',
       audioCodec: 'aac',
       audioBr: '192k',
@@ -101,6 +105,13 @@
     baseCfg.presetName = p.name || baseCfg.presetName;
 
     if (cat === 'video') {
+      if (baseCfg.scale === '1080_v') { baseCfg.scale = '1080'; baseCfg.aspect = '9:16'; if (!parsed.cfg || !parsed.cfg.fitMode) baseCfg.fitMode = 'pad'; }
+      else if (baseCfg.scale === '1080_45') { baseCfg.scale = '1080'; baseCfg.aspect = '4:5'; if (!parsed.cfg || !parsed.cfg.fitMode) baseCfg.fitMode = 'pad'; }
+      else if (baseCfg.scale === '1080_sq') { baseCfg.scale = '1080'; baseCfg.aspect = '1:1'; if (!parsed.cfg || !parsed.cfg.fitMode) baseCfg.fitMode = 'pad'; }
+      if (!baseCfg.aspect) baseCfg.aspect = 'source';
+      if (!baseCfg.fitMode) baseCfg.fitMode = 'crop';
+      if (!baseCfg.scaleRule) baseCfg.scaleRule = 'adaptive';
+      if (!baseCfg.resizePolicy) baseCfg.resizePolicy = 'both';
       if (p.codec && !parsed.cfg) baseCfg.codec = p.codec;
       if (p.container && !parsed.cfg) baseCfg.container = String(p.container).replace(/^\./, '');
       if (p.crfOrBitrate && !parsed.cfg) {

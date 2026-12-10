@@ -2149,6 +2149,12 @@
       const gop = pick(/-g\s+(\S+)/) || 'auto';
       const bframes = pick(/-bf\s+(\d+)/);
       const fps = pick(/-r\s+(\S+)/) || 'original';
+      const fpsMode = pick(/-fps_mode\s+(\S+)/) || 'cfr';
+      const orient = args.includes('transpose=1,transpose=1') ? '180'
+        : (args.includes('transpose=1') ? '90cw'
+        : (args.includes('transpose=2') ? '90ccw'
+        : (args.includes('hflip') ? 'hflip'
+        : (args.includes('vflip') ? 'vflip' : 'keep'))));
       const aCodec = args.includes('-an') ? 'none' : (pick(/-c:a\s+(\S+)/) || 'aac');
       const aBr = pick(/-b:a\s+(\S+)/) || (aCodec === 'flac' ? 'lossless' : (aCodec === 'copy' ? 'copy' : '192k'));
       const faststart = args.includes('+faststart') ? 'faststart' : 'standard';
@@ -2175,7 +2181,13 @@
         gop: gop,
         bframes: bframes !== '' ? Number(bframes) : 2,
         fps: fps,
+        fpsMode: fpsMode,
         scale: 'original',
+        aspect: 'source',
+        fitMode: 'crop',
+        orient: orient,
+        scaleRule: 'adaptive',
+        resizePolicy: 'both',
         audioCodec: aCodec,
         audioBr: aBr,
         meta: metaPolicy,
@@ -2595,7 +2607,11 @@
           if (cfg.colorSpace && cfg.colorSpace !== 'auto') addRow('Color Standard', cfg.colorSpace, false);
           if (cfg.codecTag && cfg.codecTag !== 'auto') addRow('Codec Tag', cfg.codecTag, false);
           if (cfg.refs && cfg.refs !== 'auto') addRow('Ref Frames', cfg.refs + ' refs', false);
-          addRow('Resolution / Scale', cfg.scale || 'original', false);
+          addRow('Resolution', cfg.scale || 'original', false);
+          if (cfg.aspect && cfg.aspect !== 'source') addRow('Aspect Ratio', cfg.aspect + ' (' + (cfg.fitMode === 'pad' ? 'Black Bars' : (cfg.fitMode === 'blur' ? 'Blurred BG' : 'Center-Crop')) + ')', false);
+          if (cfg.scale && cfg.scale !== 'original' && cfg.scaleRule === 'max_long') addRow('Scaling Style', 'Cap Longest Side', false);
+          if (cfg.scale && cfg.scale !== 'original' && cfg.resizePolicy && cfg.resizePolicy !== 'both') addRow('Resize Policy', cfg.resizePolicy === 'downscale' ? 'Downscale Only' : 'Upscale Only', false);
+          if (cfg.orient && cfg.orient !== 'keep') addRow('Orientation', cfg.orient, false);
           addRow('Frame Rate', cfg.fps && cfg.fps !== 'original' ? (cfg.fps + ' fps') : 'Original', false);
           addRow('GOP / Keyframes', cfg.gop || 'auto', false);
           if (cfg.bframes != null) addRow('B-Frames', cfg.bframes, false);
@@ -2693,7 +2709,11 @@
           if (cfg.colorSpace && cfg.colorSpace !== 'auto') addRow('Color Standard', cfg.colorSpace, false);
           if (cfg.codecTag && cfg.codecTag !== 'auto') addRow('Codec Tag', cfg.codecTag, false);
           if (cfg.refs && cfg.refs !== 'auto') addRow('Ref Frames', cfg.refs + ' refs', false);
-          addRow('Resolution / Scale', cfg.scale || 'original', false);
+          addRow('Resolution', cfg.scale || 'original', false);
+          if (cfg.aspect && cfg.aspect !== 'source') addRow('Aspect Ratio', cfg.aspect + ' (' + (cfg.fitMode === 'pad' ? 'Black Bars' : (cfg.fitMode === 'blur' ? 'Blurred BG' : 'Center-Crop')) + ')', false);
+          if (cfg.scale && cfg.scale !== 'original' && cfg.scaleRule === 'max_long') addRow('Scaling Style', 'Cap Longest Side', false);
+          if (cfg.scale && cfg.scale !== 'original' && cfg.resizePolicy && cfg.resizePolicy !== 'both') addRow('Resize Policy', cfg.resizePolicy === 'downscale' ? 'Downscale Only' : 'Upscale Only', false);
+          if (cfg.orient && cfg.orient !== 'keep') addRow('Orientation', cfg.orient, false);
           addRow('Frame Rate', cfg.fps && cfg.fps !== 'original' ? (cfg.fps + ' fps') : 'Original', false);
           addRow('GOP / Keyframes', cfg.gop || 'auto', false);
           if (cfg.bframes != null) addRow('B-Frames', cfg.bframes, false);

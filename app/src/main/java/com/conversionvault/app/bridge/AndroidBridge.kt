@@ -1764,7 +1764,7 @@ class AndroidBridge(
                     codec = "libx264",
                     container = "mp4",
                     crfOrBitrate = "15",
-                    extraFlags = "{\"desc\":\"Intra-frame editing master for zero-lag timeline scrubbing.\",\"specs\":\".mp4 · libx264 · Intra-Frame (-g 1) · CRF 15 · AAC 256k\",\"cfg\":{\"presetName\":\"H.264 All-I Edit\",\"container\":\"mp4\",\"codec\":\"libx264\",\"rcMode\":\"crf_only\",\"crf\":15,\"maxrate\":45,\"preset\":\"fast\",\"gop\":\"1\",\"bframes\":0,\"fps\":\"original\",\"scale\":\"original\",\"orient\":\"keep\",\"pixfmt\":\"yuv420p\",\"audioCodec\":\"aac\",\"audioBr\":\"256k\",\"meta\":\"wipe\"}}",
+                    extraFlags = "{\"desc\":\"Intra-frame editing master for zero-lag timeline scrubbing.\",\"specs\":\".mp4 · libx264 · Intra-Frame (-g 1) · CRF 15 · AAC 256k\",\"cfg\":{\"presetName\":\"H.264 All-I Edit\",\"container\":\"mp4\",\"codec\":\"libx264\",\"rcMode\":\"crf_only\",\"crf\":15,\"maxrate\":45,\"preset\":\"fast\",\"gop\":\"1\",\"bframes\":0,\"fps\":\"original\",\"scale\":\"original\",\"aspect\":\"source\",\"fitMode\":\"crop\",\"orient\":\"keep\",\"scaleRule\":\"adaptive\",\"resizePolicy\":\"both\",\"fpsMode\":\"cfr\",\"pixfmt\":\"yuv420p\",\"audioCodec\":\"aac\",\"audioBr\":\"256k\",\"meta\":\"wipe\"}}",
                     isBuiltIn = true,
                     isDeleted = false,
                     updatedAt = now + 6
@@ -1776,7 +1776,7 @@ class AndroidBridge(
                     codec = "libx264",
                     container = "mp4",
                     crfOrBitrate = "18",
-                    extraFlags = "{\"desc\":\"Instagram Reels compliant bitrate cap with +faststart & EXIF wipe.\",\"specs\":\".mp4 · libx264 · 60fps · CRF 18 · 12M cap · AAC 192k\",\"cfg\":{\"presetName\":\"60fps Reels HQ\",\"container\":\"mp4\",\"codec\":\"libx264\",\"rcMode\":\"crf_cap\",\"crf\":18,\"maxrate\":12,\"preset\":\"slower\",\"gop\":\"auto\",\"bframes\":2,\"fps\":\"60\",\"scale\":\"original\",\"orient\":\"keep\",\"pixfmt\":\"yuv420p\",\"audioCodec\":\"aac\",\"audioBr\":\"192k\",\"meta\":\"wipe\"}}",
+                    extraFlags = "{\"desc\":\"Instagram Reels compliant bitrate cap with +faststart & EXIF wipe.\",\"specs\":\".mp4 · libx264 · 60fps · CRF 18 · 12M cap · AAC 192k\",\"cfg\":{\"presetName\":\"60fps Reels HQ\",\"container\":\"mp4\",\"codec\":\"libx264\",\"rcMode\":\"crf_cap\",\"crf\":18,\"maxrate\":12,\"preset\":\"slower\",\"gop\":\"auto\",\"bframes\":2,\"fps\":\"60\",\"scale\":\"original\",\"aspect\":\"source\",\"fitMode\":\"crop\",\"orient\":\"keep\",\"scaleRule\":\"adaptive\",\"resizePolicy\":\"both\",\"fpsMode\":\"cfr\",\"pixfmt\":\"yuv420p\",\"audioCodec\":\"aac\",\"audioBr\":\"192k\",\"meta\":\"wipe\"}}",
                     isBuiltIn = true,
                     isDeleted = false,
                     updatedAt = now + 5
@@ -1788,7 +1788,7 @@ class AndroidBridge(
                     codec = "libx265",
                     container = "mkv",
                     crfOrBitrate = "19",
-                    extraFlags = "{\"desc\":\"High-efficiency 10-bit archive with Opus audio.\",\"specs\":\".mkv · libx265 · 10-bit · CRF 19 · Opus 192k\",\"cfg\":{\"presetName\":\"HEVC 10-Bit Archive\",\"container\":\"mkv\",\"codec\":\"libx265\",\"rcMode\":\"crf_only\",\"crf\":19,\"maxrate\":20,\"preset\":\"slow\",\"gop\":\"auto\",\"bframes\":3,\"fps\":\"original\",\"scale\":\"original\",\"orient\":\"keep\",\"pixfmt\":\"yuv420p10le\",\"audioCodec\":\"libopus\",\"audioBr\":\"192k\",\"meta\":\"wipe\"}}",
+                    extraFlags = "{\"desc\":\"High-efficiency 10-bit archive with Opus audio.\",\"specs\":\".mkv · libx265 · 10-bit · CRF 19 · Opus 192k\",\"cfg\":{\"presetName\":\"HEVC 10-Bit Archive\",\"container\":\"mkv\",\"codec\":\"libx265\",\"rcMode\":\"crf_only\",\"crf\":19,\"maxrate\":20,\"preset\":\"slow\",\"gop\":\"auto\",\"bframes\":3,\"fps\":\"original\",\"scale\":\"original\",\"aspect\":\"source\",\"fitMode\":\"crop\",\"orient\":\"keep\",\"scaleRule\":\"adaptive\",\"resizePolicy\":\"both\",\"fpsMode\":\"cfr\",\"pixfmt\":\"yuv420p10le\",\"audioCodec\":\"libopus\",\"audioBr\":\"192k\",\"meta\":\"wipe\"}}",
                     isBuiltIn = true,
                     isDeleted = false,
                     updatedAt = now + 4
@@ -4064,6 +4064,7 @@ class AndroidBridge(
                     val cleanLabel = f.nameWithoutExtension.replace("_", " ").trim().ifBlank { f.name }
                     var hasCube = !isCvGrade
                     var hasFx = false
+                    var hasRecipe = false
                     var fxSummary = ""
                     if (isCvGrade) {
                         val obj = parseCvGradeJson(runCatching { f.readText() }.getOrDefault(""))
@@ -4072,6 +4073,7 @@ class AndroidBridge(
                             val fxObj = obj.optJSONObject("fx")
                             fxSummary = formatFxSummary(fxObj)
                             hasFx = fxSummary.isNotBlank()
+                            hasRecipe = obj.optJSONObject("recipe")?.optJSONObject("vals") != null
                         }
                     }
                     arr.put(
@@ -4084,6 +4086,7 @@ class AndroidBridge(
                             .put("ext", if (isCvGrade) "cvgrade" else "cube")
                             .put("hasCube", hasCube)
                             .put("hasFx", hasFx)
+                            .put("hasRecipe", hasRecipe)
                             .put("fxSummary", fxSummary)
                             .put("sizeBytes", f.length())
                     )

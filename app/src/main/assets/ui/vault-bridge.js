@@ -29,6 +29,259 @@
     return out;
   }
 
+
+  window.VaultFrame = (function () {
+    const LONG_EDGE = { '2160': 3840, '1440': 2560, '1080': 1920, '720': 1280, '480': 854 };
+    const ASPECT_RATIOS = {
+      '9:16': [9, 16],
+      '4:5': [4, 5],
+      '1:1': [1, 1],
+      '16:9': [16, 9],
+      '21:9': [21, 9]
+    };
+    const VALID_SCALES = ['original', '2160', '1440', '1080', '720', '480'];
+    const VALID_ASPECTS = ['source', '9:16', '4:5', '1:1', '16:9', '21:9'];
+    const VALID_FITS = ['crop', 'pad', 'blur'];
+    const VALID_ORIENTS = ['keep', 'auto', '90cw', '90ccw', '180', 'hflip', 'vflip'];
+    const VALID_RULES = ['adaptive', 'max_long'];
+    const VALID_POLICIES = ['both', 'downscale', 'upscale'];
+
+    function roundEven(n) {
+      return Math.max(2, Math.round(n / 2) * 2);
+    }
+
+    function normalize(cfg) {
+      const c = (cfg && typeof cfg === 'object') ? cfg : {};
+      let rawScale = String(c.scale || 'original').toLowerCase().replace(/p$/, '');
+      let aspect = String(c.aspect || 'source');
+      let fitMode = String(c.fitMode || '');
+      let migratedLegacy = false;
+      if (rawScale === '1080_v') {
+        rawScale = '1080'; aspect = '9:16'; migratedLegacy = true;
+      } else if (rawScale === '1080_45') {
+        rawScale = '1080'; aspect = '4:5'; migratedLegacy = true;
+      } else if (rawScale === '1080_sq') {
+        rawScale = '1080'; aspect = '1:1'; migratedLegacy = true;
+      }
+      const scale = VALID_SCALES.includes(rawScale) ? rawScale : 'original';
+      if (!VALID_ASPECTS.includes(aspect)) aspect = 'source';
+      if (!VALID_FITS.includes(fitMode)) fitMode = migratedLegacy ? 'pad' : 'crop';
+      const orient = VALID_ORIENTS.includes(String(c.orient || 'keep')) ? String(c.orient || 'keep') : 'keep';
+      const scaleRule = VALID_RULES.includes(String(c.scaleRule || 'adaptive')) ? String(c.scaleRule || 'adaptive') : 'adaptive';
+      const resizePolicy = VALID_POLICIES.includes(String(c.resizePolicy || 'both')) ? String(c.resizePolicy || 'both') : 'both';
+      return { scale, aspect, fitMode, orient, scaleRule, resizePolicy };
+    }
+
+    function applyNormalized(cfg) {
+      if (!cfg || typeof cfg !== 'object') return normalize(cfg);
+      const n = normalize(cfg);
+      cfg.scale = n.scale;
+      cfg.aspect = n.aspect;
+      cfg.fitMode = n.fitMode;
+      cfg.orient = n.orient;
+      cfg.scaleRule = n.scaleRule;
+      cfg.resizePolicy = n.resizePolicy;
+      return n;
+    }
+
+    function resolveTargetDims(scale, aspect, scaleRule) {
+      const s = String(scale || 'original').toLowerCase().replace(/p$/, '');
+      const sNum = parseInt(s, 10);
+      if (!sNum || !LONG_EDGE[s]) return null;
+      const ar = ASPECT_RATIOS[aspect];
+      if (!ar) {
+        return { w: LONG_EDGE[s], h: sNum };
+      }
+      const arW = ar[0], arH = ar[1];
+      if (scaleRule === 'max_long') {
+        const L = LONG_EDGE[s];
+        if (arW >= arH) return { w: L, h: roundEven((L * arH) / arW) };
+        return { w: roundEven((L * arW) / arH), h: L };
+      }
+      if (arW <= arH) return { w: sNum, h: roundEven((sNum * arH) / arW) };
+      return { w: roundEven((sNum * arW) / arH), h: sNum };
+    }
+
+    function buildOrigAspectFilter(arW, arH, fitMode) {
+      const rExpr = arW + '/' + arH;
+      const invExpr = arH + '/' + arW;
+      if (fitMode === 'pad') {
+        return 'pad=if(gt(iw/ih\\,' + rExpr + ')\\,trunc(iw/2)*2\\,trunc(ih*' + rExpr + '/2)*2):if(gt(iw/ih\\,' + rExpr + ')\\,trunc(iw*' + invExpr + '/2)*2\\,trunc(ih/2)*2):(ow-iw)/2:(oh-ih)/2:color=black,setsar=1';
+      }
+      if (fitMode === 'blur') {
+        return 'split[cv_bg][cv_fg];' +
+          '[cv_bg]scale=if(gt(iw/ih\\,' + rExpr + ')\\,trunc(iw/2)*2\\,trunc(ih*' + rExpr + '/2)*2):if(gt(iw/ih\\,' + rExpr + ')\\,trunc(iw*' + invExpr + '/2)*2\\,trunc(ih/2)*2):flags=bilinear,boxblur=luma_radius=min(20\\,min(w\\,h)/4):luma_power=2:chroma_radius=min(20\\,min(cw\\,ch)/4):chroma_power=2[cv_bg2];' +
+          '[cv_fg]scale=trunc(iw/2)*2:trunc(ih/2)*2[cv_fg2];' +
+          '[cv_bg2][cv_fg2]overlay=(W-w)/2:(H-h)/2,setsar=1';
+      }
+      return 'crop=if(gt(iw/ih\\,' + rExpr + ')\\,trunc(ih*' + rExpr + '/2)*2\\,trunc(iw/2)*2):if(gt(iw/ih\\,' + rExpr + ')\\,trunc(ih/2)*2\\,trunc(iw*' + invExpr + '/2)*2),setsar=1';
+    }
+
+    function buildFilters(vCfg) {
+      const n = normalize(vCfg);
+      const out = [];
+
+      // Step 1: Orientation & Rotation FIRST (before any scaling/cropping/padding)
+      if (n.orient === '90cw') out.push('transpose=1');
+      else if (n.orient === '90ccw') out.push('transpose=2');
+      else if (n.orient === '180') out.push('transpose=1,transpose=1');
+      else if (n.orient === 'hflip') out.push('hflip');
+      else if (n.orient === 'vflip') out.push('vflip');
+
+      // Step 2: Resolution + Aspect Ratio + Fit Mode + Scaling Style + Resize Policy
+      const hasScale = n.scale !== 'original' && !!LONG_EDGE[n.scale];
+      const ar = ASPECT_RATIOS[n.aspect] || null;
+
+      if (!ar && hasScale) {
+        const S = n.scale;
+        const L = String(LONG_EDGE[S]);
+        if (n.scaleRule === 'max_long') {
+          if (n.resizePolicy === 'downscale') {
+            out.push('scale=if(gt(iw\\,ih)\\,trunc(min(iw\\,' + L + ')/2)*2\\,-2):if(gt(iw\\,ih)\\,-2\\,trunc(min(ih\\,' + L + ')/2)*2):flags=lanczos');
+          } else if (n.resizePolicy === 'upscale') {
+            out.push('scale=if(gt(iw\\,ih)\\,trunc(max(iw\\,' + L + ')/2)*2\\,-2):if(gt(iw\\,ih)\\,-2\\,trunc(max(ih\\,' + L + ')/2)*2):flags=lanczos');
+          } else {
+            out.push('scale=if(gt(iw\\,ih)\\,' + L + '\\,-2):if(gt(iw\\,ih)\\,-2\\,' + L + '):flags=lanczos');
+          }
+        } else {
+          if (n.resizePolicy === 'downscale') {
+            out.push('scale=if(gt(iw\\,ih)\\,-2\\,trunc(min(iw\\,' + S + ')/2)*2):if(gt(iw\\,ih)\\,trunc(min(ih\\,' + S + ')/2)*2\\,-2):flags=lanczos');
+          } else if (n.resizePolicy === 'upscale') {
+            out.push('scale=if(gt(iw\\,ih)\\,-2\\,trunc(max(iw\\,' + S + ')/2)*2):if(gt(iw\\,ih)\\,trunc(max(ih\\,' + S + ')/2)*2\\,-2):flags=lanczos');
+          } else {
+            out.push('scale=if(gt(iw\\,ih)\\,-2\\,' + S + '):if(gt(iw\\,ih)\\,' + S + '\\,-2):flags=lanczos');
+          }
+        }
+      } else if (ar && !hasScale) {
+        out.push(buildOrigAspectFilter(ar[0], ar[1], n.fitMode));
+      } else if (ar && hasScale) {
+        const dims = resolveTargetDims(n.scale, n.aspect, n.scaleRule);
+        const tw = dims.w, th = dims.h;
+        if (n.resizePolicy === 'downscale') {
+          out.push(buildOrigAspectFilter(ar[0], ar[1], n.fitMode));
+          out.push('scale=trunc(min(iw\\,' + tw + ')/2)*2:trunc(min(ih\\,' + th + ')/2)*2:flags=lanczos,setsar=1');
+        } else if (n.resizePolicy === 'upscale') {
+          out.push(buildOrigAspectFilter(ar[0], ar[1], n.fitMode));
+          out.push('scale=trunc(max(iw\\,' + tw + ')/2)*2:trunc(max(ih\\,' + th + ')/2)*2:flags=lanczos,setsar=1');
+        } else {
+          if (n.fitMode === 'pad') {
+            out.push('scale=' + tw + ':' + th + ':force_original_aspect_ratio=decrease:flags=lanczos,pad=' + tw + ':' + th + ':(ow-iw)/2:(oh-ih)/2:color=black,setsar=1');
+          } else if (n.fitMode === 'blur') {
+            out.push(
+              'split[cv_bg][cv_fg];' +
+              '[cv_bg]scale=' + tw + ':' + th + ':force_original_aspect_ratio=increase:flags=lanczos,crop=' + tw + ':' + th + ',boxblur=luma_radius=min(20\\,min(w\\,h)/4):luma_power=2:chroma_radius=min(20\\,min(cw\\,ch)/4):chroma_power=2[cv_bg2];' +
+              '[cv_fg]scale=' + tw + ':' + th + ':force_original_aspect_ratio=decrease:flags=lanczos[cv_fg2];' +
+              '[cv_bg2][cv_fg2]overlay=(W-w)/2:(H-h)/2,setsar=1'
+            );
+          } else {
+            out.push('scale=' + tw + ':' + th + ':force_original_aspect_ratio=increase:flags=lanczos,crop=' + tw + ':' + th + ',setsar=1');
+          }
+        }
+      }
+      return out;
+    }
+
+    function formatSpecTag(vCfg) {
+      const n = normalize(vCfg);
+      const parts = [];
+      if (n.scale !== 'original') {
+        let sLbl = n.scale + 'p';
+        if (n.scaleRule === 'max_long') sLbl += ' MaxEdge';
+        if (n.resizePolicy === 'downscale') sLbl += ' ↓Only';
+        else if (n.resizePolicy === 'upscale') sLbl += ' ↑Only';
+        parts.push(sLbl);
+      }
+      if (n.aspect !== 'source') {
+        const fmLbl = n.fitMode === 'pad' ? 'Bars' : (n.fitMode === 'blur' ? 'BlurBG' : 'Crop');
+        parts.push(n.aspect + ' ' + fmLbl);
+      }
+      if (n.orient !== 'keep') {
+        parts.push('Rot:' + n.orient);
+      }
+      return parts.length ? (' · ' + parts.join(' · ')) : '';
+    }
+
+    function renderSectionHtml(draft, attrName) {
+      const attr = attrName || 'data-mf';
+      const n = applyNormalized(draft);
+      const aspectLocked = n.aspect === 'source';
+      const scaleLocked = n.scale === 'original';
+      return (
+        '<div class="adv-sec-lbl sec-frame">' +
+          '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/><path d="M3 15h18"/></svg>' +
+          '<span>Frame, Aspect &amp; Orientation</span>' +
+          '<button type="button" class="i-btn sec-info-btn" data-info="Frame, Aspect & Orientation" aria-label="Info about Frame, Aspect & Orientation">i</button>' +
+        '</div>' +
+        '<div class="field"><label class="lbl-row"><span>Resolution</span><button type="button" class="i-btn" data-info="Resolution" aria-label="Info about Resolution">i</button></label>' +
+          '<select ' + attr + '="scale">' +
+            '<option value="original"' + (n.scale === 'original' ? ' selected' : '') + '>Keep Original</option>' +
+            '<option value="2160"' + (n.scale === '2160' ? ' selected' : '') + '>4K (2160p)</option>' +
+            '<option value="1440"' + (n.scale === '1440' ? ' selected' : '') + '>1440p (QHD)</option>' +
+            '<option value="1080"' + (n.scale === '1080' ? ' selected' : '') + '>1080p (Full HD)</option>' +
+            '<option value="720"' + (n.scale === '720' ? ' selected' : '') + '>720p (HD)</option>' +
+            '<option value="480"' + (n.scale === '480' ? ' selected' : '') + '>480p (Compact)</option>' +
+          '</select>' +
+        '</div>' +
+        '<div class="field"><label class="lbl-row"><span>Aspect Ratio</span><button type="button" class="i-btn" data-info="Aspect Ratio" aria-label="Info about Aspect Ratio">i</button></label>' +
+          '<select ' + attr + '="aspect">' +
+            '<option value="source"' + (n.aspect === 'source' ? ' selected' : '') + '>Keep Source</option>' +
+            '<option value="9:16"' + (n.aspect === '9:16' ? ' selected' : '') + '>9:16 (Reels / Shorts)</option>' +
+            '<option value="4:5"' + (n.aspect === '4:5' ? ' selected' : '') + '>4:5 (IG Portrait)</option>' +
+            '<option value="1:1"' + (n.aspect === '1:1' ? ' selected' : '') + '>1:1 (Square)</option>' +
+            '<option value="16:9"' + (n.aspect === '16:9' ? ' selected' : '') + '>16:9 (Widescreen)</option>' +
+            '<option value="21:9"' + (n.aspect === '21:9' ? ' selected' : '') + '>21:9 (Cinema)</option>' +
+          '</select>' +
+        '</div>' +
+        '<div class="field' + (aspectLocked ? ' is-auto-locked' : '') + '"><label class="lbl-row"><span>Fit Mode</span><button type="button" class="i-btn" data-info="Fit Mode" aria-label="Info about Fit Mode">i</button></label>' +
+          (aspectLocked
+            ? '<select ' + attr + '="fitMode" disabled><option value="' + n.fitMode + '" selected>Auto · Source Ratio</option></select>'
+            : '<select ' + attr + '="fitMode">' +
+                '<option value="crop"' + (n.fitMode === 'crop' ? ' selected' : '') + '>Fill &amp; Center-Crop</option>' +
+                '<option value="pad"' + (n.fitMode === 'pad' ? ' selected' : '') + '>Fit with Black Bars</option>' +
+                '<option value="blur"' + (n.fitMode === 'blur' ? ' selected' : '') + '>Fit with Blurred BG</option>' +
+              '</select>') +
+        '</div>' +
+        '<div class="field"><label class="lbl-row"><span>Orientation &amp; Rotation</span><button type="button" class="i-btn" data-info="Orientation & Rotation" aria-label="Info about Orientation & Rotation">i</button></label>' +
+          '<select ' + attr + '="orient">' +
+            '<option value="keep"' + (n.orient === 'keep' ? ' selected' : '') + '>Keep Source</option>' +
+            '<option value="auto"' + (n.orient === 'auto' ? ' selected' : '') + '>Auto-Orient (Bake Matrix)</option>' +
+            '<option value="90cw"' + (n.orient === '90cw' ? ' selected' : '') + '>Rotate 90° CW</option>' +
+            '<option value="90ccw"' + (n.orient === '90ccw' ? ' selected' : '') + '>Rotate 90° CCW</option>' +
+            '<option value="180"' + (n.orient === '180' ? ' selected' : '') + '>Rotate 180°</option>' +
+            '<option value="hflip"' + (n.orient === 'hflip' ? ' selected' : '') + '>Flip Horizontal</option>' +
+            '<option value="vflip"' + (n.orient === 'vflip' ? ' selected' : '') + '>Flip Vertical</option>' +
+          '</select>' +
+        '</div>' +
+        '<div class="field' + (scaleLocked ? ' is-auto-locked' : '') + '"><label class="lbl-row"><span>Scaling Style</span><button type="button" class="i-btn" data-info="Scaling Style" aria-label="Info about Scaling Style">i</button></label>' +
+          (scaleLocked
+            ? '<select ' + attr + '="scaleRule" disabled><option value="' + n.scaleRule + '" selected>Auto · Original</option></select>'
+            : '<select ' + attr + '="scaleRule">' +
+                '<option value="adaptive"' + (n.scaleRule === 'adaptive' ? ' selected' : '') + '>Adaptive (Short Edge)</option>' +
+                '<option value="max_long"' + (n.scaleRule === 'max_long' ? ' selected' : '') + '>Cap Longest Side</option>' +
+              '</select>') +
+        '</div>' +
+        '<div class="field' + (scaleLocked ? ' is-auto-locked' : '') + '"><label class="lbl-row"><span>Resize Policy</span><button type="button" class="i-btn" data-info="Resize Policy" aria-label="Info about Resize Policy">i</button></label>' +
+          (scaleLocked
+            ? '<select ' + attr + '="resizePolicy" disabled><option value="' + n.resizePolicy + '" selected>Auto · Original</option></select>'
+            : '<select ' + attr + '="resizePolicy">' +
+                '<option value="both"' + (n.resizePolicy === 'both' ? ' selected' : '') + '>Scale Up &amp; Down</option>' +
+                '<option value="downscale"' + (n.resizePolicy === 'downscale' ? ' selected' : '') + '>Downscale Only</option>' +
+                '<option value="upscale"' + (n.resizePolicy === 'upscale' ? ' selected' : '') + '>Upscale Only</option>' +
+              '</select>') +
+        '</div>'
+      );
+    }
+
+    return {
+      normalize: normalize,
+      applyNormalized: applyNormalized,
+      resolveTargetDims: resolveTargetDims,
+      buildFilters: buildFilters,
+      formatSpecTag: formatSpecTag,
+      renderSectionHtml: renderSectionHtml
+    };
+  })();
+
 (function () {
   const hasBridge = typeof window.AndroidBridge !== 'undefined';
   function isPresetFlowMode() {
@@ -2509,22 +2762,9 @@
               const preset = vCfg.preset || 'fast';
               const aCodec = vCfg.audioCodec || 'aac';
               const aBr = vCfg.audioBr || '192k';
-              const vfList = [];
-              const scKey = String(vCfg.scale || 'original').toLowerCase().replace(/p$/, '');
-              if (scKey === '2160' || scKey === '1440' || scKey === '1080' || scKey === '720' || scKey === '480') {
-                vfList.push("scale=if(gt(iw\\,ih)\\,-2\\," + scKey + "):if(gt(iw\\,ih)\\," + scKey + "\\,-2):flags=lanczos");
-              } else if (scKey === '1080_v') {
-                vfList.push('scale=1080:1920:force_original_aspect_ratio=decrease:flags=lanczos,pad=1080:1920:(ow-iw)/2:(oh-ih)/2');
-              } else if (scKey === '1080_45') {
-                vfList.push('scale=1080:1350:force_original_aspect_ratio=decrease:flags=lanczos,pad=1080:1350:(ow-iw)/2:(oh-ih)/2');
-              } else if (scKey === '1080_sq') {
-                vfList.push('scale=1080:1080:force_original_aspect_ratio=decrease:flags=lanczos,pad=1080:1080:(ow-iw)/2:(oh-ih)/2');
-              }
-              if (vCfg.orient === '90cw') vfList.push('transpose=1');
-              else if (vCfg.orient === '90ccw') vfList.push('transpose=2');
-              else if (vCfg.orient === '180') vfList.push('transpose=1,transpose=1');
-              else if (vCfg.orient === 'hflip') vfList.push('hflip');
-              else if (vCfg.orient === 'vflip') vfList.push('vflip');
+              const vfList = (window.VaultFrame && typeof window.VaultFrame.buildFilters === 'function')
+                ? window.VaultFrame.buildFilters(vCfg)
+                : [];
               if (vCfg.vfilter === 'hqdn3d_light') vfList.push('hqdn3d=1.5:1.5:3:3');
               else if (vCfg.vfilter === 'hqdn3d') vfList.push('hqdn3d=4:3:6:4.5');
               else if (vCfg.vfilter === 'unsharp') vfList.push('unsharp=5:5:0.8:5:5:0.0');
@@ -2556,7 +2796,7 @@
               const levelFlag = (_vLvl && _vLvl !== 'auto' && (vCodec === 'libx264' || vCodec === 'libx265')) ? (' -level:v ' + _vLvl) : '';
               const _vRefsN = parseInt(vCfg.refs, 10);
               const refsFlag = (_vRefsN >= 1 && _vRefsN <= 16 && (vCodec === 'libx264' || vCodec === 'libx265')) ? (' -refs ' + _vRefsN) : '';
-              const _vFm = String(vCfg.fpsMode || 'auto').toLowerCase();
+              const _vFm = String(vCfg.fpsMode || 'cfr').toLowerCase();
               const fpsModeFlag = ['cfr', 'vfr', 'passthrough'].includes(_vFm) ? (' -fps_mode ' + _vFm) : '';
               const _vCs = (String(vCfg.colorSpace || 'auto').toLowerCase() === 'auto' && vCfg.lut && vCfg.lut !== 'none') ? 'bt709_tv' : String(vCfg.colorSpace || 'auto').toLowerCase();
               const colorFlag = _vCs === 'bt709_tv' ? ' -color_primaries bt709 -color_trc bt709 -colorspace bt709 -color_range tv'
@@ -2866,22 +3106,9 @@
             const tr = window.validateVaultTrimRange(vCfg.trimStart, vCfg.trimEnd);
             const ssFlag = (tr.ok && tr.startSec > 0) ? (' -ss ' + vCfg.trimStart) : '';
             const toFlag = (tr.ok && tr.endSec != null) ? (' -to ' + vCfg.trimEnd) : '';
-            const vfList = [];
-            const scKey = String(vCfg.scale || 'original').toLowerCase().replace(/p$/, '');
-            if (scKey === '2160' || scKey === '1440' || scKey === '1080' || scKey === '720' || scKey === '480') {
-              vfList.push("scale=if(gt(iw\\,ih)\\,-2\\," + scKey + "):if(gt(iw\\,ih)\\," + scKey + "\\,-2):flags=lanczos");
-            } else if (scKey === '1080_v') {
-              vfList.push('scale=1080:1920:force_original_aspect_ratio=decrease:flags=lanczos,pad=1080:1920:(ow-iw)/2:(oh-ih)/2');
-            } else if (scKey === '1080_45') {
-              vfList.push('scale=1080:1350:force_original_aspect_ratio=decrease:flags=lanczos,pad=1080:1350:(ow-iw)/2:(oh-ih)/2');
-            } else if (scKey === '1080_sq') {
-              vfList.push('scale=1080:1080:force_original_aspect_ratio=decrease:flags=lanczos,pad=1080:1080:(ow-iw)/2:(oh-ih)/2');
-            }
-            if (vCfg.orient === '90cw') vfList.push('transpose=1');
-            else if (vCfg.orient === '90ccw') vfList.push('transpose=2');
-            else if (vCfg.orient === '180') vfList.push('transpose=1,transpose=1');
-            else if (vCfg.orient === 'hflip') vfList.push('hflip');
-            else if (vCfg.orient === 'vflip') vfList.push('vflip');
+            const vfList = (window.VaultFrame && typeof window.VaultFrame.buildFilters === 'function')
+              ? window.VaultFrame.buildFilters(vCfg)
+              : [];
             if (vCfg.vfilter === 'hqdn3d_light') vfList.push('hqdn3d=1.5:1.5:3:3');
             else if (vCfg.vfilter === 'hqdn3d') vfList.push('hqdn3d=4:3:6:4.5');
             else if (vCfg.vfilter === 'unsharp') vfList.push('unsharp=5:5:0.8:5:5:0.0');
@@ -2913,7 +3140,7 @@
             const levelFlag = (_vLvl && _vLvl !== 'auto' && (vCodec === 'libx264' || vCodec === 'libx265')) ? (' -level:v ' + _vLvl) : '';
             const _vRefsN = parseInt(vCfg.refs, 10);
             const refsFlag = (_vRefsN >= 1 && _vRefsN <= 16 && (vCodec === 'libx264' || vCodec === 'libx265')) ? (' -refs ' + _vRefsN) : '';
-            const _vFm = String(vCfg.fpsMode || 'auto').toLowerCase();
+            const _vFm = String(vCfg.fpsMode || 'cfr').toLowerCase();
             const fpsModeFlag = ['cfr', 'vfr', 'passthrough'].includes(_vFm) ? (' -fps_mode ' + _vFm) : '';
             const _vCs = (String(vCfg.colorSpace || 'auto').toLowerCase() === 'auto' && vCfg.lut && vCfg.lut !== 'none') ? 'bt709_tv' : String(vCfg.colorSpace || 'auto').toLowerCase();
             const colorFlag = _vCs === 'bt709_tv' ? ' -color_primaries bt709 -color_trc bt709 -colorspace bt709 -color_range tv'

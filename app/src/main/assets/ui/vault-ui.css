@@ -177,6 +177,9 @@ input[type="search"]:focus {
 .adv-sec-lbl.sec-video { border-left-color: var(--crimson) !important; color: var(--crimson) !important; }
 .adv-sec-lbl.sec-audio { border-left-color: var(--emerald) !important; color: var(--emerald) !important; }
 .adv-sec-lbl.sec-trim  { border-left-color: var(--blue, #38bdf8) !important; color: var(--blue, #38bdf8) !important; }
+.adv-sec-lbl.sec-frame { border-left-color: #a855f7 !important; color: #c084fc !important; }
+.adv-sec-lbl .sec-info-btn { margin-left: auto; flex-shrink: 0; }
+.field.is-auto-locked select { opacity: 0.62; cursor: not-allowed; }
 
 /* Collapsible Fine-Tune Codec & Playback Accordion (Android-Clean) */
 .cv-adv-group {

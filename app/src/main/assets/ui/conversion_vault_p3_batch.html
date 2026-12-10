@@ -1110,15 +1110,15 @@
         builtin: [
           {
             name: '60fps Reels HQ', meta: 'MP4 · H.264 · 60fps · AAC 192k',
-            cfg: { presetName: '60fps Reels HQ', container: 'mp4', codec: 'libx264', rcMode: 'crf_cap', crf: 18, maxrate: 12, preset: 'slower', gop: 'auto', bframes: 2, fps: '60', scale: 'original', orient: 'keep', pixfmt: 'yuv420p', audioCodec: 'aac', audioBr: '192k', audioAr: '48000', audioCh: 'stereo', audioNorm: 'none', subMode: 'strip', meta: 'wipe', tune: 'none', vfilter: 'none', speed: '1.0', trimStart: '00:00:00', trimEnd: 'End', audioGain: '0dB', faststart: 'faststart' }
+            cfg: { presetName: '60fps Reels HQ', container: 'mp4', codec: 'libx264', rcMode: 'crf_cap', crf: 18, maxrate: 12, preset: 'slower', gop: 'auto', bframes: 2, fps: '60', scale: 'original', aspect: 'source', fitMode: 'crop', orient: 'keep', scaleRule: 'adaptive', resizePolicy: 'both', fpsMode: 'cfr', pixfmt: 'yuv420p', audioCodec: 'aac', audioBr: '192k', audioAr: '48000', audioCh: 'stereo', audioNorm: 'none', subMode: 'strip', meta: 'wipe', tune: 'none', vfilter: 'none', speed: '1.0', trimStart: '00:00:00', trimEnd: 'End', audioGain: '0dB', faststart: 'faststart' }
           },
           {
             name: 'H.264 All-I Edit', meta: 'MP4 · Intra -g 1 · CRF 15 · AAC 320k',
-            cfg: { presetName: 'H.264 All-I Edit', container: 'mp4', codec: 'libx264', rcMode: 'crf_only', crf: 15, maxrate: 45, preset: 'fast', gop: '1', bframes: 0, fps: 'original', scale: 'original', orient: 'keep', pixfmt: 'yuv420p', audioCodec: 'aac', audioBr: '320k', audioAr: '48000', audioCh: 'keep', audioNorm: 'none', subMode: 'strip', meta: 'wipe', tune: 'none', vfilter: 'none', speed: '1.0', trimStart: '00:00:00', trimEnd: 'End', audioGain: '0dB', faststart: 'faststart' }
+            cfg: { presetName: 'H.264 All-I Edit', container: 'mp4', codec: 'libx264', rcMode: 'crf_only', crf: 15, maxrate: 45, preset: 'fast', gop: '1', bframes: 0, fps: 'original', scale: 'original', aspect: 'source', fitMode: 'crop', orient: 'keep', scaleRule: 'adaptive', resizePolicy: 'both', fpsMode: 'cfr', pixfmt: 'yuv420p', audioCodec: 'aac', audioBr: '320k', audioAr: '48000', audioCh: 'keep', audioNorm: 'none', subMode: 'strip', meta: 'wipe', tune: 'none', vfilter: 'none', speed: '1.0', trimStart: '00:00:00', trimEnd: 'End', audioGain: '0dB', faststart: 'faststart' }
           },
           {
             name: 'HEVC 10-Bit Archive', meta: 'MKV · H.265 · yuv420p10le · FLAC',
-            cfg: { presetName: 'HEVC 10-Bit Archive', container: 'mkv', codec: 'libx265', rcMode: 'crf_only', crf: 19, maxrate: 20, preset: 'slow', gop: 'auto', bframes: 3, fps: 'original', scale: 'original', orient: 'keep', pixfmt: 'yuv420p10le', audioCodec: 'flac', audioBr: 'lossless', audioAr: '48000', audioCh: 'keep', audioNorm: 'none', subMode: 'copy', meta: 'wipe', tune: 'none', vfilter: 'none', speed: '1.0', trimStart: '00:00:00', trimEnd: 'End', audioGain: '0dB', faststart: 'standard' }
+            cfg: { presetName: 'HEVC 10-Bit Archive', container: 'mkv', codec: 'libx265', rcMode: 'crf_only', crf: 19, maxrate: 20, preset: 'slow', gop: 'auto', bframes: 3, fps: 'original', scale: 'original', aspect: 'source', fitMode: 'crop', orient: 'keep', scaleRule: 'adaptive', resizePolicy: 'both', fpsMode: 'cfr', pixfmt: 'yuv420p10le', audioCodec: 'flac', audioBr: 'lossless', audioAr: '48000', audioCh: 'keep', audioNorm: 'none', subMode: 'copy', meta: 'wipe', tune: 'none', vfilter: 'none', speed: '1.0', trimStart: '00:00:00', trimEnd: 'End', audioGain: '0dB', faststart: 'standard' }
           }
         ],
         saved: []
@@ -1237,7 +1237,7 @@
         if (cfg.codec === 'copy') return '.' + cfg.container + ' · Stream Copy · Aud:' + cfg.audioCodec + ' · Sub:' + cfg.subMode;
         const fpsStr = cfg.fps === 'original' ? 'SrcFPS' : cfg.fps + 'fps';
         const audStr = cfg.audioCodec === 'none' ? 'Muted' : cfg.audioCodec.replace('lib', '').toUpperCase() + ' ' + cfg.audioBr;
-        const oriStr = cfg.orient && cfg.orient !== 'keep' ? ' · Rot:' + cfg.orient : '';
+        const oriStr = (window.VaultFrame && typeof window.VaultFrame.formatSpecTag === 'function') ? window.VaultFrame.formatSpecTag(cfg) : (cfg.orient && cfg.orient !== 'keep' ? ' · Rot:' + cfg.orient : '');
         return '.' + cfg.container + ' · ' + cfg.codec.replace('lib', '') + ' · ' + fpsStr + ' · CRF ' + cfg.crf + ' · ' + audStr + oriStr + ' · Sub:' + cfg.subMode;
       }
       if (cat === 'audio') {
@@ -2203,7 +2203,7 @@
       if (cat === 'video') {
         const audioDisabled = draft.audioCodec === 'none';
         ctrl.innerHTML = `
-          <div class="adv-sec-lbl sec-video"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18"/><line x1="7" y1="2" x2="7" y2="22"/><line x1="17" y1="2" x2="17" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/></svg><span>Video Format, Quality &amp; Frame</span></div>
+          <div class="adv-sec-lbl sec-video"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18"/><line x1="7" y1="2" x2="7" y2="22"/><line x1="17" y1="2" x2="17" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/></svg><span>Video Format &amp; Quality</span></div>
           <div class="field"><label class="lbl-row"><span>Container</span><button type="button" class="i-btn" data-info="Container" aria-label="Info about Container">i</button></label>
             <select data-mf="container">
               <option value="mp4" ${draft.container === 'mp4' ? 'selected' : ''}>.mp4 (Universal)</option>
@@ -2285,37 +2285,22 @@
               <option value="120" ${draft.fps === '120' ? 'selected' : ''}>120 fps</option>
             </select>
           </div>
-          <div class="field"><label class="lbl-row"><span>Resolution / Aspect</span><button type="button" class="i-btn" data-info="Resolution / Aspect" aria-label="Info about Resolution / Aspect">i</button></label>
-            <select data-mf="scale">
-              <option value="original" ${draft.scale === 'original' ? 'selected' : ''}>Keep Original</option>
-              <option value="1080_v" ${draft.scale === '1080_v' ? 'selected' : ''}>1080×1920 (9:16 Reels)</option>
-            <option value="1080_45" ${draft.scale === '1080_45' ? 'selected' : ''}>1080×1350 (4:5 IG Portrait)</option>
-            <option value="1080_sq" ${draft.scale === '1080_sq' ? 'selected' : ''}>1080×1080 (1:1 Square Feed)</option>
-              <option value="2160" ${draft.scale === '2160' ? 'selected' : ''}>4K (2160p)</option>
-              <option value="1440" ${draft.scale === '1440' ? 'selected' : ''}>1440p (QHD)</option>
-              <option value="1080" ${draft.scale === '1080' ? 'selected' : ''}>1080p Full HD</option>
-              <option value="720" ${draft.scale === '720' ? 'selected' : ''}>720p HD</option>
-              <option value="480" ${draft.scale === '480' ? 'selected' : ''}>480p Compact</option>
-            </select>
-          </div>
-          <div class="field full"><label class="lbl-row"><span>Orientation &amp; Flip</span><button type="button" class="i-btn" data-info="Orientation & Flip" aria-label="Info about Orientation & Flip">i</button></label>
-            <select data-mf="orient">
-              <option value="keep" ${draft.orient === 'keep' ? 'selected' : ''}>Keep Source</option>
-              <option value="90cw" ${draft.orient === '90cw' ? 'selected' : ''}>Rotate 90° CW</option>
-              <option value="90ccw" ${draft.orient === '90ccw' ? 'selected' : ''}>Rotate 90° CCW</option>
-              <option value="180" ${draft.orient === '180' ? 'selected' : ''}>Rotate 180°</option>
-              <option value="hflip" ${draft.orient === 'hflip' ? 'selected' : ''}>Flip Horizontal</option>
-              <option value="vflip" ${draft.orient === 'vflip' ? 'selected' : ''}>Flip Vertical</option>
-              <option value="auto" ${draft.orient === 'auto' ? 'selected' : ''}>Auto-Orient (Bake Matrix)</option>
-            </select>
-          </div>
+        <div class="field"><label class="lbl-row"><span>Frame Timing (CFR/VFR)</span><button type="button" class="i-btn" data-info="Frame Timing (CFR/VFR)" aria-label="Info about Frame Timing">i</button></label>
+          <select data-mf="fpsMode">
+            <option value="cfr" ${(draft.fpsMode || 'cfr') === 'cfr' ? 'selected' : ''}>CFR Constant (Default)</option>
+            <option value="auto" ${draft.fpsMode === 'auto' ? 'selected' : ''}>Auto (Keep Source)</option>
+            <option value="vfr" ${draft.fpsMode === 'vfr' ? 'selected' : ''}>VFR Variable (Screen Recs)</option>
+            <option value="passthrough" ${draft.fpsMode === 'passthrough' ? 'selected' : ''}>Passthrough (Original PTS)</option>
+          </select>
+        </div>
+          ${window.VaultFrame ? window.VaultFrame.renderSectionHtml(draft, 'data-mf') : ''}
           <details class="cv-adv-group" ${window._cvFineTuneOpen ? 'open' : ''} ontoggle="window._cvFineTuneOpen = this.open">
           <summary>
             <span class="cv-adv-sum-left">
               <span class="cv-adv-ico"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg></span>
               <span>
                 <span class="cv-adv-title">Fine-Tune Codec &amp; Playback</span>
-                <span class="cv-adv-sub">GOP · B-Frames · Color · CFR/VFR · Tag · Refs · Filters · Speed</span>
+                <span class="cv-adv-sub">GOP · B-Frames · Color · Tag · Refs · Filters · Speed</span>
               </span>
             </span>
             <span class="cv-adv-chev">Tune ▾</span>
@@ -2344,14 +2329,6 @@
               <option value="yuv422p" ${draft.pixfmt === 'yuv422p' ? 'selected' : ''}>yuv422p (4:2:2 Pro)</option>
               <option value="yuv422p10le" ${draft.pixfmt === 'yuv422p10le' ? 'selected' : ''}>yuv422p10le (10-bit 4:2:2 Studio)</option>
               <option value="tonemap" ${draft.pixfmt === 'tonemap' ? 'selected' : ''}>HDR → SDR Tone Map</option>
-            </select>
-          </div>
-          <div class="field"><label class="lbl-row"><span>Frame Timing (CFR/VFR)</span><button type="button" class="i-btn" data-info="Frame Timing (CFR/VFR)" aria-label="Info about Frame Timing">i</button></label>
-            <select data-mf="fpsMode">
-              <option value="auto" ${(draft.fpsMode || 'auto') === 'auto' ? 'selected' : ''}>Auto (Keep Source)</option>
-              <option value="cfr" ${draft.fpsMode === 'cfr' ? 'selected' : ''}>CFR Constant (Social / Edit Safe)</option>
-              <option value="vfr" ${draft.fpsMode === 'vfr' ? 'selected' : ''}>VFR Variable (Screen Recs)</option>
-              <option value="passthrough" ${draft.fpsMode === 'passthrough' ? 'selected' : ''}>Passthrough (Original PTS)</option>
             </select>
           </div>
           <div class="field"><label class="lbl-row"><span>Color Standard &amp; Range</span><button type="button" class="i-btn" data-info="Color Standard & Range" aria-label="Info about Color Standard">i</button></label>
@@ -2399,7 +2376,7 @@
               <option value="yadif" ${draft.vfilter === 'yadif' ? 'selected' : ''}>Yadif Deinterlace</option>
             </select>
           </div>
-          <div class="field"><label class="lbl-row"><span>Playback Speed (PTS)</span><button type="button" class="i-btn" data-info="Playback Speed" aria-label="Info about Playback Speed">i</button></label>
+          <div class="field full"><label class="lbl-row"><span>Playback Speed (PTS)</span><button type="button" class="i-btn" data-info="Playback Speed" aria-label="Info about Playback Speed">i</button></label>
             <select data-mf="speed">
               <option value="1.0" ${draft.speed === '1.0' ? 'selected' : ''}>1.0x (Normal)</option>
               <option value="0.5" ${draft.speed === '0.5' ? 'selected' : ''}>0.5x (Slow-Mo)</option>
@@ -2639,6 +2616,7 @@
               <option value="90ccw" ${draft.orient === '90ccw' ? 'selected' : ''}>Rotate 90° CCW</option>
               <option value="180" ${draft.orient === '180' ? 'selected' : ''}>Rotate 180°</option>
               <option value="hflip" ${draft.orient === 'hflip' ? 'selected' : ''}>Flip Horizontal</option>
+              <option value="vflip" ${draft.orient === 'vflip' ? 'selected' : ''}>Flip Vertical</option>
             </select>
           </div>
           <div class="field"><label class="lbl-row"><span>Color &amp; Chroma</span><button type="button" class="i-btn" data-info="Color & Chroma" aria-label="Info about Color & Chroma">i</button></label>

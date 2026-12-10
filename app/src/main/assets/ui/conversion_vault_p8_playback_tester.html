@@ -421,7 +421,7 @@
       container: 'mp4', codec: 'libx264', crf: 18, res: '1920x1080', fps: 60, pixfmt: 'yuv420p',
       dur: 3, audio: 'aac',
       profile: 'auto', level: 'auto', rcMode: 'crf_only', maxrate: 12,
-      gop: 'auto', bframes: 'auto', refs: 'auto', fpsMode: 'auto',
+      gop: 'auto', bframes: 'auto', refs: 'auto', fpsMode: 'cfr', orient: 'keep',
       colorSpace: 'auto', codecTag: 'auto', tune: 'none', faststart: 'faststart',
       audioBr: '192k', audioAr: '48000', audioCh: 'stereo', audioNorm: 'none', audioGain: '0dB'
     };
@@ -455,7 +455,8 @@
         if (v.gop !== 'auto') n++;
         if (String(v.bframes) !== 'auto') n++;
         if (String(v.refs) !== 'auto') n++;
-        if (v.fpsMode !== 'auto') n++;
+        if (v.fpsMode !== 'cfr') n++;
+        if (v.orient && v.orient !== 'keep') n++;
         if (v.colorSpace !== 'auto') n++;
         if (v.codecTag !== 'auto') n++;
         if (v.tune !== 'none') n++;
@@ -480,7 +481,7 @@
       if (type === 'video') {
         Object.assign(state.v, {
           profile: 'auto', level: 'auto', rcMode: 'crf_only', maxrate: 12,
-          gop: 'auto', bframes: 'auto', refs: 'auto', fpsMode: 'auto',
+          gop: 'auto', bframes: 'auto', refs: 'auto', fpsMode: 'cfr', orient: 'keep',
           colorSpace: 'auto', codecTag: 'auto', tune: 'none', faststart: 'faststart',
           audioBr: '192k', audioAr: '48000', audioCh: 'stereo', audioNorm: 'none', audioGain: '0dB'
         });
@@ -600,6 +601,8 @@
 
         // Frame timing (CFR/VFR)
         const fpsModeFlag = (v.fpsMode && v.fpsMode !== 'auto') ? ` -fps_mode ${v.fpsMode}` : '';
+        const oriVf = v.orient === '90cw' ? 'transpose=1' : (v.orient === '90ccw' ? 'transpose=2' : (v.orient === '180' ? 'transpose=1,transpose=1' : (v.orient === 'hflip' ? 'hflip' : (v.orient === 'vflip' ? 'vflip' : ''))));
+        const oriVfFlag = oriVf ? ` -vf "${oriVf}"` : '';
 
         // Color standard & range
         let colorFlags = '';
@@ -654,7 +657,7 @@
 
         const faststart = ((container === 'mp4' || container === 'mov') && v.faststart !== 'standard') ? ' -movflags +faststart' : '';
         const sineInput = acodec === 'none' ? '' : ` -f lavfi -i sine=frequency=440:sample_rate=${audAr}`;
-        return `-y -f lavfi -i testsrc2=size=${v.res}:rate=${v.fps}${sineInput} -t ${v.dur} -c:v ${vcodec}${extra}${tuneFlag}${profFlag}${levelFlag}${rcFlags}${gopFlag}${bfFlag}${refsFlag}${fpsModeFlag} -pix_fmt ${pixfmt}${colorFlags}${tagFlag} ${aud}${faststart} {OUTPUT}`;
+        return `-y -f lavfi -i testsrc2=size=${v.res}:rate=${v.fps}${sineInput} -t ${v.dur}${oriVfFlag} -c:v ${vcodec}${extra}${tuneFlag}${profFlag}${levelFlag}${rcFlags}${gopFlag}${bfFlag}${refsFlag}${fpsModeFlag} -pix_fmt ${pixfmt}${colorFlags}${tagFlag} ${aud}${faststart} {OUTPUT}`;
       }
       if (state.type === 'audio') {
         const a = state.a;
@@ -921,8 +924,8 @@
               </div>
               <div class="field"><label>Frame Timing (CFR/VFR)</label>
                 <select data-k="fpsMode">
+                  <option value="cfr" ${v.fpsMode==='cfr'?'selected':''}>CFR Constant (Default)</option>
                   <option value="auto" ${v.fpsMode==='auto'?'selected':''}>Auto</option>
-                  <option value="cfr" ${v.fpsMode==='cfr'?'selected':''}>CFR Constant</option>
                   <option value="vfr" ${v.fpsMode==='vfr'?'selected':''}>VFR Variable</option>
                   <option value="passthrough" ${v.fpsMode==='passthrough'?'selected':''}>Passthrough PTS</option>
                 </select>
@@ -957,6 +960,17 @@
                 <select data-k="faststart">
                   <option value="faststart" ${v.faststart==='faststart'?'selected':''}>+faststart (Instant)</option>
                   <option value="standard" ${v.faststart==='standard'?'selected':''}>Standard Layout</option>
+                </select>
+              </div>
+              <div class="field" style="grid-column:1 / -1;"><label>Orientation &amp; Rotation</label>
+                <select data-k="orient">
+                  <option value="keep" ${(v.orient||'keep')==='keep'?'selected':''}>Keep Source</option>
+                  <option value="auto" ${v.orient==='auto'?'selected':''}>Auto-Orient (Bake Matrix)</option>
+                  <option value="90cw" ${v.orient==='90cw'?'selected':''}>Rotate 90° CW</option>
+                  <option value="90ccw" ${v.orient==='90ccw'?'selected':''}>Rotate 90° CCW</option>
+                  <option value="180" ${v.orient==='180'?'selected':''}>Rotate 180°</option>
+                  <option value="hflip" ${v.orient==='hflip'?'selected':''}>Flip Horizontal</option>
+                  <option value="vflip" ${v.orient==='vflip'?'selected':''}>Flip Vertical</option>
                 </select>
               </div>
 

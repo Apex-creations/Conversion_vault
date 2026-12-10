@@ -764,7 +764,11 @@
       const is1080_45 = /1080[×x]1350|4:5/i.test(combined);
       const is1080sq = /1080[×x]1080|1:1/i.test(combined);
       const is1080 = !is1080v && !is1080_45 && !is1080sq && /1080p/i.test(combined);
-      const scaleVal = is1080v ? '1080_v' : (is1080_45 ? '1080_45' : (is1080sq ? '1080_sq' : (is720 ? '720' : (is1080 ? '1080' : (is4k ? '2160' : 'original')))));
+      const scaleVal = (is1080v || is1080_45 || is1080sq || is1080) ? '1080' : (is720 ? '720' : (is4k ? '2160' : 'original'));
+      const is16x9 = /16:9/i.test(combined);
+      const is21x9 = /21:9/i.test(combined);
+      const aspectVal = is1080v ? '9:16' : (is1080_45 ? '4:5' : (is1080sq ? '1:1' : (is21x9 ? '21:9' : (is16x9 ? '16:9' : 'source'))));
+      const orientVal = /tv|car|projector|old_phone|baseline|reels|shorts|social/i.test(combined) ? 'auto' : 'keep';
       const is60 = /60fps|1080p60/i.test(combined);
       const is30 = !is60 && /30fps|720p30|1080p30/i.test(combined);
       const gop = /-g\s*1\b|Intra/i.test(s) ? '1' : (/-g\s*15\b/i.test(s) ? '15' : 'auto');
@@ -787,7 +791,7 @@
       const maxrateNum = maxMatch ? Math.max(2, Math.min(50, Math.round(parseFloat(maxMatch[1])))) : 16;
       const rcMode = /-crf\s*0\b|lossless/i.test(sl) && codec !== 'copy' ? 'lossless' : (maxMatch ? 'crf_cap' : 'crf_only');
 
-      const fpsMode = /\bCFR\b/i.test(s) || /reels|shorts|edit|social|projector|car|old_phone|baseline/i.test(combined) ? 'cfr' : 'auto';
+      const fpsMode = /\bVFR\b/i.test(s) ? 'vfr' : 'cfr';
       let colorSpace = 'auto';
       if (/rec\.2020|hdr/i.test(combined)) colorSpace = 'bt2020_hdr';
       else if (/rec\.601/i.test(combined)) colorSpace = 'bt601_tv';
@@ -824,7 +828,11 @@
           fps: is60 ? '60' : (is30 ? '30' : 'original'),
           fpsMode: fpsMode,
           scale: scaleVal,
-          orient: 'keep',
+          aspect: aspectVal,
+          fitMode: 'crop',
+          orient: orientVal,
+          scaleRule: 'adaptive',
+          resizePolicy: 'both',
           pixfmt: pixfmt,
           colorSpace: colorSpace,
           codecTag: codecTag,
