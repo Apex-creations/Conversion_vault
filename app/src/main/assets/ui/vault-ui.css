@@ -18,41 +18,46 @@ body {
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
 }
-/* Eye-Comfort Soft Warm-Stone Light Mode (replaces harsh #ffffff glare across all screens) */
+/* Cool Titanium / Slate Mist Light Mode (low-glare studio aluminum + rich burnished bronze) */
 :root[data-theme="light"],
 [data-theme="light"] {
-  --bg: #e6e4de;
-  --surface: #eceae4;
-  --card: #e0ddd6;
-  --card-elev: #f1efe9;
-  --card-hover: #d7d4cc;
-  --input: #efede7;
-  --border: #d0cdc5;
-  --border-strong: #b9b5ab;
-  --text: #1c2026;
-  --muted: #4e5662;
-  --subtle: #646d7a;
-  --subtle-text: #646d7a;
+  --bg: #dde2ea;
+  --surface: #e5e9f0;
+  --card: #d5dbe5;
+  --card-elev: #edf0f5;
+  --card-hover: #cbd3df;
+  --input: #e9edf3;
+  --border: #c3ccd8;
+  --border-strong: #aab6c6;
+  --text: #161d29;
+  --muted: #435066;
+  --subtle: #5a687f;
+  --subtle-text: #5a687f;
   --crimson: #cf0a3c;
-  --crimson-soft: rgba(207, 10, 60, 0.10);
+  --crimson-soft: rgba(207, 10, 60, 0.11);
   --crimson-hover: #b00833;
-  --gold: #d97706;
-  --gold-soft: rgba(217, 119, 6, 0.13);
-  --gold-text: #92400e;
-  --emerald: #059669;
-  --emerald-soft: rgba(5, 150, 105, 0.12);
+  --gold: #b45309;
+  --gold-soft: rgba(180, 83, 9, 0.13);
+  --gold-text: #8c4400;
+  --emerald: #047857;
+  --emerald-soft: rgba(4, 120, 87, 0.13);
 }
 [data-theme="light"] body {
   background: var(--bg);
   color: var(--text);
 }
 [data-theme="light"] .app-bar {
-  background: rgba(230, 228, 222, 0.94) !important;
+  background: rgba(221, 226, 234, 0.94) !important;
   border-bottom-color: var(--border) !important;
 }
 [data-theme="light"] .bottom-bar {
-  background: #eceae4 !important;
+  background: #e5e9f0 !important;
   border-top-color: var(--border) !important;
+}
+[data-theme="light"] .spec-pill {
+  background: var(--card) !important;
+  border-color: var(--border-strong) !important;
+  color: var(--gold-text) !important;
 }
 .bottom-bar {
   box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.28);

@@ -751,6 +751,7 @@
     })();
   </script>
   <script src="vault-presets.js"></script>
+  <script src="vault-estimator.js"></script>
   <script src="vault-info-guide.js"></script>
   <script src="vault-workflows.js"></script>
   <link rel="stylesheet" href="vault-ui.css">
@@ -1503,104 +1504,18 @@
     }
 
     function estimateFile(item) {
-      const cfg = item.cfg || cloneDef(item.cat);
-      const cMultCore = state.cores === '0-3' ? 0.62 : (state.cores === '7' ? 0.35 : (state.cores === '4-7' ? 0.78 : 1.0));
-      const tMult = (state.threads === 8 ? 1.0 : (state.threads === 6 ? 0.82 : 0.58)) * cMultCore;
-      const srcMB = item.sizeMB > 0 ? item.sizeMB : 0.1;
-      if (item.cat === 'video') {
-        if (cfg.codec === 'copy') {
-          const audioReenc = cfg.audioCodec && cfg.audioCodec !== 'copy' && cfg.audioCodec !== 'none';
-          const durCopy = item.durSec > 0 ? item.durSec : Math.max(1, srcMB * 0.8);
-          if (audioReenc) {
-            return { sec: Math.max(0.4, durCopy / (65 * Math.max(0.4, tMult))), outMB: srcMB, speedLbl: 'Video Copy · Audio CPU', isHw: false };
-          }
-          return { sec: Math.max(0.2, srcMB / 180), outMB: srcMB, speedLbl: 'Stream Copy', isHw: false };
-        }
-        const srcPx = (item.width > 0 && item.height > 0) ? (item.width * item.height) : (1920 * 1080);
-        const targetPx = cfg.scale === '720' ? (1280 * 720) : (cfg.scale === '480' ? (854 * 480) : ((cfg.scale === '1080' || cfg.scale === '1080p' || cfg.scale === '1080_v') ? (1920 * 1080) : srcPx));
-        const resFactor = Math.max(0.22, Math.min(3.0, (1920 * 1080) / Math.max(1, targetPx)));
-        const isOddItem = item.width > 0 && item.height > 0 && (item.width % 2 !== 0 || item.height % 2 !== 0);
-        const itemHasEncRisk = !!(item.isVfr || item.isHdr || item.isInterlaced || isOddItem);
-        const itemHasDecRisk = !!(item.isVfr || item.isInterlaced || isOddItem);
-        const isHwEnc = batchCfgUsesHardware(cfg) && !itemHasEncRisk;
-        const isHwDec = (BATCH_ENC_ENV.decPref === 'hw') && !cfg.forceSoftware && !itemHasDecRisk;
-        const is4KSrc = srcPx >= (2500 * 1400);
-        let filterMult = 1.0;
-        const hasLut = !!(cfg.lutPath || cfg.lutFile || (cfg.gradeSpec && String(cfg.gradeSpec).trim()));
-        if (hasLut) filterMult *= (isHwEnc ? 0.72 : 0.68);
-        const vf = String(cfg.vfilter || 'none');
-        if (vf.includes('nlmeans')) filterMult *= 0.48;
-        else if (vf.includes('hqdn3d')) filterMult *= 0.76;
-        else if (vf.includes('yadif') || vf.includes('bwdif')) filterMult *= 0.80;
-        else if (vf !== 'none' && vf !== '') filterMult *= 0.86;
-        if (targetPx !== srcPx) filterMult *= 0.90;
-
-        const histCal = getBatchHistorySpeedCal();
-        let fps;
-        let modePrefix;
-        if (isHwEnc && isHwDec) {
-          let hwBase1080 = cfg.codec === 'libx265' ? 115 : 155;
-          if (histCal.hwN >= 2 && histCal.hwFps1080 > 15) {
-            hwBase1080 = hwBase1080 * 0.55 + Math.max(40, Math.min(240, histCal.hwFps1080)) * 0.45;
-          }
-          fps = Math.max(12, hwBase1080 * resFactor * filterMult * (0.92 + 0.08 * tMult));
-          modePrefix = '⚡ HW Dec+Enc ~';
-        } else if (isHwEnc && !isHwDec) {
-          let hwBase1080 = cfg.codec === 'libx265' ? 115 : 155;
-          if (histCal.hwN >= 2 && histCal.hwFps1080 > 15) {
-            hwBase1080 = hwBase1080 * 0.55 + Math.max(40, Math.min(240, histCal.hwFps1080)) * 0.45;
-          }
-          fps = Math.max(9, hwBase1080 * resFactor * filterMult * (0.50 + 0.24 * tMult));
-          modePrefix = '⚡ SW Dec · HW Enc ~';
-        } else {
-          let baseSw1080 = BATCH_ENC_ENV.benchFps > 0 ? Math.max(8, BATCH_ENC_ENV.benchFps * 0.52) : 16;
-          if (histCal.swN >= 2 && histCal.swFps1080 > 1) {
-            baseSw1080 = baseSw1080 * 0.50 + Math.max(5, Math.min(60, histCal.swFps1080)) * 0.50;
-          }
-          const preMult = { ultrafast: 2.6, superfast: 2.0, veryfast: 1.6, faster: 1.4, fast: 1.25, medium: 1.0, slow: 0.48, slower: 0.30, veryslow: 0.16 }[cfg.preset] || 1.0;
-          const cMult = cfg.codec === 'libx265' ? 0.42 : (cfg.codec === 'libsvtav1' ? 0.26 : (cfg.codec === 'libvpx-vp9' ? 0.38 : 1.0));
-          const bit10Mult = (cfg.pixfmt === 'yuv420p10le') ? 0.42 : 1.0;
-          const decBoost = isHwDec ? (is4KSrc ? 1.22 : 1.10) : 1.0;
-          fps = Math.max(0.4, baseSw1080 * preMult * cMult * bit10Mult * resFactor * filterMult * tMult * decBoost);
-          modePrefix = isHwDec ? '⚡ HW Dec · SW Enc ~' : 'CPU SW Dec+Enc ~';
-        }
-        const srcFps = item.fps > 0 ? item.fps : 30;
-        const outFps = cfg.fps === 'original' ? srcFps : (parseInt(cfg.fps, 10) || srcFps);
-        const durSec = item.durSec > 0 ? item.durSec : Math.max(1, srcMB * 0.8);
-        let rawSec = Math.max(0.3, (durSec * outFps) / fps);
-        if (!isHwEnc) {
-          if (rawSec > 240) rawSec *= 1.26;
-          else if (rawSec > 90) rawSec *= 1.15;
-        }
-        const sec = rawSec;
-        const intraMult = cfg.gop === '1' ? 1.75 : 1.0;
-        const cSize = cfg.codec === 'libx265' ? 0.46 : (cfg.codec === 'libsvtav1' ? 0.38 : (cfg.codec === 'libvpx-vp9' ? 0.50 : 0.68));
-        const scaleRatio = Math.min(1.0, Math.sqrt(targetPx / Math.max(1, srcPx)));
-        const hwSizeMult = isHwEnc ? 1.18 : 1.0;
-        const outMB = Math.max(0.1, srcMB * cSize * hwSizeMult * scaleRatio * intraMult * Math.pow(2, (20 - (cfg.crf || 20)) / 8));
-        const fpsStr = fps < 10 ? fps.toFixed(1) : String(Math.round(fps));
-        return { sec, outMB, speedLbl: modePrefix + fpsStr + ' fps', isHw: isHwEnc };
+      if (window.VaultEstimator && typeof window.VaultEstimator.estimateItem === 'function') {
+        const enriched = Object.assign({}, item, {
+          bitrate: item.bitrateNum || (typeof item.bitrate === 'number' ? item.bitrate : 0),
+          cfg: item.cfg || cloneDef(item.cat)
+        });
+        return window.VaultEstimator.estimateItem(enriched, {
+          env: BATCH_ENC_ENV,
+          cores: state.cores,
+          threads: state.threads
+        });
       }
-      if (item.cat === 'audio') {
-        const durSec = item.durSec > 0 ? item.durSec : Math.max(1, (srcMB * 8000) / 192);
-        const sec = Math.max(0.25, (durSec / 120) / tMult);
-        const brNum = cfg.fmt === 'flac' ? 850 : (cfg.fmt === 'wav' ? 1411 : (parseInt(cfg.br, 10) || 192));
-        return { sec, outMB: Math.max(0.05, (brNum * durSec) / 8000), speedLbl: '~120x RT' };
-      }
-      const mp = (item.width > 0 && item.height > 0) ? ((item.width * item.height) / 1000000) : Math.max(1, srcMB * 3);
-      const maxW = parseInt(cfg.scale, 10) || 0;
-      const scaleArea = (maxW > 0 && item.width > maxW) ? Math.pow(maxW / item.width, 2) : 1.0;
-      const outMp = mp * scaleArea;
-      const fmt = (cfg.fmt || 'webp').toLowerCase();
-      const q = (cfg.qual || 85) / 100;
-      const sec = fmt === 'avif' ? Math.max(0.6, outMp * 0.22) : Math.max(0.12, outMp * 0.035);
-      const outMB = fmt === 'png'
-        ? Math.max(0.05, outMp * 0.95)
-        : (fmt === 'avif' ? Math.max(0.02, outMp * 0.09 * q)
-        : (fmt === 'heic' ? Math.max(0.02, outMp * 0.13 * q)
-        : (fmt === 'webp' ? Math.max(0.03, outMp * 0.16 * q)
-                          : Math.max(0.04, outMp * 0.28 * q))));
-      return { sec, outMB, speedLbl: fmt === 'avif' ? 'FFmpeg AVIF' : 'Native Skia' };
+      return { sec: 1.0, outMB: Math.max(0.1, item.sizeMB || 0.1), speedLbl: '~30 fps', isHw: false, ramMB: 160 };
     }
 
     function escHtml(s) {
@@ -1652,6 +1567,12 @@
             if (typeof merged.isVfr === 'boolean') item.isVfr = merged.isVfr;
             if (typeof merged.isHdr === 'boolean') item.isHdr = merged.isHdr;
             if (typeof merged.isInterlaced === 'boolean') item.isInterlaced = merged.isInterlaced;
+            if (merged.videoCodec) item.videoCodec = merged.videoCodec;
+            if (merged.pixFmt) item.pixFmt = merged.pixFmt;
+            if (merged.bitrate > 0) item.bitrateNum = merged.bitrate;
+            if (merged.audioBitrate > 0) item.audioBitrate = merged.audioBitrate;
+            if (merged.sampleRate > 0) item.sampleRate = Number(merged.sampleRate) || 0;
+            item.probed = true;
             if (item.cat === 'audio') {
               item.res = merged.sampleRate && merged.sampleRate !== '—' ? (merged.sampleRate + ' Hz') : 'Audio';
               item.codec = (merged.audioCodec && merged.audioCodec !== 'None') ? merged.audioCodec.toUpperCase() : item.codec;
@@ -2013,26 +1934,43 @@
       document.getElementById('btn-goto-perf').disabled = false;
       document.getElementById('btn-go-convert').disabled = (totalActive === 0);
 
-      // Update Page 2 (Total Performance Estimation)
-      document.getElementById('perf-total-time').textContent = fmtSec(totalSec);
+      // Update Page 2 (Total Performance Estimation via Unified Batch Scheduler)
+      let batchSummary = null;
+      if (window.VaultEstimator && typeof window.VaultEstimator.estimateBatch === 'function') {
+        let cfgWorkers = 1;
+        try {
+          if (window.AndroidBridge && typeof window.AndroidBridge.getSettings === 'function') {
+            const stW = JSON.parse(window.AndroidBridge.getSettings() || '{}');
+            if (Number(stW.parallelJobs) >= 1) cfgWorkers = Number(stW.parallelJobs);
+          }
+        } catch (_) {}
+        const enrichedAll = (state.files || []).map(f => Object.assign({}, f, {
+          bitrate: f.bitrateNum || (typeof f.bitrate === 'number' ? f.bitrate : 0),
+          cfg: f.cfg || cloneDef(f.cat)
+        }));
+        batchSummary = window.VaultEstimator.estimateBatch(enrichedAll, {
+          env: BATCH_ENC_ENV,
+          cores: state.cores,
+          threads: state.threads,
+          workers: cfgWorkers
+        });
+      }
+      const finalTotalSec = batchSummary ? batchSummary.totalSec : totalSec;
+      const finalInMB = batchSummary ? batchSummary.totalInMB : totalInMB;
+      const finalOutMB = batchSummary ? batchSummary.totalOutMB : totalOutMB;
+      const finalBattPct = batchSummary ? batchSummary.battPct : Math.max(0.1, (totalSec / 3600) * 20);
+      const finalRamMB = batchSummary ? batchSummary.peakRamMB : 240;
+      const finalIoSec = batchSummary ? batchSummary.ioSec : Math.max(0.02, totalOutMB / 500);
+
+      document.getElementById('foot-est-total').textContent = totalActive > 0 ? 'Approx. ' + fmtSec(finalTotalSec) + ' total' : 'Select files & choose a preset first';
+      document.getElementById('perf-total-time').textContent = fmtSec(finalTotalSec);
       document.getElementById('perf-total-files').textContent = totalActive + ' files';
-      document.getElementById('perf-size-shift').textContent = Math.round(totalInMB) + ' → ' + Math.round(totalOutMB) + ' MB';
-      const swBattRate = state.threads === 4 ? 18 : (state.threads === 6 ? 23 : 28);
-      const effBattRate = (BATCH_ENC_ENV.encPref === 'hw' && BATCH_ENC_ENV.decPref === 'hw') ? 10 : (BATCH_ENC_ENV.encPref === 'hw' ? 15 : (BATCH_ENC_ENV.decPref === 'hw' ? Math.max(14, swBattRate - 3) : swBattRate));
-      const battPct = Math.max(0.1, (totalSec / 3600) * effBattRate);
-      document.getElementById('perf-batt').textContent = '~' + battPct.toFixed(1) + '%';
-      const estBatchRam = (function() {
-        if (catStats.video.count === 0) return catStats.image.count > 0 ? 240 : 140;
-        const activeV = (state.files || []).filter(f => !f.skipped && f.cat === 'video');
-        const maxPx = activeV.reduce((mx, f) => Math.max(mx, (f.width > 0 && f.height > 0) ? (f.width * f.height) : (1920 * 1080)), 1920 * 1080);
-        const resScale = Math.max(0.75, Math.min(2.4, maxPx / (1920 * 1080)));
-        const hasHeavy = activeV.some(f => f.cfg && (f.cfg.codec === 'libx265' || f.cfg.codec === 'libsvtav1' || f.cfg.pixfmt === 'yuv420p10le'));
-        const baseRam = (BATCH_ENC_ENV.encPref === 'hw' && BATCH_ENC_ENV.decPref === 'hw') ? 210
-          : (BATCH_ENC_ENV.encPref === 'hw' ? 280 : (BATCH_ENC_ENV.decPref === 'hw' ? 380 : 450));
-        return Math.round((baseRam + resScale * (BATCH_ENC_ENV.encPref === 'hw' ? 110 : 210)) * (hasHeavy ? 1.25 : 1.0));
-      })();
-      document.getElementById('perf-ram').textContent = '~' + estBatchRam + ' MB';
-      document.getElementById('perf-io').textContent = '~' + Math.max(0.02, totalOutMB / 2400).toFixed(2) + ' sec';
+      const batchDeltaPct = finalInMB > 0 ? Math.round(((finalOutMB - finalInMB) / finalInMB) * 100) : 0;
+      const batchDeltaSign = batchDeltaPct <= 0 ? (batchDeltaPct + '%') : ('+' + batchDeltaPct + '%');
+      document.getElementById('perf-size-shift').textContent = finalInMB.toFixed(1) + ' → ' + finalOutMB.toFixed(1) + ' MB (' + batchDeltaSign + ')';
+      document.getElementById('perf-batt').textContent = '~' + finalBattPct.toFixed(1) + '%';
+      document.getElementById('perf-ram').textContent = '~' + finalRamMB + ' MB';
+      document.getElementById('perf-io').textContent = '~' + finalIoSec.toFixed(2) + ' sec';
       document.getElementById('perf-thermal-note').textContent = totalSec > 180
         ? 'Extended batch (>3 mins) — switching to 6 Threads keeps device thermals cooler with minimal speed loss.'
         : 'Short batch under 3 minutes — 5000mm² Vapor Chamber sustains peak boost clocks with minimal thermal throttling.';
@@ -3028,6 +2966,12 @@
                 if (typeof info.isVfr === 'boolean') item.isVfr = info.isVfr;
                 if (typeof info.isHdr === 'boolean') item.isHdr = info.isHdr;
                 if (typeof info.isInterlaced === 'boolean') item.isInterlaced = info.isInterlaced;
+                if (info.videoCodec) item.videoCodec = info.videoCodec;
+                if (info.pixFmt) item.pixFmt = info.pixFmt;
+                if (info.bitrate > 0) item.bitrateNum = info.bitrate;
+                if (info.audioBitrate > 0) item.audioBitrate = info.audioBitrate;
+                if (info.sampleRate > 0) item.sampleRate = Number(info.sampleRate) || 0;
+                item.probed = true;
                 item.res = (item.width > 0 && item.height > 0) ? (item.width + '×' + item.height) : (item.cat === 'audio' ? (info.sampleRate && info.sampleRate !== '—' ? info.sampleRate + ' Hz' : 'Audio') : '—');
                 if (item.cat === 'audio') {
                   item.codec = (info.audioCodec && info.audioCodec !== 'None') ? info.audioCodec.toUpperCase() : item.codec;

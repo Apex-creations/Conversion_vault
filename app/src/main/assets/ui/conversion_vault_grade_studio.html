@@ -18,12 +18,15 @@
       --mono: 'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     }
     [data-theme="light"] {
-      --bg: #e6e4de; --surface: #eceae4; --card: #e0ddd6; --card-elev: #f1efe9; --input: #efede7;
-      --border: #d0cdc5; --border-strong: #b9b5ab; --text: #1c2026; --muted: #4e5662;
-      --crimson: #cf0a3c; --crimson-soft: rgba(207, 10, 60, 0.10); --crimson-hover: #b00833;
-      --gold: #d97706; --gold-soft: rgba(217, 119, 6, 0.13);
-      --emerald: #059669; --emerald-soft: rgba(5, 150, 105, 0.12);
+      --bg: #dde2ea; --surface: #e5e9f0; --card: #d5dbe5; --card-elev: #edf0f5; --input: #e9edf3;
+      --border: #c3ccd8; --border-strong: #aab6c6; --text: #161d29; --muted: #435066;
+      --crimson: #cf0a3c; --crimson-soft: rgba(207, 10, 60, 0.11); --crimson-hover: #b00833;
+      --gold: #b45309; --gold-soft: rgba(180, 83, 9, 0.13);
+      --emerald: #047857; --emerald-soft: rgba(4, 120, 87, 0.13);
     }
+    [data-theme="light"] .q-btn,
+    [data-theme="light"] .btn-cube,
+    [data-theme="light"] .btn-sm.active-pill { color: #8c4400; }
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
     html, body, .scroll-pane, .tab-bar, .hsl-pills, .help-body {
       scrollbar-width: none;
@@ -2391,10 +2394,15 @@
         if (selBring) {
           let bHtml = '<option value="">— Bring Adjustments (.cvgrade Only) —</option>';
           cvItems.forEach(x => {
-            bHtml += '<option value="' + escOpt(x.id) + '">' + escOpt(x.name || x.id) + '</option>';
+            const isSel = (typeof activeBringAdjId === 'string' && activeBringAdjId && x.id === activeBringAdjId);
+            bHtml += '<option value="' + escOpt(x.id) + '"' + (isSel ? ' selected' : '') + '>' + escOpt(x.name || x.id) + '</option>';
           });
           selBring.innerHTML = bHtml;
+          if (typeof activeBringAdjId === 'string' && activeBringAdjId && Array.from(selBring.options).some(o => o.value === activeBringAdjId)) {
+            selBring.value = activeBringAdjId;
+          }
         }
+        if (typeof syncBringAdjPickerLabel === 'function') syncBringAdjPickerLabel();
       }
 
       function wheelToRgb(wx, wy, strength) {
@@ -3674,7 +3682,10 @@
         haptic('confirm');
         selLut.value = 'none';
         if (typeof syncBaseLutPickerLabel === 'function') syncBaseLutPickerLabel();
-        if (typeof lblBringAdj !== 'undefined' && lblBringAdj) lblBringAdj.textContent = 'Select .cvgrade file…';
+        activeBringAdjId = '';
+        activeBringAdjName = '';
+        if (typeof syncBringAdjPickerLabel === 'function') syncBringAdjPickerLabel();
+        else if (typeof lblBringAdj !== 'undefined' && lblBringAdj) lblBringAdj.textContent = 'Select .cvgrade file…';
         lutCache.clear();
         resetAllGrade();
         if (typeof commitGradeHistory === 'function') commitGradeHistory();
@@ -3962,6 +3973,8 @@
                   file: fileObj,
                   frameMs: frameMs,
                   baseLut: selLut ? selLut.value : 'none',
+                  activeBringAdjId: activeBringAdjId || '',
+                  activeBringAdjName: activeBringAdjName || '',
                   lastSavedGradeName: cleanName,
                   vals: vals,
                   wheels: wheels,
@@ -3999,7 +4012,7 @@
       });
       document.getElementById('btn-direct-convert').addEventListener('click', () => {
         if (!studioUnlocked) return;
-        const nm = (expNameInp && expNameInp.value.trim()) || lastSavedGradeName || 'CV_Direct_Grade';
+        const nm = (expNameInp && expNameInp.value.trim()) || lastSavedGradeName || activeBringAdjName || 'CV_Direct_Grade';
         executeSaveOrExport('cvgrade', false, nm, true);
       });
       document.getElementById('btn-back').addEventListener('click', () => {
@@ -4011,11 +4024,27 @@
 
 
 
+      let activeBringAdjId = '';
+      let activeBringAdjName = '';
+
       function syncBaseLutPickerLabel() {
         const lbl = document.getElementById('lbl-base-lut');
         if (!lbl || !selLut) return;
         const opt = selLut.options && selLut.selectedIndex >= 0 ? selLut.options[selLut.selectedIndex] : null;
         lbl.textContent = (opt && opt.textContent) ? opt.textContent : 'None (Original Color)';
+      }
+
+      function syncBringAdjPickerLabel() {
+        const lbl = document.getElementById('lbl-bring-adj');
+        if (lbl) lbl.textContent = activeBringAdjName || 'Select .cvgrade file…';
+        const sb = document.getElementById('sel-bring-adj');
+        if (sb) {
+          if (activeBringAdjId && Array.from(sb.options).some(o => o.value === activeBringAdjId)) {
+            sb.value = activeBringAdjId;
+          } else if (!activeBringAdjId) {
+            sb.value = '';
+          }
+        }
       }
 
       function applyCvGradeRecipe(parsed, label, sourceId) {
@@ -4073,8 +4102,13 @@
               }
             });
           }
+          const chosenNm1 = (label || parsed.name || 'Loaded .cvgrade').replace(/\.cvgrade$/i, '');
+          activeBringAdjId = sourceId || ('__file__:' + chosenNm1);
+          activeBringAdjName = chosenNm1;
+          if (!lastSavedGradeName) lastSavedGradeName = chosenNm1;
           syncAllControlsUi();
           syncBaseLutPickerLabel();
+          syncBringAdjPickerLabel();
           if (typeof commitGradeHistory === 'function') commitGradeHistory();
           recoverPreviewSurface('apply_cvgrade_lutfx', true);
           renderPreview();
@@ -4180,8 +4214,13 @@
           }
         }
 
+        const chosenNm2 = (label || parsed.name || 'Loaded .cvgrade').replace(/\.cvgrade$/i, '');
+        activeBringAdjId = sourceId || ('__file__:' + chosenNm2);
+        activeBringAdjName = chosenNm2;
+        if (!lastSavedGradeName) lastSavedGradeName = chosenNm2;
         syncAllControlsUi();
         syncBaseLutPickerLabel();
+        syncBringAdjPickerLabel();
         if (typeof commitGradeHistory === 'function') commitGradeHistory();
         recoverPreviewSurface('apply_recipe', true);
         renderPreview();
@@ -4256,13 +4295,20 @@
         } else {
           if (gpTitle) gpTitle.textContent = 'Bring Adjustments (.cvgrade)';
           if (gpSub) gpSub.textContent = 'LOADS SLIDERS, WHEELS, CURVES, HSL & FX FROM .CVGRADE';
+          const curAdj = activeBringAdjId || '';
+          html += '<button type="button" class="gp-item adj-mode' + (!curAdj ? ' active' : '') + '" data-gp-mode="bringadj" data-gp-id="__none__" data-gp-name=""><span class="gp-item-name">None (Clear Adjustments)</span><span class="gp-item-tag">OFF</span></button>';
+          if (curAdj && curAdj.startsWith('__file__:')) {
+            html += '<div class="gp-grp">Loaded from Storage</div>';
+            html += '<button type="button" class="gp-item adj-mode active" data-gp-mode="bringadj" data-gp-id="' + esc(curAdj) + '" data-gp-name="' + esc(activeBringAdjName) + '"><span class="gp-item-name">' + esc(activeBringAdjName) + '</span><span class="gp-item-tag t-cv">ACTIVE</span></button>';
+          }
           if (!cat.cv.length) {
-            html = '<div style="font-size:12px; color:var(--muted); text-align:center; padding:18px 8px;">No saved .cvgrade files yet. Save a grade or tap <strong>+ .cvgrade</strong> to pick one from storage.</div>';
+            html += '<div style="font-size:12px; color:var(--muted); text-align:center; padding:18px 8px;">No saved .cvgrade files yet. Save a grade or tap <strong>+ .cvgrade</strong> to pick one from storage.</div>';
           } else {
             html += '<div class="gp-grp">Saved CV Grades (' + cat.cv.length + ')</div>';
             cat.cv.forEach(x => {
               const badge = x.hasRecipe === false ? 'LUT + FX' : (x.hasFx ? 'RECIPE + FX' : 'RECIPE');
-              html += '<button type="button" class="gp-item adj-mode" data-gp-mode="bringadj" data-gp-id="' + esc(x.id) + '" data-gp-name="' + esc(x.name || x.id) + '"><span class="gp-item-name">' + esc(x.name || x.id) + '</span><span class="gp-item-tag t-cv">' + badge + '</span></button>';
+              const isAct = (curAdj && curAdj === x.id);
+              html += '<button type="button" class="gp-item adj-mode' + (isAct ? ' active' : '') + '" data-gp-mode="bringadj" data-gp-id="' + esc(x.id) + '" data-gp-name="' + esc(x.name || x.id) + '"><span class="gp-item-name">' + esc(x.name || x.id) + '</span><span class="gp-item-tag t-cv">' + badge + '</span></button>';
             });
           }
         }
@@ -4299,7 +4345,21 @@
               schedulePostResumeRender();
             }
           } else if (mode === 'bringadj') {
-            loadCvGradeById(id, nm);
+            if (id === '__none__') {
+              activeBringAdjId = '';
+              activeBringAdjName = '';
+              if (selLut) { selLut.value = 'none'; lutCache.clear(); }
+              resetAllGrade();
+              syncBaseLutPickerLabel();
+              syncBringAdjPickerLabel();
+              if (typeof commitGradeHistory === 'function') commitGradeHistory();
+              recoverPreviewSurface('clear_bringadj', true);
+              renderPreview();
+              haptic('tap');
+              toast('Cleared adjustments ✓');
+            } else if (!id.startsWith('__file__:')) {
+              loadCvGradeById(id, nm);
+            }
           }
         });
       }
@@ -4309,8 +4369,13 @@
         selBringAdj.addEventListener('change', () => {
           const id = selBringAdj.value;
           const lbl = selBringAdj.options[selBringAdj.selectedIndex] ? selBringAdj.options[selBringAdj.selectedIndex].textContent : '';
-          selBringAdj.value = '';
-          if (id) loadCvGradeById(id, lbl);
+          if (id) {
+            loadCvGradeById(id, lbl);
+          } else {
+            activeBringAdjId = '';
+            activeBringAdjName = '';
+            syncBringAdjPickerLabel();
+          }
         });
       }
 
@@ -4380,6 +4445,8 @@
           },
           hsl: JSON.parse(JSON.stringify(hsl)),
           activeQuickSetupId: activeQuickSetupId || '',
+          activeBringAdjId: activeBringAdjId || '',
+          activeBringAdjName: activeBringAdjName || '',
           saveMode: saveMode || 'color_fx'
         };
       }
@@ -4451,6 +4518,8 @@
           hsl[b.k] = hb ? { h: hb.h, s: hb.s, l: hb.l } : { h: 0, s: 0, l: 0 };
         });
         activeQuickSetupId = snap.activeQuickSetupId || '';
+        activeBringAdjId = snap.activeBringAdjId || '';
+        activeBringAdjName = snap.activeBringAdjName || '';
         saveMode = snap.saveMode || 'color_fx';
         if (qsActiveLbl) {
           const qsObj = activeQuickSetupId ? QUICK_SETUPS.find(x => x.id === activeQuickSetupId) : null;
@@ -4460,6 +4529,7 @@
         }
         syncAllControlsUi();
         if (typeof syncBaseLutPickerLabel === 'function') syncBaseLutPickerLabel();
+        if (typeof syncBringAdjPickerLabel === 'function') syncBringAdjPickerLabel();
         recoverPreviewSurface('undo_redo', false);
         scheduleRender();
         syncUndoRedoButtons();
@@ -4501,12 +4571,16 @@
             const changeBtn = document.getElementById('btn-change-file');
             if (changeBtn) changeBtn.classList.remove('hidden');
             if (r.baseLut && selLut) { selLut.value = r.baseLut; lutCache.clear(); }
+            if (r.activeBringAdjId) activeBringAdjId = r.activeBringAdjId;
+            if (r.activeBringAdjName) activeBringAdjName = r.activeBringAdjName;
             if (r.lastSavedGradeName) lastSavedGradeName = r.lastSavedGradeName;
             if (r.vals) Object.assign(vals, r.vals);
             if (r.wheels) ['lift', 'gamma', 'gain'].forEach(k => { if (r.wheels[k]) wheels[k] = Object.assign({}, r.wheels[k]); });
             if (r.curves) ['y', 'r', 'g', 'b'].forEach(k => { if (Array.isArray(r.curves[k]) && r.curves[k].length >= 2) curves[k] = r.curves[k]; });
             if (r.hsl) HSL_BANDS.forEach(b => { if (r.hsl[b.k]) hsl[b.k] = Object.assign({}, r.hsl[b.k]); });
             syncAllControlsUi();
+            syncBaseLutPickerLabel();
+            syncBringAdjPickerLabel();
             setStudioLocked(false);
             applyMediaModeUi(isImg);
             loadFrame(typeof r.frameMs === 'number' ? r.frameMs : (isImg ? 0 : 1000));

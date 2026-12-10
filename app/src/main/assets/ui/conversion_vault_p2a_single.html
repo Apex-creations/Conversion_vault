@@ -444,6 +444,7 @@
     })();
   </script>
   <script src="vault-presets.js"></script>
+  <script src="vault-estimator.js"></script>
   <script src="vault-info-guide.js"></script>
   <link rel="stylesheet" href="vault-ui.css">
 </head>
@@ -685,6 +686,11 @@
         if (typeof info.isVfr === 'boolean') FILE.isVfr = info.isVfr;
         if (typeof info.isHdr === 'boolean') FILE.isHdr = info.isHdr;
         if (typeof info.isInterlaced === 'boolean') FILE.isInterlaced = info.isInterlaced;
+        if (info.videoCodec) FILE.videoCodec = info.videoCodec;
+        if (info.audioCodec) FILE.audioCodec = info.audioCodec;
+        if (info.pixFmt) FILE.pixFmt = info.pixFmt;
+        if (info.audioBitrate > 0) FILE.audioBitrate = info.audioBitrate;
+        if (info.sampleRate > 0) FILE.sampleRate = info.sampleRate;
         FILE.probed = true;
       }
       if (typeof renderMain === 'function') renderMain();
@@ -750,11 +756,19 @@
     }
 
     function shortTag(cfg) {
-      if (cfg.codec === 'copy') return '.' + cfg.container + ' · Stream Copy · Audio:' + cfg.audioCodec + ' · Sub:' + cfg.subMode;
+      const activeLut = (cfg.lut && cfg.lut !== 'none') ? cfg.lut : (window.__cvDirectGradeId || '');
+      const lutNm = activeLut ? (
+        (window.__cvDirectGradeId && activeLut === window.__cvDirectGradeId && window.__cvDirectGradeName)
+          ? window.__cvDirectGradeName
+          : String(activeLut).replace(/^(generated|custom):/, '').replace(/\.(cvgrade|cube)$/i, '').replace(/_/g, ' ')
+      ) : '';
+      const lutStr = lutNm ? (' · Grade:' + lutNm) : '';
+      if (cfg.codec === 'copy' && !activeLut) return '.' + cfg.container + ' · Stream Copy · Audio:' + cfg.audioCodec + ' · Sub:' + cfg.subMode;
+      const effCodec = (cfg.codec === 'copy' && activeLut) ? 'x264' : cfg.codec.replace('lib', '');
       const fpsStr = cfg.fps === 'original' ? 'SrcFPS' : cfg.fps + 'fps';
       const audStr = cfg.audioCodec === 'none' ? 'Muted' : cfg.audioCodec.replace('lib', '').toUpperCase() + ' ' + cfg.audioBr;
       const oriStr = (window.VaultFrame && typeof window.VaultFrame.formatSpecTag === 'function') ? window.VaultFrame.formatSpecTag(cfg) : (cfg.orient !== 'keep' ? ' · Rot:' + cfg.orient : '');
-      return '.' + cfg.container + ' · ' + cfg.codec.replace('lib', '') + ' · ' + fpsStr + ' · CRF ' + cfg.crf + ' · ' + audStr + oriStr + ' · Sub:' + cfg.subMode;
+      return '.' + cfg.container + ' · ' + effCodec + ' · ' + fpsStr + ' · CRF ' + cfg.crf + ' · ' + audStr + oriStr + lutStr + ' · Sub:' + cfg.subMode;
     }
 
     function computeBars(cfg) {
@@ -901,6 +915,10 @@
             if (typeof pInfo.isInterlaced === 'boolean') FILE.isInterlaced = pInfo.isInterlaced;
             if (pInfo.width > 0) FILE.width = pInfo.width;
             if (pInfo.height > 0) FILE.height = pInfo.height;
+            if (pInfo.videoCodec) FILE.videoCodec = pInfo.videoCodec;
+            if (pInfo.pixFmt) FILE.pixFmt = pInfo.pixFmt;
+            if (pInfo.bitrate > 0) FILE.bitrate = pInfo.bitrate;
+            if (pInfo.audioBitrate > 0) FILE.audioBitrate = pInfo.audioBitrate;
           }
         } catch (_) {}
       }
@@ -1010,94 +1028,19 @@
       return true;
     }
     function estimateSingle(cfg) {
-      const cMultCore = state.cores === '0-3' ? 0.62 : (state.cores === '7' ? 0.35 : (state.cores === '4-7' ? 0.78 : 1.0));
-      const tMult = (state.threads === 8 ? 1.0 : (state.threads === 6 ? 0.82 : 0.58)) * cMultCore;
+      if (window.VaultEstimator && typeof window.VaultEstimator.estimateVideo === 'function') {
+        return window.VaultEstimator.estimateVideo(FILE, cfg, {
+          env: ENC_ENV,
+          cores: state.cores,
+          threads: state.threads
+        });
+      }
       const srcMB = FILE.sizeMB > 0 ? FILE.sizeMB : 0;
       const srcDur = FILE.durSec > 0 ? FILE.durSec : 0;
-      const srcFps = FILE.fps > 0 ? FILE.fps : 30;
       if (srcMB <= 0 && srcDur <= 0) {
         return { sec: 0, outMB: 0, fpsLbl: 'Probing file...', rt: '—', ramMB: 0, isHw: false, isHwDec: false, battRate: 18 };
       }
-      if (cfg.codec === 'copy') {
-        const audioReenc = cfg.audioCodec && cfg.audioCodec !== 'copy' && cfg.audioCodec !== 'none';
-        if (audioReenc) {
-          const audSec = Math.max(0.4, (srcDur > 0 ? (srcDur / (65 * Math.max(0.4, tMult))) : (srcMB / 60)));
-          return { sec: audSec, outMB: srcMB, fpsLbl: 'Video Copy · Audio CPU', rt: srcDur > 0 ? ((srcDur / audSec).toFixed(1) + 'x RT') : 'Fast', ramMB: 115, isHw: false, isHwDec: false, battRate: 12 };
-        }
-        return { sec: Math.max(0.2, srcMB / 180), outMB: srcMB, fpsLbl: 'Fast Stream Copy', rt: 'Instant', ramMB: 90, isHw: false, isHwDec: false, battRate: 6 };
-      }
-      const srcPx = (FILE.width > 0 && FILE.height > 0) ? (FILE.width * FILE.height) : (1920 * 1080);
-      const targetPx = cfg.scale === '720' ? (1280 * 720) : (cfg.scale === '480' ? (854 * 480) : ((cfg.scale === '1080' || cfg.scale === '1080p' || cfg.scale === '1080_v') ? (1920 * 1080) : srcPx));
-      const resFactor = Math.max(0.22, Math.min(3.0, (1920 * 1080) / Math.max(1, targetPx)));
-      const outFps = cfg.fps === 'original' ? srcFps : (parseInt(cfg.fps, 10) || srcFps);
-      const isHwEnc = cfgUsesHardware(cfg);
-      const isHwDec = singleDecodeUsesHw();
-      const is4KSrc = srcPx >= (2500 * 1400);
-
-      // Account for CPU video filter overhead (3D LUT/grade, denoise, deinterlace, scaling)
-      let filterMult = 1.0;
-      const hasLut = !!(cfg.lutPath || cfg.lutFile || (cfg.gradeSpec && String(cfg.gradeSpec).trim()));
-      if (hasLut) filterMult *= (isHwEnc ? 0.72 : 0.68);
-      const vf = String(cfg.vfilter || 'none');
-      if (vf.includes('nlmeans')) filterMult *= 0.48;
-      else if (vf.includes('hqdn3d')) filterMult *= 0.76;
-      else if (vf.includes('yadif') || vf.includes('bwdif')) filterMult *= 0.80;
-      else if (vf !== 'none' && vf !== '') filterMult *= 0.86;
-      if (targetPx !== srcPx) filterMult *= 0.90;
-
-      const histCal = getHistorySpeedCal();
-      let fps;
-      let modePrefix;
-      let ramBase;
-      let battRate;
-      if (isHwEnc && isHwDec) {
-        let hwBase1080 = cfg.codec === 'libx265' ? 115 : 155;
-        if (histCal.hwN >= 2 && histCal.hwFps1080 > 15) {
-          hwBase1080 = hwBase1080 * 0.55 + Math.max(40, Math.min(240, histCal.hwFps1080)) * 0.45;
-        }
-        fps = Math.max(12, hwBase1080 * resFactor * filterMult * (0.92 + 0.08 * tMult));
-        modePrefix = '⚡ HW Dec+Enc ~';
-        ramBase = 135;
-        battRate = 10;
-      } else if (isHwEnc && !isHwDec) {
-        let hwBase1080 = cfg.codec === 'libx265' ? 115 : 155;
-        if (histCal.hwN >= 2 && histCal.hwFps1080 > 15) {
-          hwBase1080 = hwBase1080 * 0.55 + Math.max(40, Math.min(240, histCal.hwFps1080)) * 0.45;
-        }
-        fps = Math.max(9, hwBase1080 * resFactor * filterMult * (0.50 + 0.24 * tMult));
-        modePrefix = '⚡ SW Dec · HW Enc ~';
-        ramBase = 175;
-        battRate = 14 + (state.threads === 8 ? 3 : (state.threads === 6 ? 1.5 : 0));
-      } else {
-        // Normalize synthetic testsrc2 (-preset fast -f null) benchmark (~1.9x faster than real 1080p medium footage)
-        let baseSw1080 = ENC_ENV.benchFps > 0 ? Math.max(8, ENC_ENV.benchFps * 0.52) : 16;
-        if (histCal.swN >= 2 && histCal.swFps1080 > 1) {
-          baseSw1080 = baseSw1080 * 0.50 + Math.max(5, Math.min(60, histCal.swFps1080)) * 0.50;
-        }
-        const preMult = { ultrafast: 2.6, superfast: 2.0, veryfast: 1.6, faster: 1.4, fast: 1.25, medium: 1.0, slow: 0.48, slower: 0.30, veryslow: 0.16 }[cfg.preset] || 1.0;
-        const cMult = cfg.codec === 'libx265' ? 0.42 : (cfg.codec === 'libsvtav1' ? 0.26 : (cfg.codec === 'libvpx-vp9' ? 0.38 : 1.0));
-        const bit10Mult = (cfg.pixfmt === 'yuv420p10le') ? 0.42 : 1.0;
-        const decBoost = isHwDec ? (is4KSrc ? 1.22 : 1.10) : 1.0;
-        fps = Math.max(0.4, baseSw1080 * preMult * cMult * bit10Mult * resFactor * filterMult * tMult * decBoost);
-        modePrefix = isHwDec ? '⚡ HW Dec · SW Enc ~' : 'CPU SW Dec+Enc ~';
-        ramBase = isHwDec ? 175 : 200;
-        const swBatt = state.threads === 4 ? 18 : (state.threads === 6 ? 23 : 28);
-        battRate = isHwDec ? Math.max(14, swBatt - 3) : swBatt;
-      }
-      let rawSec = srcDur > 0 ? Math.max(0.3, (srcDur * outFps) / fps) : Math.max(0.5, srcMB / (isHwEnc ? 18 : 4.5));
-      // Account for sustained mobile CPU thermal throttling on longer software encodes
-      if (!isHwEnc) {
-        if (rawSec > 240) rawSec *= 1.26;
-        else if (rawSec > 90) rawSec *= 1.15;
-      }
-      const sec = rawSec;
-      const cSize = cfg.codec === 'libx265' ? 0.46 : (cfg.codec === 'libsvtav1' ? 0.38 : (cfg.codec === 'libvpx-vp9' ? 0.50 : 0.68));
-      const scaleSizeRatio = Math.min(1.0, Math.sqrt(targetPx / Math.max(1, srcPx)));
-      const hwSizeMult = isHwEnc ? 1.18 : 1.0;
-      const outMB = Math.max(0.1, srcMB * cSize * hwSizeMult * scaleSizeRatio * (cfg.gop === '1' ? 1.75 : 1.0) * (outFps / Math.max(1, srcFps)) * Math.pow(2, (20 - (cfg.crf || 20)) / 8));
-      const ramMB = Math.round(ramBase + (targetPx / (1920 * 1080)) * (isHwEnc ? 115 : 215) * (cfg.codec === 'libx265' || cfg.codec === 'libsvtav1' ? 1.35 : 1.0));
-      const fpsStr = fps < 10 ? fps.toFixed(1) : String(Math.round(fps));
-      return { sec, outMB, fpsLbl: modePrefix + fpsStr + ' fps', rt: srcDur > 0 ? ((srcDur / sec).toFixed(2) + 'x RT') : '—', ramMB, isHw: isHwEnc, isHwDec, battRate };
+      return { sec: Math.max(0.5, srcDur * 0.5), outMB: Math.max(0.1, srcMB * 0.7), fpsLbl: '~30 fps', rt: '2.0x RT', ramMB: 180, isHw: false, isHwDec: false, battRate: 18 };
     }
 
     function renderMain() {
@@ -1145,7 +1088,7 @@
       }
 
       document.getElementById('perf-time').textContent = est.sec > 0 ? fmtSec(est.sec) : '—';
-      document.getElementById('perf-fps').textContent = est.fpsLbl + (est.rt !== '—' ? ' · ' + est.rt : '');
+      document.getElementById('perf-fps').textContent = est.fpsLbl + (est.rt !== '—' ? ' · ' + est.rt : '') + (est.confidence === 'approx' ? ' · ~Approx' : '');
       document.getElementById('perf-size').textContent = FILE.sizeMB > 0 ? (FILE.sizeMB.toFixed(2) + ' → ' + est.outMB.toFixed(2) + ' MB (' + sign + ')') : 'Probing size...';
       document.getElementById('perf-res').textContent = est.ramMB > 0 ? ('~' + est.ramMB + ' MB RAM · ~' + batt.toFixed(1) + '% Batt') : '—';
 
@@ -1232,7 +1175,16 @@
 
       const audioDisabled = draft.audioCodec === 'none';
 
+      const _directGradeBannerHtml = window.__cvDirectGradeId ? `
+        <div class="field full" style="grid-column:1/-1; padding:10px 12px; border-radius:10px; border:1.5px solid rgba(16,185,129,0.62); background:rgba(16,185,129,0.12); display:flex; flex-direction:column; gap:3px; margin-bottom:2px;">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+            <span style="font-size:11.5px; font-weight:800; color:var(--emerald);">✓ Color Grade Pre-Applied from CV Grade Studio</span>
+            <span style="font-family:var(--mono); font-size:9.5px; font-weight:800; padding:2px 6px; border-radius:999px; background:rgba(16,185,129,0.18); border:1px solid rgba(16,185,129,0.45); color:var(--emerald);">LOCKED</span>
+          </div>
+          <div style="font-size:10.5px; color:var(--text); font-family:var(--mono); font-weight:700;">${String(window.__cvDirectGradeName || window.__cvDirectGradeId).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')} · Color + Spatial FX</div>
+        </div>` : '';
       document.getElementById('m-adv-controls').innerHTML = `
+        ${_directGradeBannerHtml}
         <div class="adv-sec-lbl sec-video"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18"/><line x1="7" y1="2" x2="7" y2="22"/><line x1="17" y1="2" x2="17" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/></svg><span>Video Format &amp; Quality</span></div>
         <div class="field"><label class="lbl-row"><span>Container</span><button type="button" class="i-btn" data-info="Container" aria-label="Info about Container">i</button></label>
           <select data-mf="container">
@@ -1713,6 +1665,16 @@
         if (state.modal && state.modal.open) renderModal();
       });
     }
+    window.applyDirectGradeToSingle = function(gradeId) {
+      if (!gradeId) return;
+      state.cfg.lut = gradeId;
+      if (state.cfg.codec === 'copy') state.cfg.codec = 'libx264';
+      if (state.modal && state.modal.draft) {
+        state.modal.draft.lut = gradeId;
+        if (state.modal.draft.codec === 'copy') state.modal.draft.codec = 'libx264';
+      }
+      if (state.hasPreset && typeof renderMain === 'function') renderMain();
+    };
     window.getSingleVideoConfig = function() {
       if (!state.hasPreset) return null;
       const out = Object.assign({}, state.cfg, { threads: state.threads });
@@ -1735,6 +1697,10 @@
       merged.presetName = p.name;
       if (p.container && !p.cfg) merged.container = p.container;
       if (p.codec && !p.cfg) merged.codec = p.codec;
+      if (window.__cvDirectGradeId) {
+        merged.lut = window.__cvDirectGradeId;
+        if (merged.codec === 'copy') merged.codec = 'libx264';
+      }
       state.cfg = merged;
       state.modal.draft = Object.assign({}, merged);
       state.hasPreset = true;

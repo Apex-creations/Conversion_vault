@@ -174,7 +174,7 @@ class MainActivity : AppCompatActivity() {
             settings.allowContentAccess = false
             settings.cacheMode = WebSettings.LOAD_DEFAULT
             val initTheme = getSharedPreferences("vault_settings", Context.MODE_PRIVATE).getString("theme", "dark") ?: "dark"
-            setBackgroundColor(if (initTheme == "light") Color.parseColor("#E6E4DE") else Color.parseColor("#090d16"))
+            setBackgroundColor(if (initTheme == "light") Color.parseColor("#DDE2EA") else Color.parseColor("#090d16"))
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 try { setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false) } catch (_: Throwable) {}
             }
@@ -455,7 +455,7 @@ class MainActivity : AppCompatActivity() {
 
     fun applySystemBarTheme(theme: String) {
         val isLight = theme.equals("light", ignoreCase = true)
-        val bgColor = Color.parseColor(if (isLight) "#E6E4DE" else "#070A10")
+        val bgColor = Color.parseColor(if (isLight) "#DDE2EA" else "#070A10")
         if (::rootContainer.isInitialized) {
             rootContainer.setBackgroundColor(bgColor)
         }

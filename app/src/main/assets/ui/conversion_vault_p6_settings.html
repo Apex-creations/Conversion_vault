@@ -488,13 +488,13 @@
           </button>
           <button type="button" class="theme-opt" data-set-theme="light">
             <div class="swatch-row">
-              <span class="swatch" style="background:#ffffff;"></span>
-              <span class="swatch" style="background:#db0a40;"></span>
-              <span class="swatch" style="background:#eab308;"></span>
+              <span class="swatch" style="background:#dde2ea;"></span>
+              <span class="swatch" style="background:#cf0a3c;"></span>
+              <span class="swatch" style="background:#9a4e00;"></span>
             </div>
             <div>
-              <span class="theme-name set-lbl-row"><span class="set-ico ic-gold" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="4.9" y1="4.9" x2="7.1" y2="7.1"/><line x1="16.9" y1="16.9" x2="19.1" y2="19.1"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/></svg></span><span>Red Bull Light</span></span>
-              <span class="theme-desc">Crisp White · Crimson · Gold</span>
+              <span class="theme-name set-lbl-row"><span class="set-ico ic-gold" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="4.9" y1="4.9" x2="7.1" y2="7.1"/><line x1="16.9" y1="16.9" x2="19.1" y2="19.1"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/></svg></span><span>Cool Titanium</span></span>
+              <span class="theme-desc">Titanium Slate · Crimson · Bronze</span>
             </div>
           </button>
         </div>
@@ -992,7 +992,7 @@
 
 
       <div class="about-foot">
-        Conversion Vault v2.2.49 · FFmpeg 8.1 Full-GPL · Native Photo Engine · 100% Offline
+        Conversion Vault v2.2.51 · FFmpeg 8.1 Full-GPL · Native Photo Engine · 100% Offline
       </div>
     </main>
 
@@ -1133,7 +1133,7 @@
       const mode = btn.getAttribute('data-set-theme');
       document.documentElement.setAttribute('data-theme', mode);
       document.querySelectorAll('.theme-opt').forEach(b => b.classList.toggle('active', b === btn));
-      showToast('Switched to Red Bull ' + (mode === 'dark' ? 'Dark' : 'Light') + ' Mode');
+      showToast(mode === 'dark' ? 'Switched to Red Bull Dark Mode' : 'Switched to Cool Titanium Mode');
     });
 
     document.getElementById('inp-encyc-search').addEventListener('input', function() {

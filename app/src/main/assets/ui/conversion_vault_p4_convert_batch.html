@@ -391,6 +391,7 @@
       } catch(e) {}
     })();
   </script>
+  <script src="vault-estimator.js"></script>
   <link rel="stylesheet" href="vault-ui.css">
 </head>
 <body>
@@ -695,6 +696,16 @@
       const dMs = Number(j && j.durationMs) || (j && window.__cvLiveDurMs && window.__cvLiveDurMs[j.id]) || 0;
       if (dMs > 0) return dMs / 1000;
       const mb = Math.max(0.1, (Number(j && j.inputSizeBytes) || 0) / 1048576);
+      if (window.VaultEstimator && j && j.presetCfg) {
+        try {
+          const parsedCfg = typeof j.presetCfg === 'string' ? JSON.parse(j.presetCfg) : j.presetCfg;
+          const cat = String(j.mediaType || 'video').toLowerCase();
+          const est = window.VaultEstimator.estimateItem({
+            cat, name: j.fileName || '', sizeMB: mb, durSec: Number(j.sourceDurationSec || 0), cfg: parsedCfg
+          }, {});
+          if (est && est.sec > 0) return est.sec;
+        } catch (_) {}
+      }
       const kind = classifyBatchJobKind(j);
       if (kind === 'audio') return Math.max(5, mb * 40);
       if (kind === 'image') return 0.7;
