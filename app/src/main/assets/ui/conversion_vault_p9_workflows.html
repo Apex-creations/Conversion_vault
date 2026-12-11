@@ -547,7 +547,7 @@
 
         <!-- Additional Outputs (Same File -> Multiple Presets / Folders) -->
         <div id="m-extra-outputs-list" style="display:flex; flex-direction:column; gap:8px;"></div>
-        <button type="button" id="btn-add-extra-output" class="btn-sec" style="width:100%; height:36px; border-style:dashed; border-color:rgba(219,10,64,0.5); color:#fda4af; font-weight:800;">+ Add Extra Output (Multi-Output)</button>
+        <button type="button" id="btn-add-extra-output" class="btn-sec" style="width:100%; height:36px; border-style:dashed; border-color:rgba(219,10,64,0.5); color:#fda4af; font-weight:800;">+ Add Custom Flow</button>
 
         <!-- Color Grade Override (.cvgrade / .cube) - Shown only when Video or Image is selected; NEVER for Audio -->
         <div class="route-box hidden" id="m-grade-wrap" style="border-left:3px solid var(--gold);">
@@ -912,13 +912,13 @@
           return;
         }
         wrap.innerHTML = draftExtras.map((eo, idx) => {
-          const defDir = eo.cat === 'audio' ? 'Default (Vault_Core/Audios)' : (eo.cat === 'image' ? 'Default (Vault_Core/Images)' : 'Default (Vault_Core/Videos)');
+          const defDir = eo.cat === 'audio' ? 'Default (ConversionVault/Vault_Core/Audios)' : (eo.cat === 'image' ? 'Default (ConversionVault/Vault_Core/Images)' : 'Default (ConversionVault/Vault_Core/Videos)');
           const dirTxt = eo.outputDir || defDir;
           const dirCol = eo.outputDir ? 'var(--gold-text)' : 'var(--muted)';
           return '<div class="route-box" data-extra-idx="' + idx + '" style="border-left:3px solid var(--crimson);">' +
             '<div class="route-box-head" style="justify-content:space-between;">' +
-              '<span style="color:#fda4af;">Extra Output #' + (idx + 1) + '</span>' +
-              '<button type="button" class="btn-folder" data-rm-extra="' + idx + '" title="Remove Extra Output" style="padding:0 9px; height:24px; border-color:rgba(219,10,64,0.55); color:#fda4af; font-weight:900;">×</button>' +
+              '<span style="color:#fda4af;">Custom Flow #' + (idx + 1) + '</span>' +
+              '<button type="button" class="btn-folder" data-rm-extra="' + idx + '" title="Remove Custom Flow" style="padding:0 9px; height:24px; border-color:rgba(219,10,64,0.55); color:#fda4af; font-weight:900;">×</button>' +
             '</div>' +
             '<div class="grid-2">' +
               '<div class="field">' +
@@ -934,19 +934,17 @@
                 '<select data-eo-preset="' + idx + '">' + buildPresetOptionsHtml(eo.cat, eo.presetId) + '</select>' +
               '</div>' +
             '</div>' +
-            '<div class="grid-2">' +
-              '<div class="field">' +
-                '<label>Filename Suffix (Optional)</label>' +
-                '<input type="text" data-eo-suffix="' + idx + '" value="' + escHtml(eo.suffix || '') + '" placeholder="e.g., _archive or _reels">' +
+            '<div class="field">' +
+              '<label>Output Folder</label>' +
+              '<div class="folder-pick-row">' +
+                '<div class="folder-path-inp" style="color:' + dirCol + '; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + escHtml(dirTxt) + '</div>' +
+                '<button type="button" class="btn-folder" data-eo-pick-dir="' + idx + '">Browse</button>' +
+                '<button type="button" class="btn-folder" data-eo-reset-dir="' + idx + '">Reset</button>' +
               '</div>' +
-              '<div class="field">' +
-                '<label>Output Folder</label>' +
-                '<div class="folder-pick-row">' +
-                  '<div class="folder-path-inp" style="color:' + dirCol + ';">' + escHtml(dirTxt) + '</div>' +
-                  '<button type="button" class="btn-folder" data-eo-pick-dir="' + idx + '">Browse</button>' +
-                  '<button type="button" class="btn-folder" data-eo-reset-dir="' + idx + '">Reset</button>' +
-                '</div>' +
-              '</div>' +
+            '</div>' +
+            '<div class="field">' +
+              '<label>Filename Suffix (Optional)</label>' +
+              '<input type="text" data-eo-suffix="' + idx + '" value="' + escHtml(eo.suffix || '') + '" placeholder="e.g., _archive or _reels">' +
             '</div>' +
             (eo.cat !== 'audio'
               ? '<div class="grid-2">' +
@@ -1538,7 +1536,7 @@
                 window.__pickingWorkflowDir = true;
                 window.AndroidBridge.pickFolder();
               } else {
-                const manual = window.prompt('Enter output folder for Extra Output #' + (idx + 1) + ':', draftExtras[idx].outputDir || '');
+                const manual = window.prompt('Enter output folder for Custom Flow #' + (idx + 1) + ':', draftExtras[idx].outputDir || '');
                 if (manual !== null) {
                   draftExtras[idx].outputDir = manual.trim();
                   renderExtraOutputs();

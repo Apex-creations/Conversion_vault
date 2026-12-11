@@ -2135,7 +2135,7 @@ class AndroidBridge(
     fun getSettings(): String {
         refreshCacheBytesAsync()
         return JSONObject().apply {
-            put("theme", prefs.getString("theme", "dark"))
+            put("theme", (prefs.getString("theme", "dark") ?: "dark").let { if (it == "light" || it == "amoled") "amoled" else "dark" })
             put("defaultVaultFolder", prefs.getString("default_vault_folder", VaultStorageManager.getRootDir(context).absolutePath))
             put("originalSourcePolicy", prefs.getString("original_source_policy", "keep"))
             put("defaultSubfolderStyle", prefs.getString("default_subfolder_style", "none"))

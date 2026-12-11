@@ -17,13 +17,14 @@
       --sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
       --mono: 'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     }
-    [data-theme="light"] {
-      --bg: #dde2ea; --surface: #e5e9f0; --card: #d5dbe5; --card-elev: #edf0f5; --input: #e9edf3;
-      --border: #c3ccd8; --border-strong: #aab6c6; --text: #161d29; --muted: #435066;
-      --crimson: #cf0a3c; --crimson-soft: rgba(207, 10, 60, 0.11); --crimson-hover: #b00833;
-      --gold: #b45309; --gold-soft: rgba(180, 83, 9, 0.13);
-      --emerald: #047857; --emerald-soft: rgba(4, 120, 87, 0.13);
+    [data-theme="amoled"] {
+      --bg: #000000; --surface: #050507; --card: #0a0a0d; --card-elev: #121216; --input: #000000;
+      --border: #1e1e24; --border-strong: #2e2e38;
     }
+    [data-theme="amoled"] body,
+    [data-theme="amoled"] .shell,
+    [data-theme="amoled"] .stage.active,
+    [data-theme="amoled"] .scope-wrap { background: #000000; }
     [data-theme="light"] .q-btn,
     [data-theme="light"] .btn-cube,
     [data-theme="light"] .btn-sm.active-pill { color: #8c4400; }

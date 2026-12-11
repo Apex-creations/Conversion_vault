@@ -176,7 +176,7 @@ class MainActivity : AppCompatActivity() {
             settings.allowContentAccess = false
             settings.cacheMode = WebSettings.LOAD_DEFAULT
             val initTheme = getSharedPreferences("vault_settings", Context.MODE_PRIVATE).getString("theme", "dark") ?: "dark"
-            setBackgroundColor(if (initTheme == "light") Color.parseColor("#DDE2EA") else Color.parseColor("#090d16"))
+            setBackgroundColor(if (initTheme == "amoled" || initTheme == "light") Color.parseColor("#000000") else Color.parseColor("#090d16"))
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 try { setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false) } catch (_: Throwable) {}
             }
@@ -456,18 +456,21 @@ class MainActivity : AppCompatActivity() {
     }
 
     fun applySystemBarTheme(theme: String) {
-        val isLight = theme.equals("light", ignoreCase = true)
-        val bgColor = Color.parseColor(if (isLight) "#DDE2EA" else "#070A10")
+        val isAmoled = theme.equals("amoled", ignoreCase = true) || theme.equals("light", ignoreCase = true)
+        val bgColor = Color.parseColor(if (isAmoled) "#000000" else "#090d16")
         if (::rootContainer.isInitialized) {
             rootContainer.setBackgroundColor(bgColor)
+        }
+        if (::webView.isInitialized) {
+            webView.setBackgroundColor(bgColor)
         }
         @Suppress("DEPRECATION")
         window.statusBarColor = bgColor
         @Suppress("DEPRECATION")
         window.navigationBarColor = bgColor
         val controller = WindowInsetsControllerCompat(window, window.decorView)
-        controller.isAppearanceLightStatusBars = isLight
-        controller.isAppearanceLightNavigationBars = isLight
+        controller.isAppearanceLightStatusBars = false
+        controller.isAppearanceLightNavigationBars = false
     }
 
     fun evalJsFromBridge(script: String) { evalJs(script) }
