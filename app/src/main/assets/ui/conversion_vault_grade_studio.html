@@ -187,6 +187,55 @@
     }
     .stage.active { background: #05070d; }
     .stage canvas { width: 100%; height: 100%; object-fit: contain; display: block; }
+    .stage.split-active { cursor: ew-resize; touch-action: none; }
+    .pv-before-img {
+      position: absolute; inset: 0; width: 100%; height: 100%;
+      object-fit: contain; display: block; pointer-events: none; user-select: none;
+      -webkit-user-drag: none; z-index: 3;
+    }
+    .pv-split-line {
+      position: absolute; top: 0; bottom: 0; width: 2px;
+      background: rgba(255,255,255,0.95);
+      box-shadow: 0 0 8px rgba(0,0,0,0.75), 0 0 2px rgba(0,0,0,0.9);
+      transform: translateX(-1px); pointer-events: none; z-index: 5;
+    }
+    .pv-split-handle {
+      position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      width: 28px; height: 28px; border-radius: 999px;
+      background: rgba(11,15,24,0.88); border: 2px solid var(--crimson);
+      box-shadow: 0 2px 10px rgba(0,0,0,0.65);
+      display: flex; align-items: center; justify-content: center;
+      color: #ffffff; transition: transform 0.12s ease, background 0.12s ease;
+    }
+    .stage.split-dragging .pv-split-handle {
+      transform: translate(-50%, -50%) scale(1.12);
+      background: var(--crimson);
+    }
+    .pv-split-badge {
+      position: absolute; top: 7px; padding: 2px 7px; border-radius: 5px;
+      background: rgba(9,13,22,0.78); border: 1px solid rgba(255,255,255,0.22);
+      color: #f8fafc; font-family: var(--mono); font-size: 9px; font-weight: 800;
+      letter-spacing: 0.06em; pointer-events: none; z-index: 6;
+      transition: opacity 0.12s ease;
+    }
+    .pv-split-badge.b-before { left: 8px; }
+    .pv-split-badge.b-after { right: 8px; border-color: rgba(219,10,64,0.55); color: #fda4af; }
+    .pv-below-right { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .btn-split {
+      height: 28px; padding: 0 10px; border-radius: 8px; gap: 5px;
+      border: 1px solid var(--border-strong); background: var(--card); color: var(--text);
+      font-family: var(--mono); font-size: 10.5px; font-weight: 800; letter-spacing: 0.02em;
+      display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+      white-space: nowrap; flex-shrink: 0;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
+    }
+    .btn-split svg { width: 13px; height: 13px; display: block; flex-shrink: 0; }
+    .btn-split:active:not(:disabled) { transform: scale(0.95); }
+    .btn-split:disabled { opacity: 0.35; cursor: not-allowed; }
+    .btn-split.active {
+      background: var(--crimson); border-color: var(--crimson); color: #ffffff;
+      box-shadow: 0 0 12px rgba(219,10,64,0.35);
+    }
 
     /* Comfortable Taller Stage for Portrait Files (Normal Vertical Layout, Locked & Flicker-Free) */
     .pinned-top.is-portrait-stage .stage {
@@ -732,6 +781,14 @@
       <div class="stage" id="pv-stage">
         <img id="src-img" class="hidden" alt="Source frame">
         <canvas id="pv-canvas" class="hidden"></canvas>
+        <img id="pv-before-img" class="pv-before-img hidden" alt="">
+        <div id="pv-split-line" class="pv-split-line hidden" aria-hidden="true">
+          <div class="pv-split-handle">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 21 12 15 6"/><polyline points="9 6 3 12 9 18"/></svg>
+          </div>
+        </div>
+        <span id="pv-lbl-before" class="pv-split-badge b-before hidden">BEFORE</span>
+        <span id="pv-lbl-after" class="pv-split-badge b-after hidden">AFTER</span>
         <div id="stage-empty" class="stage-empty">Pick a video or photo below to unlock preview, scopes &amp; color tools</div>
         <span class="ts-pill hidden" id="ts-pill">00:00:01.000</span>
       </div>
@@ -740,7 +797,10 @@
           <button type="button" id="btn-undo" class="btn-ur" title="Undo" aria-label="Undo" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg><span>Undo</span></button>
           <button type="button" id="btn-redo" class="btn-ur" title="Redo" aria-label="Redo" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg><span>Redo</span></button>
         </div>
-        <button type="button" id="btn-scrub-toggle" class="btn-sm hidden" style="height:28px; padding:0 10px;" disabled>Scrub ▴</button>
+        <div class="pv-below-right">
+          <button type="button" id="btn-split-compare" class="btn-split" aria-pressed="false" title="Toggle Before / After split preview" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="12" y1="2" x2="12" y2="22"/></svg><span>Before / After</span></button>
+          <button type="button" id="btn-scrub-toggle" class="btn-sm hidden" style="height:28px; padding:0 10px;" disabled>Scrub ▴</button>
+        </div>
       </div>
       <div class="scope-wrap hidden" id="scope-wrap" title="Tap to switch scope mode" style="cursor:pointer;">
         <canvas id="scope-canvas"></canvas>
@@ -2278,7 +2338,7 @@
       let srcLoaded = false, srcData = null, exactOut = null, proxyData = null, proxyOut = null, proxyW = 0, proxyH = 0;
       let scopeSrcData = null, scopeOutData = null, scopeW = 0, scopeH = 0, lastScopeTs = 0;
       let srcW = 0, srcH = 0, pickedPath = '', pickedIsPhoto = false, frameMs = 1000, durMs = 10000;
-      let holdOrig = false, showScopes = false, scopeMode = 0, lastScopeRgba = null, rafId = 0;
+      let holdOrig = false, splitCompare = false, splitPos = 0.5, splitDragging = false, showScopes = false, scopeMode = 0, lastScopeRgba = null, rafId = 0;
       let activeGestureCount = 0;
       const lutCache = new Map();
 
@@ -3406,6 +3466,8 @@
 
       function applyImageToPreview() {
         if (!img.naturalWidth || !img.naturalHeight) return;
+        const beforeImgEl = document.getElementById('pv-before-img');
+        if (beforeImgEl && img.src) beforeImgEl.src = img.src;
         updatePreviewOrientationLayout(img.naturalWidth, img.naturalHeight);
         const maxEdge = PV_QUAL_PRESETS[pvQualIdx].maxEdge;
         const longEdge = Math.max(img.naturalWidth, img.naturalHeight);
@@ -3442,6 +3504,7 @@
         stageEmpty.classList.add('hidden');
         canvas.classList.remove('hidden');
         schedulePostResumeRender();
+        if (typeof syncSplitOverlay === 'function') requestAnimationFrame(syncSplitOverlay);
       }
       img.addEventListener('load', applyImageToPreview);
 
@@ -3790,6 +3853,7 @@
         haptic('tap');
         holdOrig = true;
         holdBtn.classList.add('active-pill');
+        if (typeof syncSplitOverlay === 'function') syncSplitOverlay();
         scheduleRender();
       };
       const clrOrig = (e) => {
@@ -3799,6 +3863,7 @@
         if (!holdOrig) return;
         holdOrig = false;
         holdBtn.classList.remove('active-pill');
+        if (typeof syncSplitOverlay === 'function') syncSplitOverlay();
         scheduleRender();
       };
       holdBtn.addEventListener('pointerdown', setOrig);
@@ -3806,6 +3871,107 @@
       holdBtn.addEventListener('pointercancel', clrOrig);
       holdBtn.addEventListener('lostpointercapture', clrOrig);
       holdBtn.addEventListener('contextmenu', (e) => e.preventDefault());
+
+      // === Interactive Before / After Split-Screen Comparison ===
+      const pvStageEl = document.getElementById('pv-stage');
+      const pvBeforeImg = document.getElementById('pv-before-img');
+      const pvSplitLine = document.getElementById('pv-split-line');
+      const pvLblBefore = document.getElementById('pv-lbl-before');
+      const pvLblAfter = document.getElementById('pv-lbl-after');
+      const btnSplitCompare = document.getElementById('btn-split-compare');
+
+      function getRenderedMediaBounds() {
+        const rect = pvStageEl ? pvStageEl.getBoundingClientRect() : null;
+        if (!rect || rect.width <= 0 || rect.height <= 0) return { left: 0, width: 1, stageW: 1 };
+        const natW = (img && img.naturalWidth) || srcW || rect.width;
+        const natH = (img && img.naturalHeight) || srcH || rect.height;
+        const stageRatio = rect.width / rect.height;
+        const mediaRatio = natW / natH;
+        let renderW = rect.width;
+        if (mediaRatio < stageRatio) {
+          renderW = rect.height * mediaRatio;
+        }
+        const left = Math.max(0, (rect.width - renderW) * 0.5);
+        return { left, width: Math.max(1, renderW), stageW: rect.width };
+      }
+
+      function syncSplitOverlay() {
+        const show = !!(splitCompare && studioUnlocked && srcLoaded && !holdOrig);
+        if (btnSplitCompare) {
+          btnSplitCompare.classList.toggle('active', !!(splitCompare && studioUnlocked));
+          btnSplitCompare.setAttribute('aria-pressed', splitCompare ? 'true' : 'false');
+        }
+        if (pvStageEl) pvStageEl.classList.toggle('split-active', show);
+        if (pvBeforeImg) pvBeforeImg.classList.toggle('hidden', !show);
+        if (pvSplitLine) pvSplitLine.classList.toggle('hidden', !show);
+        if (pvLblBefore) pvLblBefore.classList.toggle('hidden', !show);
+        if (pvLblAfter) pvLblAfter.classList.toggle('hidden', !show);
+        if (!show) return;
+        if (pvBeforeImg && img && img.src && pvBeforeImg.src !== img.src) {
+          pvBeforeImg.src = img.src;
+        }
+        const b = getRenderedMediaBounds();
+        const clamped = Math.max(0, Math.min(1, splitPos));
+        const xPx = b.left + clamped * b.width;
+        const rightInsetPx = Math.max(0, b.stageW - xPx);
+        if (pvBeforeImg) pvBeforeImg.style.clipPath = 'inset(0 ' + rightInsetPx.toFixed(1) + 'px 0 0)';
+        if (pvSplitLine) pvSplitLine.style.left = xPx.toFixed(1) + 'px';
+        if (pvLblBefore) {
+          pvLblBefore.style.left = Math.round(b.left + 8) + 'px';
+          pvLblBefore.style.opacity = clamped < 0.14 ? '0' : '1';
+        }
+        if (pvLblAfter) {
+          pvLblAfter.style.right = Math.round(Math.max(8, (b.stageW - (b.left + b.width)) + 8)) + 'px';
+          pvLblAfter.style.opacity = clamped > 0.86 ? '0' : '1';
+        }
+      }
+
+      function updateSplitFromClientX(clientX) {
+        if (!pvStageEl) return;
+        const rect = pvStageEl.getBoundingClientRect();
+        if (rect.width <= 0) return;
+        const b = getRenderedMediaBounds();
+        const relX = clientX - rect.left - b.left;
+        splitPos = Math.max(0, Math.min(1, relX / b.width));
+        syncSplitOverlay();
+      }
+
+      if (btnSplitCompare) {
+        btnSplitCompare.addEventListener('click', () => {
+          if (!studioUnlocked) return;
+          haptic('tap');
+          splitCompare = !splitCompare;
+          syncSplitOverlay();
+        });
+      }
+
+      if (pvStageEl) {
+        pvStageEl.addEventListener('pointerdown', (e) => {
+          if (!splitCompare || !studioUnlocked || !srcLoaded || holdOrig) return;
+          if (e.target && e.target.closest && e.target.closest('button')) return;
+          e.preventDefault();
+          splitDragging = true;
+          pvStageEl.classList.add('split-dragging');
+          try { if (e.pointerId != null && pvStageEl.setPointerCapture) pvStageEl.setPointerCapture(e.pointerId); } catch (_) {}
+          updateSplitFromClientX(e.clientX);
+          haptic('tick');
+        });
+        pvStageEl.addEventListener('pointermove', (e) => {
+          if (!splitDragging || !splitCompare) return;
+          e.preventDefault();
+          updateSplitFromClientX(e.clientX);
+        });
+        const stopSplitDrag = (e) => {
+          if (!splitDragging) return;
+          splitDragging = false;
+          pvStageEl.classList.remove('split-dragging');
+          try { if (e && e.pointerId != null && pvStageEl.hasPointerCapture && pvStageEl.hasPointerCapture(e.pointerId)) pvStageEl.releasePointerCapture(e.pointerId); } catch (_) {}
+        };
+        pvStageEl.addEventListener('pointerup', stopSplitDrag);
+        pvStageEl.addEventListener('pointercancel', stopSplitDrag);
+        pvStageEl.addEventListener('lostpointercapture', stopSplitDrag);
+      }
+      window.addEventListener('resize', () => { if (splitCompare) syncSplitOverlay(); });
 
       let scDeb = 0;
 
