@@ -439,7 +439,7 @@
     (function(){
       try {
         var t = (window.AndroidBridge && window.AndroidBridge.getAppState && window.AndroidBridge.getAppState('cv_theme')) || localStorage.getItem('cv_theme') || 'dark';
-        document.documentElement.setAttribute('data-theme', t);
+        document.documentElement.setAttribute('data-theme', (t === 'amoled' || t === 'light') ? 'amoled' : 'dark');
       } catch(e) {}
     })();
   </script>
@@ -583,7 +583,7 @@
           <div class="field">
             <label for="sel-threads">CPU Thread Allocation (-threads)</label>
             <select id="sel-threads">
-              <option value="8" selected>Auto · 8 Threads (Fastest)</option>
+              <option value="8" selected>Auto · 8 Threads (Highest Cores)</option>
               <option value="6">6 Threads (Balanced Thermals)</option>
               <option value="4">4 Threads (Coolest Battery)</option>
             </select>
@@ -638,6 +638,14 @@
         </div>
 
         <div class="preset-cards-row hidden" id="m-preset-grid"></div>
+        <div id="m-mode-guide" style="padding:10px 12px; border-radius:10px; border:1px solid rgba(56,189,248,0.42); background:rgba(56,189,248,0.09); display:flex; flex-direction:column; gap:5px;">
+          <div style="font-size:11.5px; font-weight:800; color:var(--text);">How to set your output format:</div>
+          <div style="font-size:11px; line-height:1.45; color:var(--muted);">
+            <strong style="color:var(--gold-text);">1. Pick a Preset</strong> above for instant settings ·
+            <strong style="color:var(--emerald);">2. Adjust Manually</strong> using any setting below ·
+            <strong style="color:#38bdf8;">3. Preset + Tweak</strong> — pick a preset, then customize below.
+          </div>
+        </div>
 
         <div class="telemetry-box" id="m-telemetry-box">
           <div style="display:flex; justify-content:space-between; align-items:center;">
@@ -859,8 +867,6 @@
       if (String(cfg.gop) === '1') reasons.push('All-I (-g 1)');
       if (cfg.pixfmt === 'yuv422p') reasons.push('4:2:2 pixel format');
       if (cfg.codec === 'libx264' && cfg.pixfmt === 'yuv420p10le') reasons.push('10-bit H.264');
-      if (FILE.isVfr) reasons.push('VFR input');
-      if (FILE.isHdr) reasons.push('10-bit HDR input');
       if (FILE.isInterlaced) reasons.push('Interlaced input');
       if (FILE.width > 0 && FILE.height > 0 && (FILE.width % 2 !== 0 || FILE.height % 2 !== 0)) reasons.push('Odd resolution');
       return reasons;
@@ -1023,7 +1029,7 @@
 
     function singleDecodeUsesHw() {
       if (ENC_ENV.decPref !== 'hw') return false;
-      if (FILE.isVfr || FILE.isInterlaced) return false;
+      if (FILE.isInterlaced) return false;
       if (FILE.width > 0 && FILE.height > 0 && (FILE.width % 2 !== 0 || FILE.height % 2 !== 0)) return false;
       return true;
     }
@@ -1153,13 +1159,15 @@
       `).join('');
 
       document.getElementById('m-telemetry-box').classList.toggle('is-untouched', !touched);
-      document.getElementById('m-adv-controls').classList.toggle('is-untouched', !touched);
+      document.getElementById('m-adv-controls').classList.remove('is-untouched');
+      const mGuideEl = document.getElementById('m-mode-guide');
+      if (mGuideEl) mGuideEl.classList.toggle('hidden', !!touched);
       document.getElementById('btn-modal-apply').disabled = !touched;
       document.getElementById('btn-modal-save').disabled = !touched;
 
       const tagEl = document.getElementById('m-live-tag');
       if (!touched) {
-        tagEl.textContent = 'No format selected yet';
+        tagEl.textContent = 'Pick a preset or adjust below';
         tagEl.classList.add('status-unselected');
         document.getElementById('m-status-bars').innerHTML = renderBars(null, true);
         const mm0 = document.getElementById('m-compat-note'); if (mm0) mm0.innerHTML = '';

@@ -52,21 +52,76 @@
   function normalizeWorkflow(v) {
     if (!v || typeof v !== 'object') return null;
     const now = Date.now();
+    const vidPid = String((v.video && v.video.presetId) || '__skip__');
+    const audPid = String((v.audio && v.audio.presetId) || '__skip__');
+    const imgPid = String((v.image && v.image.presetId) || '__skip__');
+    const rawExtras = Array.isArray(v.extraOutputs) ? v.extraOutputs : [];
+    const extraOutputs = rawExtras
+      .filter(x => x && typeof x === 'object')
+      .map((x, idx) => {
+        const cat = ['video', 'audio', 'image'].includes(x.cat) ? x.cat : 'video';
+        const pid = String(x.presetId || '__skip__');
+        const gm = cat === 'audio' ? 'preset' : (['workflow', 'preset'].includes(x.gradeMode) ? x.gradeMode : 'workflow');
+        const pl = cat === 'video' && ['workflow', 'default', 'hw_hw', 'hw_sw', 'sw_hw', 'sw_sw'].includes(x.pipeline) ? x.pipeline : 'workflow';
+        return {
+          id: String(x.id || ('eo_' + idx + '_' + now)),
+          cat: cat,
+          presetId: pid,
+          outputDir: String(x.outputDir || '').trim(),
+          suffix: String(x.suffix || '').trim(),
+          gradeMode: gm,
+          pipeline: pl
+        };
+      })
+      .filter(x => x.presetId && x.presetId !== '__skip__');
+    const hasVid = vidPid !== '__skip__' || extraOutputs.some(x => x.cat === 'video');
+    const hasAud = audPid !== '__skip__' || extraOutputs.some(x => x.cat === 'audio');
+    const hasImg = imgPid !== '__skip__' || extraOutputs.some(x => x.cat === 'image');
+    const rawGrade = (v.grade && typeof v.grade === 'object') ? v.grade : {};
+    const lutId = (hasVid || hasImg) ? String(rawGrade.lutId || 'none') : 'none';
+    let applyTo = ['video', 'image', 'both'].includes(rawGrade.applyTo) ? rawGrade.applyTo : 'both';
+    if (hasVid && !hasImg) applyTo = 'video';
+    else if (!hasVid && hasImg) applyTo = 'image';
+    else if (!hasVid && !hasImg) applyTo = 'none';
+    const rawPipe = String(v.pipeline || 'default');
+    const pipeline = hasVid && ['default', 'hw_hw', 'hw_sw', 'sw_hw', 'sw_sw'].includes(rawPipe) ? rawPipe : 'default';
+    const rawIn = (v.input && typeof v.input === 'object') ? v.input : {};
+    const inMode = ['none', 'shared', 'separate'].includes(rawIn.mode) ? rawIn.mode : 'none';
+    const inBehavior = ['show_picker', 'review_found', 'direct'].includes(rawIn.behavior) ? rawIn.behavior : 'show_picker';
     return {
       id: String(v.id || ('wf_' + now + '_' + Math.random().toString(36).slice(2, 6))),
       name: String(v.name || 'Untitled Workflow').trim() || 'Untitled Workflow',
       desc: String(v.desc || '').trim(),
       video: {
-        presetId: String((v.video && v.video.presetId) || '__skip__'),
+        presetId: vidPid,
         outputDir: String((v.video && v.video.outputDir) || '').trim()
       },
       audio: {
-        presetId: String((v.audio && v.audio.presetId) || '__skip__'),
+        presetId: audPid,
         outputDir: String((v.audio && v.audio.outputDir) || '').trim()
       },
       image: {
-        presetId: String((v.image && v.image.presetId) || '__skip__'),
+        presetId: imgPid,
         outputDir: String((v.image && v.image.outputDir) || '').trim()
+      },
+      grade: {
+        lutId: lutId,
+        lutName: lutId !== 'none' ? String(rawGrade.lutName || '') : '',
+        applyTo: lutId !== 'none' ? applyTo : 'none'
+      },
+      pipeline: pipeline,
+      extraOutputs: extraOutputs,
+      input: {
+        mode: inMode,
+        behavior: inMode === 'none' ? 'show_picker' : inBehavior,
+        sharedDir: inMode === 'shared' ? String(rawIn.sharedDir || '').trim() : '',
+        sharedTreeUri: inMode === 'shared' ? String(rawIn.sharedTreeUri || '').trim() : '',
+        videoDir: (inMode === 'separate' && hasVid) ? String(rawIn.videoDir || '').trim() : '',
+        videoTreeUri: (inMode === 'separate' && hasVid) ? String(rawIn.videoTreeUri || '').trim() : '',
+        audioDir: (inMode === 'separate' && hasAud) ? String(rawIn.audioDir || '').trim() : '',
+        audioTreeUri: (inMode === 'separate' && hasAud) ? String(rawIn.audioTreeUri || '').trim() : '',
+        imageDir: (inMode === 'separate' && hasImg) ? String(rawIn.imageDir || '').trim() : '',
+        imageTreeUri: (inMode === 'separate' && hasImg) ? String(rawIn.imageTreeUri || '').trim() : ''
       },
       rules: Object.assign(
         {
@@ -75,7 +130,8 @@
           metaPolicy: 'preset',
           skipRule: 'none',
           skipSmallerMB: 5,
-          sourceAction: 'keep'
+          sourceAction: 'keep',
+          runMode: 'estimator'
         },
         v.rules || {}
       ),

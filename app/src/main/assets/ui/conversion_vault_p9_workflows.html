@@ -372,7 +372,7 @@
     (function(){
       try {
         var t = (window.AndroidBridge && window.AndroidBridge.getAppState && window.AndroidBridge.getAppState('cv_theme')) || localStorage.getItem('cv_theme') || 'dark';
-        document.documentElement.setAttribute('data-theme', t);
+        document.documentElement.setAttribute('data-theme', (t === 'amoled' || t === 'light') ? 'amoled' : 'dark');
       } catch(e) {}
     })();
   </script>
@@ -545,6 +545,99 @@
           </div>
         </div>
 
+        <!-- Additional Outputs (Same File -> Multiple Presets / Folders) -->
+        <div id="m-extra-outputs-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+        <button type="button" id="btn-add-extra-output" class="btn-sec" style="width:100%; height:36px; border-style:dashed; border-color:rgba(219,10,64,0.5); color:#fda4af; font-weight:800;">+ Add Extra Output (Multi-Output)</button>
+
+        <!-- Color Grade Override (.cvgrade / .cube) - Shown only when Video or Image is selected; NEVER for Audio -->
+        <div class="route-box hidden" id="m-grade-wrap" style="border-left:3px solid var(--gold);">
+          <div class="route-box-head"><span style="color:var(--gold-text);">Color Grade Override (.cvgrade / .cube)</span></div>
+          <div class="field">
+            <label for="m-grade-lut">CV Grade / .cube File (Overrides Preset Grade · Never Music)</label>
+            <div class="folder-pick-row">
+              <select id="m-grade-lut" style="flex:1; min-width:0;"></select>
+              <button type="button" class="btn-folder" id="btn-wf-imp-lut">+ Import</button>
+            </div>
+          </div>
+          <div class="field hidden" id="m-grade-target-wrap">
+            <label for="m-grade-target">Apply Color Grade To</label>
+            <select id="m-grade-target"></select>
+          </div>
+        </div>
+
+        <!-- Per-Workflow Video Hybrid Pipeline (4 Modes + Pre-Flight Auto-Fallback) -->
+        <div class="route-box hidden" id="m-pipeline-wrap" style="border-left:3px solid #38bdf8;">
+          <div class="route-box-head"><span style="color:#38bdf8;">Video Decode / Encode Pipeline</span></div>
+          <div class="field">
+            <label for="m-pipeline">Hardware / Software Engine (Auto-Fallback Checked Before Running)</label>
+            <select id="m-pipeline">
+              <option value="default">Default (Follow App Settings)</option>
+              <option value="hw_hw">⚡ Hardware Decode + ⚡ Hardware Encode (Max Speed)</option>
+              <option value="hw_sw">⚡ Hardware Decode + Software CPU Encode (Balanced)</option>
+              <option value="sw_hw">Software CPU Decode + ⚡ Hardware Encode</option>
+              <option value="sw_sw">Software CPU Decode + Software CPU Encode (Max Quality)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Quick-Drop Input Folders (Shared or Separate for Video / Audio / Image) -->
+        <div class="route-box" id="m-input-wrap" style="border-left:3px solid var(--emerald);">
+          <div class="route-box-head"><span style="color:var(--emerald);">Quick-Drop Input Folders (Optional)</span></div>
+          <div class="field">
+            <label for="m-input-mode">Auto-Scan Source Folder(s)</label>
+            <select id="m-input-mode">
+              <option value="none">None — Pick Files Manually Each Time</option>
+              <option value="shared">Single Shared Input Folder (All Active Media)</option>
+              <option value="separate">Separate Input Folders (Video / Audio / Image)</option>
+            </select>
+          </div>
+
+          <div class="field hidden" id="m-in-shared-wrap">
+            <label>Shared Input Folder</label>
+            <div class="folder-pick-row">
+              <div class="folder-path-inp" id="m-in-shared-lbl">None (No input folder)</div>
+              <button type="button" class="btn-folder" data-pick-in-dir="shared">Browse</button>
+              <button type="button" class="btn-folder" data-clear-in-dir="shared">Clear</button>
+            </div>
+          </div>
+
+          <div class="field hidden" id="m-in-vid-wrap">
+            <label>Video Input Folder</label>
+            <div class="folder-pick-row">
+              <div class="folder-path-inp" id="m-in-vid-lbl">None (No input folder)</div>
+              <button type="button" class="btn-folder" data-pick-in-dir="video">Browse</button>
+              <button type="button" class="btn-folder" data-clear-in-dir="video">Clear</button>
+            </div>
+          </div>
+
+          <div class="field hidden" id="m-in-aud-wrap">
+            <label>Audio Input Folder</label>
+            <div class="folder-pick-row">
+              <div class="folder-path-inp" id="m-in-aud-lbl">None (No input folder)</div>
+              <button type="button" class="btn-folder" data-pick-in-dir="audio">Browse</button>
+              <button type="button" class="btn-folder" data-clear-in-dir="audio">Clear</button>
+            </div>
+          </div>
+
+          <div class="field hidden" id="m-in-img-wrap">
+            <label>Photo / Image Input Folder</label>
+            <div class="folder-pick-row">
+              <div class="folder-path-inp" id="m-in-img-lbl">None (No input folder)</div>
+              <button type="button" class="btn-folder" data-pick-in-dir="image">Browse</button>
+              <button type="button" class="btn-folder" data-clear-in-dir="image">Clear</button>
+            </div>
+          </div>
+
+          <div class="field hidden" id="m-input-behavior-wrap">
+            <label for="m-input-behavior">When Input Folder(s) Are Scanned</label>
+            <select id="m-input-behavior">
+              <option value="show_picker">File Selector (Add or Remove Files)</option>
+              <option value="review_found">Batch List (View Grouped Files Only)</option>
+              <option value="direct">Direct (Jump to Estimator / Convert)</option>
+            </select>
+          </div>
+        </div>
+
         <div class="adv-sec-lbl">Automation Rules</div>
 
         <div class="grid-2">
@@ -596,6 +689,14 @@
           <label for="m-skip-mb">Skip Files Smaller Than (MB)</label>
           <input type="number" id="m-skip-mb" min="1" max="10000" value="5" placeholder="5">
         </div>
+
+        <div class="field">
+          <label for="m-run-mode">After Selecting Files (Run Behavior)</label>
+          <select id="m-run-mode">
+            <option value="estimator">Open Performance Estimator First (Review &amp; Start)</option>
+            <option value="auto_run">Skip Estimator — Start Converting Immediately</option>
+          </select>
+        </div>
       </div>
       <div class="modal-foot">
         <button type="button" id="btn-m-cancel" class="btn-sec">Cancel</button>
@@ -644,7 +745,11 @@
       let editingId = null;
       let pendingConfirmAction = null;
       let draftDirs = { video: '', audio: '', image: '' };
+      let draftInDirs = { shared: '', video: '', audio: '', image: '' };
+      let draftInUris = { shared: '', video: '', audio: '', image: '' };
+      let draftExtras = [];
       let activeDirPickTarget = null;
+      let activeDirPickKind = 'output';
 
       function toast(msg) {
         const t = document.getElementById('toast');
@@ -719,24 +824,21 @@
 
       function populatePresetSelects(wf) {
         const defs = [
-          { cat: 'video', elId: 'm-vid-preset', skipLabel: 'Skip Videos (Do not convert)', cur: wf && wf.video ? wf.video.presetId : '' },
-          { cat: 'audio', elId: 'm-aud-preset', skipLabel: 'Skip Audios (Do not convert)', cur: wf && wf.audio ? wf.audio.presetId : '' },
-          { cat: 'image', elId: 'm-img-preset', skipLabel: 'Skip Images (Do not convert)', cur: wf && wf.image ? wf.image.presetId : '' }
+          { cat: 'video', elId: 'm-vid-preset', skipLabel: 'None — Not selected (Skip Videos)', cur: wf && wf.video ? wf.video.presetId : '' },
+          { cat: 'audio', elId: 'm-aud-preset', skipLabel: 'None — Not selected (Skip Audios)', cur: wf && wf.audio ? wf.audio.presetId : '' },
+          { cat: 'image', elId: 'm-img-preset', skipLabel: 'None — Not selected (Skip Images)', cur: wf && wf.image ? wf.image.presetId : '' }
         ];
         defs.forEach(d => {
           const sel = document.getElementById(d.elId);
           if (!sel) return;
           const presets = (window.VaultPresets && window.VaultPresets.listActive) ? (window.VaultPresets.listActive(d.cat) || []) : [];
-          let html = '';
+          let html = '<option value="__skip__">' + escHtml(d.skipLabel) + '</option>';
           presets.forEach(p => {
             html += '<option value="' + escHtml(p.id) + '">' + escHtml(p.name) + '</option>';
           });
-          html += '<option value="__skip__">' + escHtml(d.skipLabel) + '</option>';
           sel.innerHTML = html;
           if (d.cur && Array.from(sel.options).some(o => o.value === d.cur)) {
             sel.value = d.cur;
-          } else if (presets.length > 0) {
-            sel.value = presets[0].id;
           } else {
             sel.value = '__skip__';
           }
@@ -749,11 +851,203 @@
         const iEl = document.getElementById('m-img-dir-lbl'); iEl.textContent = draftDirs.image || 'Default (ConversionVault/Vault_Core/Images)'; iEl.style.color = draftDirs.image ? 'var(--gold-text)' : 'var(--muted)';
       }
 
+      function updateInputDirLabels() {
+        const map = [
+          ['shared', 'm-in-shared-lbl'],
+          ['video', 'm-in-vid-lbl'],
+          ['audio', 'm-in-aud-lbl'],
+          ['image', 'm-in-img-lbl']
+        ];
+        map.forEach(([k, id]) => {
+          const el = document.getElementById(id);
+          if (!el) return;
+          el.textContent = draftInDirs[k] || 'None (No input folder)';
+          el.style.color = draftInDirs[k] ? 'var(--emerald)' : 'var(--muted)';
+        });
+      }
+
+      function syncInputFolderUI() {
+        const modeEl = document.getElementById('m-input-mode');
+        const mode = modeEl ? modeEl.value : 'none';
+        const hasVid = ((document.getElementById('m-vid-preset') || {}).value || '__skip__') !== '__skip__' || draftExtras.some(e => e.cat === 'video' && e.presetId && e.presetId !== '__skip__');
+        const hasAud = ((document.getElementById('m-aud-preset') || {}).value || '__skip__') !== '__skip__' || draftExtras.some(e => e.cat === 'audio' && e.presetId && e.presetId !== '__skip__');
+        const hasImg = ((document.getElementById('m-img-preset') || {}).value || '__skip__') !== '__skip__' || draftExtras.some(e => e.cat === 'image' && e.presetId && e.presetId !== '__skip__');
+
+        const shW = document.getElementById('m-in-shared-wrap');
+        const vW = document.getElementById('m-in-vid-wrap');
+        const aW = document.getElementById('m-in-aud-wrap');
+        const iW = document.getElementById('m-in-img-wrap');
+        const bW = document.getElementById('m-input-behavior-wrap');
+
+        if (shW) shW.classList.toggle('hidden', mode !== 'shared');
+        if (vW) vW.classList.toggle('hidden', !(mode === 'separate' && hasVid));
+        if (aW) aW.classList.toggle('hidden', !(mode === 'separate' && hasAud));
+        if (iW) iW.classList.toggle('hidden', !(mode === 'separate' && hasImg));
+        if (bW) bW.classList.toggle('hidden', mode === 'none');
+      }
+
       function syncRuleExtraFields() {
         const fnRule = document.getElementById('m-fname-rule').value;
         document.getElementById('m-custom-suffix-wrap').classList.toggle('hidden', fnRule !== 'suffix_custom');
         const skRule = document.getElementById('m-skip-rule').value;
         document.getElementById('m-skip-mb-wrap').classList.toggle('hidden', skRule !== 'smaller_than');
+      }
+
+      function buildPresetOptionsHtml(cat, selectedId) {
+        const skipLbl = cat === 'video' ? 'None — Not selected' : (cat === 'audio' ? 'None — Not selected' : 'None — Not selected');
+        const presets = (window.VaultPresets && window.VaultPresets.listActive) ? (window.VaultPresets.listActive(cat) || []) : [];
+        let html = '<option value="__skip__">' + skipLbl + '</option>';
+        presets.forEach(p => {
+          const sel = String(p.id) === String(selectedId) ? ' selected' : '';
+          html += '<option value="' + escHtml(p.id) + '"' + sel + '>' + escHtml(p.name) + '</option>';
+        });
+        return html;
+      }
+
+      function renderExtraOutputs() {
+        const wrap = document.getElementById('m-extra-outputs-list');
+        if (!wrap) return;
+        if (!draftExtras.length) {
+          wrap.innerHTML = '';
+          return;
+        }
+        wrap.innerHTML = draftExtras.map((eo, idx) => {
+          const defDir = eo.cat === 'audio' ? 'Default (Vault_Core/Audios)' : (eo.cat === 'image' ? 'Default (Vault_Core/Images)' : 'Default (Vault_Core/Videos)');
+          const dirTxt = eo.outputDir || defDir;
+          const dirCol = eo.outputDir ? 'var(--gold-text)' : 'var(--muted)';
+          return '<div class="route-box" data-extra-idx="' + idx + '" style="border-left:3px solid var(--crimson);">' +
+            '<div class="route-box-head" style="justify-content:space-between;">' +
+              '<span style="color:#fda4af;">Extra Output #' + (idx + 1) + '</span>' +
+              '<button type="button" class="btn-folder" data-rm-extra="' + idx + '" title="Remove Extra Output" style="padding:0 9px; height:24px; border-color:rgba(219,10,64,0.55); color:#fda4af; font-weight:900;">×</button>' +
+            '</div>' +
+            '<div class="grid-2">' +
+              '<div class="field">' +
+                '<label>Media Type</label>' +
+                '<select data-eo-cat="' + idx + '">' +
+                  '<option value="video"' + (eo.cat === 'video' ? ' selected' : '') + '>Video</option>' +
+                  '<option value="audio"' + (eo.cat === 'audio' ? ' selected' : '') + '>Audio</option>' +
+                  '<option value="image"' + (eo.cat === 'image' ? ' selected' : '') + '>Image / Photo</option>' +
+                '</select>' +
+              '</div>' +
+              '<div class="field">' +
+                '<label>Preset</label>' +
+                '<select data-eo-preset="' + idx + '">' + buildPresetOptionsHtml(eo.cat, eo.presetId) + '</select>' +
+              '</div>' +
+            '</div>' +
+            '<div class="grid-2">' +
+              '<div class="field">' +
+                '<label>Filename Suffix (Optional)</label>' +
+                '<input type="text" data-eo-suffix="' + idx + '" value="' + escHtml(eo.suffix || '') + '" placeholder="e.g., _archive or _reels">' +
+              '</div>' +
+              '<div class="field">' +
+                '<label>Output Folder</label>' +
+                '<div class="folder-pick-row">' +
+                  '<div class="folder-path-inp" style="color:' + dirCol + ';">' + escHtml(dirTxt) + '</div>' +
+                  '<button type="button" class="btn-folder" data-eo-pick-dir="' + idx + '">Browse</button>' +
+                  '<button type="button" class="btn-folder" data-eo-reset-dir="' + idx + '">Reset</button>' +
+                '</div>' +
+              '</div>' +
+            '</div>' +
+            (eo.cat !== 'audio'
+              ? '<div class="grid-2">' +
+                  '<div class="field">' +
+                    '<label>Color Grade</label>' +
+                    '<select data-eo-grade="' + idx + '">' +
+                      '<option value="workflow"' + (eo.gradeMode !== 'preset' ? ' selected' : '') + '>Follow Workflow Grade</option>' +
+                      '<option value="preset"' + (eo.gradeMode === 'preset' ? ' selected' : '') + '>Use Preset\'s Own Grade</option>' +
+                    '</select>' +
+                  '</div>' +
+                  (eo.cat === 'video'
+                    ? '<div class="field">' +
+                        '<label>Video Pipeline</label>' +
+                        '<select data-eo-pipe="' + idx + '">' +
+                          '<option value="workflow"' + (eo.pipeline === 'workflow' ? ' selected' : '') + '>Follow Workflow Pipeline</option>' +
+                          '<option value="hw_hw"' + (eo.pipeline === 'hw_hw' ? ' selected' : '') + '>⚡ HW → ⚡ HW</option>' +
+                          '<option value="hw_sw"' + (eo.pipeline === 'hw_sw' ? ' selected' : '') + '>⚡ HW → CPU SW</option>' +
+                          '<option value="sw_hw"' + (eo.pipeline === 'sw_hw' ? ' selected' : '') + '>CPU SW → ⚡ HW</option>' +
+                          '<option value="sw_sw"' + (eo.pipeline === 'sw_sw' ? ' selected' : '') + '>CPU SW → CPU SW</option>' +
+                        '</select>' +
+                      '</div>'
+                    : '<div></div>') +
+                '</div>'
+              : '') +
+          '</div>';
+        }).join('');
+      }
+
+      function getAvailableWorkflowLuts() {
+        try {
+          if (window.VaultPresets && typeof window.VaultPresets.listLuts === 'function') {
+            return window.VaultPresets.listLuts() || [];
+          }
+          if (window.AndroidBridge && typeof window.AndroidBridge.listLuts === 'function') {
+            const res = JSON.parse(window.AndroidBridge.listLuts() || '{}');
+            if (Array.isArray(res)) return res;
+            if (res && Array.isArray(res.items)) return res.items;
+            if (res && Array.isArray(res.luts)) return res.luts;
+          }
+        } catch (_) {}
+        return [];
+      }
+
+      function populateGradeSelect(curLutId) {
+        const sel = document.getElementById('m-grade-lut');
+        if (!sel) return;
+        const luts = getAvailableWorkflowLuts();
+        let html = '<option value="none">None (Use Preset\'s Grade)</option>';
+        luts.forEach(l => {
+          const id = l.id || l.name || l.path || '';
+          if (!id) return;
+          const nm = l.name || id;
+          const extTag = String(nm).toLowerCase().endsWith('.cube') ? ' [.cube]' : (String(nm).toLowerCase().endsWith('.cvgrade') ? ' [.cvgrade]' : '');
+          html += '<option value="' + escHtml(id) + '">' + escHtml(nm.replace(/\.(cvgrade|cube)$/i, '')) + extTag + '</option>';
+        });
+        sel.innerHTML = html;
+        if (curLutId && curLutId !== 'none' && Array.from(sel.options).some(o => o.value === curLutId)) {
+          sel.value = curLutId;
+        } else {
+          sel.value = 'none';
+        }
+      }
+
+      function syncGradeAndPipelineUI(preferredTarget) {
+        const vVal = (document.getElementById('m-vid-preset') || {}).value || '__skip__';
+        const iVal = (document.getElementById('m-img-preset') || {}).value || '__skip__';
+        const hasVid = vVal !== '__skip__' || draftExtras.some(e => e.cat === 'video' && e.presetId && e.presetId !== '__skip__');
+        const hasImg = iVal !== '__skip__' || draftExtras.some(e => e.cat === 'image' && e.presetId && e.presetId !== '__skip__');
+        const hasVisual = hasVid || hasImg;
+
+        const gradeWrap = document.getElementById('m-grade-wrap');
+        const gradeSel = document.getElementById('m-grade-lut');
+        const targetWrap = document.getElementById('m-grade-target-wrap');
+        const targetSel = document.getElementById('m-grade-target');
+        const pipeWrap = document.getElementById('m-pipeline-wrap');
+
+        if (pipeWrap) pipeWrap.classList.toggle('hidden', !hasVid);
+        if (gradeWrap) gradeWrap.classList.toggle('hidden', !hasVisual);
+        if (!hasVisual && gradeSel) gradeSel.value = 'none';
+
+        const lutActive = hasVisual && gradeSel && gradeSel.value && gradeSel.value !== 'none';
+        if (targetWrap) targetWrap.classList.toggle('hidden', !lutActive);
+        if (targetSel && hasVisual) {
+          const prev = preferredTarget || targetSel.value || 'both';
+          let opts = '';
+          if (hasVid && hasImg) {
+            opts += '<option value="both">Both Videos &amp; Photos (Overrides Both Presets)</option>';
+            opts += '<option value="video">Videos Only (Overrides Video Preset)</option>';
+            opts += '<option value="image">Photos Only (Overrides Photo Preset)</option>';
+          } else if (hasVid) {
+            opts += '<option value="video">Videos Only (Overrides Video Preset)</option>';
+          } else if (hasImg) {
+            opts += '<option value="image">Photos Only (Overrides Photo Preset)</option>';
+          }
+          targetSel.innerHTML = opts;
+          if (Array.from(targetSel.options).some(o => o.value === prev)) {
+            targetSel.value = prev;
+          } else if (targetSel.options.length > 0) {
+            targetSel.value = targetSel.options[0].value;
+          }
+        }
       }
 
       function syncRouteFolderVisibility() {
@@ -769,6 +1063,8 @@
             wrap.classList.toggle('hidden', sel.value === '__skip__');
           }
         });
+        syncGradeAndPipelineUI();
+        syncInputFolderUI();
       }
 
       function openModal(wf) {
@@ -782,7 +1078,29 @@
           audio: (wf && wf.audio && wf.audio.outputDir) || '',
           image: (wf && wf.image && wf.image.outputDir) || ''
         };
+        draftExtras = (wf && Array.isArray(wf.extraOutputs))
+          ? wf.extraOutputs.map(x => Object.assign({}, x))
+          : [];
+        renderExtraOutputs();
         updateDirLabels();
+        const wfIn = (wf && wf.input) || {};
+        draftInDirs = {
+          shared: wfIn.sharedDir || '',
+          video: wfIn.videoDir || '',
+          audio: wfIn.audioDir || '',
+          image: wfIn.imageDir || ''
+        };
+        draftInUris = {
+          shared: wfIn.sharedTreeUri || '',
+          video: wfIn.videoTreeUri || '',
+          audio: wfIn.audioTreeUri || '',
+          image: wfIn.imageTreeUri || ''
+        };
+        const inModeEl = document.getElementById('m-input-mode');
+        if (inModeEl) inModeEl.value = ['none', 'shared', 'separate'].includes(wfIn.mode) ? wfIn.mode : 'none';
+        const inBehEl = document.getElementById('m-input-behavior');
+        if (inBehEl) inBehEl.value = ['show_picker', 'review_found', 'direct'].includes(wfIn.behavior) ? wfIn.behavior : 'show_picker';
+        updateInputDirLabels();
         const rules = (wf && wf.rules) || {};
         document.getElementById('m-fname-rule').value = rules.filenameRule || 'keep';
         document.getElementById('m-custom-suffix').value = rules.customSuffix || '';
@@ -790,8 +1108,14 @@
         document.getElementById('m-skip-rule').value = rules.skipRule || 'none';
         document.getElementById('m-skip-mb').value = rules.skipSmallerMB || 5;
         document.getElementById('m-source-action').value = rules.sourceAction || 'keep';
+        const rmEl = document.getElementById('m-run-mode');
+        if (rmEl) rmEl.value = rules.runMode === 'auto_run' ? 'auto_run' : 'estimator';
+        const pipeEl = document.getElementById('m-pipeline');
+        if (pipeEl) pipeEl.value = (wf && wf.pipeline) ? wf.pipeline : 'default';
+        populateGradeSelect(wf && wf.grade ? wf.grade.lutId : 'none');
         syncRuleExtraFields();
         syncRouteFolderVisibility();
+        syncGradeAndPipelineUI(wf && wf.grade ? wf.grade.applyTo : 'both');
         document.getElementById('wf-modal').classList.remove('hidden');
       }
 
@@ -842,6 +1166,25 @@
         else toast('Export failed');
       }
 
+      function navigateWf(url) {
+        if (window.AndroidBridge && typeof window.AndroidBridge.navigate === 'function') {
+          window.AndroidBridge.navigate(url);
+        } else {
+          window.location.href = url;
+        }
+      }
+
+      function setWfActiveFiles(files) {
+        const mode = files.length > 1 ? 'multi' : 'single';
+        const payload = JSON.stringify({ mode: mode, files: files });
+        try {
+          if (window.AndroidBridge && typeof window.AndroidBridge.setAppState === 'function') {
+            window.AndroidBridge.setAppState('cv_active_files', payload);
+          }
+        } catch (_) {}
+        try { localStorage.setItem('cv_active_files', payload); } catch (_) {}
+      }
+
       function useWorkflow(wf) {
         if (!wf) return;
         const payload = JSON.stringify(wf);
@@ -855,11 +1198,54 @@
           localStorage.setItem('cv_pending_workflow', payload);
           localStorage.removeItem('cv_pending_preset');
         } catch (_) {}
-        if (window.AndroidBridge && typeof window.AndroidBridge.navigate === 'function') {
-          window.AndroidBridge.navigate('conversion_vault_p2_select.html?mode=workflow');
-        } else {
-          window.location.href = 'conversion_vault_p2_select.html?mode=workflow';
+
+        const wfIn = (wf.input && typeof wf.input === 'object') ? wf.input : { mode: 'none' };
+        const hasQuickDrop = (wfIn.mode === 'shared' && (wfIn.sharedDir || wfIn.sharedTreeUri)) ||
+          (wfIn.mode === 'separate' && (wfIn.videoDir || wfIn.videoTreeUri || wfIn.audioDir || wfIn.audioTreeUri || wfIn.imageDir || wfIn.imageTreeUri));
+
+        if (hasQuickDrop && window.AndroidBridge && typeof window.AndroidBridge.scanWorkflowInputFolders === 'function') {
+          try {
+            const spec = {
+              mode: wfIn.mode,
+              sharedDir: wfIn.sharedDir || '',
+              sharedTreeUri: wfIn.sharedTreeUri || '',
+              videoDir: wfIn.videoDir || '',
+              videoTreeUri: wfIn.videoTreeUri || '',
+              audioDir: wfIn.audioDir || '',
+              audioTreeUri: wfIn.audioTreeUri || '',
+              imageDir: wfIn.imageDir || '',
+              imageTreeUri: wfIn.imageTreeUri || '',
+              wantVideo: !!(wf.video && wf.video.presetId && wf.video.presetId !== '__skip__') || (Array.isArray(wf.extraOutputs) && wf.extraOutputs.some(e => e.cat === 'video' && e.presetId && e.presetId !== '__skip__')),
+              wantAudio: !!(wf.audio && wf.audio.presetId && wf.audio.presetId !== '__skip__') || (Array.isArray(wf.extraOutputs) && wf.extraOutputs.some(e => e.cat === 'audio' && e.presetId && e.presetId !== '__skip__')),
+              wantImage: !!(wf.image && wf.image.presetId && wf.image.presetId !== '__skip__') || (Array.isArray(wf.extraOutputs) && wf.extraOutputs.some(e => e.cat === 'image' && e.presetId && e.presetId !== '__skip__'))
+            };
+            const res = JSON.parse(window.AndroidBridge.scanWorkflowInputFolders(JSON.stringify(spec)) || '{}');
+            const found = (res && res.ok && Array.isArray(res.files)) ? res.files : [];
+            if (found.length > 0) {
+              setWfActiveFiles(found);
+              const beh = wfIn.behavior || 'show_picker';
+              if (beh === 'review_found') {
+                navigateWf('conversion_vault_p3_batch.html?mode=workflow&wf_review=1');
+                return;
+              }
+              if (beh === 'direct') {
+                navigateWf('conversion_vault_p3_batch.html?mode=workflow');
+                return;
+              }
+              navigateWf('conversion_vault_p2_select.html?mode=workflow&wf_quickdrop=1');
+              return;
+            } else {
+              setWfActiveFiles([]);
+              toast('No matching files found in Quick-Drop folder(s) — pick manually');
+              navigateWf('conversion_vault_p2_select.html?mode=workflow');
+              return;
+            }
+          } catch (_) {}
         }
+
+        // Standard One-Tap Run -> jump straight to File Selection
+        setWfActiveFiles([]);
+        navigateWf('conversion_vault_p2_select.html?mode=workflow');
       }
 
       function renderList() {
@@ -948,6 +1334,23 @@
           }
           if (rules.skipRule === 'same_format') rulePills.push('<span class="rule-pill">Skip Same Format</span>');
           else if (rules.skipRule === 'smaller_than') rulePills.push('<span class="rule-pill">Skip &lt; ' + escHtml(rules.skipSmallerMB || 5) + ' MB</span>');
+          if (w.grade && w.grade.lutId && w.grade.lutId !== 'none') {
+            const gTgt = w.grade.applyTo === 'video' ? 'Videos' : (w.grade.applyTo === 'image' ? 'Photos' : 'Videos & Photos');
+            const gNm = (w.grade.lutName || w.grade.lutId).replace(/\.(cvgrade|cube)$/i, '');
+            rulePills.push('<span class="rule-pill gold">🎨 ' + escHtml(gNm) + ' (' + gTgt + ')</span>');
+          }
+          if (w.pipeline && w.pipeline !== 'default') {
+            const pMap = { hw_hw: '⚡ HW→HW', hw_sw: '⚡ HW→SW', sw_hw: 'SW→⚡ HW', sw_sw: 'CPU SW→SW' };
+            rulePills.push('<span class="rule-pill" style="color:#38bdf8; border-color:rgba(56,189,248,0.45);">' + (pMap[w.pipeline] || w.pipeline) + '</span>');
+          }
+          if (w.input && w.input.mode && w.input.mode !== 'none') {
+            const qdModeLbl = w.input.mode === 'shared' ? 'Shared Folder' : 'Separate Folders';
+            const qdBehLbl = w.input.behavior === 'direct' ? 'Direct' : (w.input.behavior === 'review_found' ? 'Batch List' : 'File Selector');
+            rulePills.push('<span class="rule-pill emerald">📂 Quick-Drop: ' + qdModeLbl + ' · ' + qdBehLbl + '</span>');
+          }
+          if (rules.runMode === 'auto_run') {
+            rulePills.push('<span class="rule-pill emerald">⚡ Skip Estimator (Auto-Run)</span>');
+          }
           if (rules.sourceAction === 'delete_after_verify') rulePills.push('<span class="rule-pill" style="color:#fda4af; border-color:rgba(219,10,64,0.4);">Delete Source After Export</span>');
 
           const vSkip = !w.video || !w.video.presetId || w.video.presetId === '__skip__';
@@ -968,13 +1371,21 @@
               '<div class="wf-route-row"><span class="cat-pill cp-video">VIDEO</span><span class="wf-route-txt' + (vSkip ? ' wf-route-skip' : '') + '">' + (vSkip ? 'Skipped (Not Converted)' : (escHtml(vName) + ' <span class="wf-route-dir">→ ' + escHtml(vDir) + '</span>')) + '</span></div>' +
               '<div class="wf-route-row"><span class="cat-pill cp-audio">AUDIO</span><span class="wf-route-txt' + (aSkip ? ' wf-route-skip' : '') + '">' + (aSkip ? 'Skipped (Not Converted)' : (escHtml(aName) + ' <span class="wf-route-dir">→ ' + escHtml(aDir) + '</span>')) + '</span></div>' +
               '<div class="wf-route-row"><span class="cat-pill cp-image">IMAGE</span><span class="wf-route-txt' + (iSkip ? ' wf-route-skip' : '') + '">' + (iSkip ? 'Skipped (Not Converted)' : (escHtml(iName) + ' <span class="wf-route-dir">→ ' + escHtml(iDir) + '</span>')) + '</span></div>' +
+              ((Array.isArray(w.extraOutputs) && w.extraOutputs.length)
+                ? w.extraOutputs.map((eo, eIdx) => {
+                    const eoNm = getPresetName(eo.cat, eo.presetId);
+                    const eoDir = shortDir(eo.outputDir, eo.cat === 'audio' ? 'Vault_Core/Audios' : (eo.cat === 'image' ? 'Vault_Core/Images' : 'Vault_Core/Videos'));
+                    const sufTag = eo.suffix ? (' [' + escHtml(eo.suffix) + ']') : '';
+                    return '<div class="wf-route-row"><span class="cat-pill cp-' + eo.cat + '">+' + eo.cat.toUpperCase() + '</span><span class="wf-route-txt">' + escHtml(eoNm) + sufTag + ' <span class="wf-route-dir">→ ' + escHtml(eoDir) + '</span></span></div>';
+                  }).join('')
+                : '') +
             '</div>' +
             (rulePills.length ? '<div class="wf-rules-row">' + rulePills.join('') + '</div>' : '') +
             '<div class="wf-actions">' +
               (showTrash
                 ? '<button type="button" class="btn-use" data-act="restore" data-id="' + escHtml(w.id) + '">Restore Workflow</button>' +
                   '<button type="button" class="btn-sec" data-act="purge" data-id="' + escHtml(w.id) + '" style="border-color:rgba(219,10,64,0.5); color:#fda4af;">Delete Forever</button>'
-                : '<button type="button" class="btn-use" data-act="use" data-id="' + escHtml(w.id) + '">Use Workflow ▶</button>' +
+                : '<button type="button" class="btn-use" data-act="use" data-id="' + escHtml(w.id) + '">▶ Run</button>' +
                   '<button type="button" class="btn-sec" data-act="rename" data-id="' + escHtml(w.id) + '">Rename</button>' +
                   '<button type="button" class="btn-sec" data-act="edit" data-id="' + escHtml(w.id) + '">Edit</button>' +
                   '<button type="button" class="btn-sec" data-act="export" data-id="' + escHtml(w.id) + '">Export</button>' +
@@ -989,17 +1400,33 @@
       window.onVaultWorkflowDirPicked = function (payload) {
         if (!activeDirPickTarget) return;
         const dirPath = (payload && (payload.folderPath || payload.folderName)) ? String(payload.folderPath || payload.folderName).trim() : '';
-        if (dirPath) {
-          draftDirs[activeDirPickTarget] = dirPath;
-          updateDirLabels();
-          const lblMap = { video: 'm-vid-dir-lbl', audio: 'm-aud-dir-lbl', image: 'm-img-dir-lbl' };
-          const el = document.getElementById(lblMap[activeDirPickTarget]);
-          if (el) { el.style.color = 'var(--gold-text)'; el.title = dirPath; }
-          toast('Selected folder: ' + shortDir(dirPath, dirPath));
+        const treeUri = (payload && payload.treeUri) ? String(payload.treeUri).trim() : '';
+        if (dirPath || treeUri) {
+          if (activeDirPickKind === 'input') {
+            draftInDirs[activeDirPickTarget] = dirPath || (payload.folderName || 'Selected Folder');
+            draftInUris[activeDirPickTarget] = treeUri;
+            updateInputDirLabels();
+            toast('Input folder set: ' + shortDir(draftInDirs[activeDirPickTarget], draftInDirs[activeDirPickTarget]));
+          } else if (activeDirPickKind === 'extra') {
+            const eIdx = parseInt(activeDirPickTarget, 10);
+            if (!isNaN(eIdx) && draftExtras[eIdx]) {
+              draftExtras[eIdx].outputDir = dirPath;
+              renderExtraOutputs();
+              toast('Extra output folder set: ' + shortDir(dirPath, dirPath));
+            }
+          } else {
+            draftDirs[activeDirPickTarget] = dirPath;
+            updateDirLabels();
+            const lblMap = { video: 'm-vid-dir-lbl', audio: 'm-aud-dir-lbl', image: 'm-img-dir-lbl' };
+            const el = document.getElementById(lblMap[activeDirPickTarget]);
+            if (el) { el.style.color = 'var(--gold-text)'; el.title = dirPath; }
+            toast('Selected folder: ' + shortDir(dirPath, dirPath));
+          }
         } else {
           toast('Could not resolve selected folder');
         }
         activeDirPickTarget = null;
+        activeDirPickKind = 'output';
       };
 
       document.getElementById('btn-new-workflow').addEventListener('click', () => openModal(null));
@@ -1018,10 +1445,190 @@
         const el = document.getElementById(id);
         if (el) el.addEventListener('change', syncRouteFolderVisibility);
       });
+      const mGradeLutEl = document.getElementById('m-grade-lut');
+      if (mGradeLutEl) mGradeLutEl.addEventListener('change', () => syncGradeAndPipelineUI());
+      const btnWfImpLut = document.getElementById('btn-wf-imp-lut');
+      if (btnWfImpLut) {
+        btnWfImpLut.addEventListener('click', () => {
+          const inp = document.createElement('input');
+          inp.type = 'file';
+          inp.accept = '.cvgrade,.cube,application/json,text/plain,*/*';
+          inp.style.display = 'none';
+          document.body.appendChild(inp);
+          inp.addEventListener('change', () => {
+            const f = inp.files && inp.files[0];
+            if (f) {
+              const rd = new FileReader();
+              rd.onload = () => {
+                const txt = String(rd.result || '');
+                const baseNm = f.name || 'Imported_Grade.cvgrade';
+                let newId = baseNm;
+                if (window.AndroidBridge && typeof window.AndroidBridge.saveLutContent === 'function') {
+                  try {
+                    const r = JSON.parse(window.AndroidBridge.saveLutContent(baseNm, txt) || '{}');
+                    if (r && r.ok) newId = r.id || r.name || baseNm;
+                  } catch (_) {}
+                }
+                populateGradeSelect(newId);
+                const sel = document.getElementById('m-grade-lut');
+                if (sel && sel.value !== newId) {
+                  const opt = document.createElement('option');
+                  opt.value = newId;
+                  opt.textContent = baseNm.replace(/\.(cvgrade|cube)$/i, '');
+                  sel.appendChild(opt);
+                  sel.value = newId;
+                }
+                syncGradeAndPipelineUI();
+                toast('Imported ' + baseNm + ' ✓');
+              };
+              rd.readAsText(f);
+            }
+            inp.remove();
+          });
+          inp.click();
+        });
+      }
+
+      const mInModeEl = document.getElementById('m-input-mode');
+      if (mInModeEl) mInModeEl.addEventListener('change', syncInputFolderUI);
+
+      const btnAddExtra = document.getElementById('btn-add-extra-output');
+      if (btnAddExtra) {
+        btnAddExtra.addEventListener('click', () => {
+          const vSel0 = (document.getElementById('m-vid-preset') || {}).value || '__skip__';
+          const iSel0 = (document.getElementById('m-img-preset') || {}).value || '__skip__';
+          const aSel0 = (document.getElementById('m-aud-preset') || {}).value || '__skip__';
+          const defCat = vSel0 !== '__skip__' ? 'video' : (iSel0 !== '__skip__' ? 'image' : (aSel0 !== '__skip__' ? 'audio' : 'video'));
+          draftExtras.push({
+            id: 'eo_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
+            cat: defCat,
+            presetId: '__skip__',
+            outputDir: '',
+            suffix: '',
+            gradeMode: 'workflow',
+            pipeline: 'workflow'
+          });
+          renderExtraOutputs();
+          syncGradeAndPipelineUI();
+          syncInputFolderUI();
+        });
+      }
+
+      const extraListEl = document.getElementById('m-extra-outputs-list');
+      if (extraListEl) {
+        extraListEl.addEventListener('click', (e) => {
+          const rmBtn = e.target.closest('[data-rm-extra]');
+          if (rmBtn) {
+            const idx = parseInt(rmBtn.getAttribute('data-rm-extra'), 10);
+            if (!isNaN(idx)) {
+              draftExtras.splice(idx, 1);
+              renderExtraOutputs();
+              syncGradeAndPipelineUI();
+              syncInputFolderUI();
+            }
+            return;
+          }
+          const pickBtn = e.target.closest('[data-eo-pick-dir]');
+          if (pickBtn) {
+            const idx = parseInt(pickBtn.getAttribute('data-eo-pick-dir'), 10);
+            if (!isNaN(idx) && draftExtras[idx]) {
+              activeDirPickKind = 'extra';
+              activeDirPickTarget = String(idx);
+              if (window.AndroidBridge && typeof window.AndroidBridge.pickFolder === 'function') {
+                window.__pickingWorkflowDir = true;
+                window.AndroidBridge.pickFolder();
+              } else {
+                const manual = window.prompt('Enter output folder for Extra Output #' + (idx + 1) + ':', draftExtras[idx].outputDir || '');
+                if (manual !== null) {
+                  draftExtras[idx].outputDir = manual.trim();
+                  renderExtraOutputs();
+                }
+                activeDirPickTarget = null;
+                activeDirPickKind = 'output';
+              }
+            }
+            return;
+          }
+          const rstBtn = e.target.closest('[data-eo-reset-dir]');
+          if (rstBtn) {
+            const idx = parseInt(rstBtn.getAttribute('data-eo-reset-dir'), 10);
+            if (!isNaN(idx) && draftExtras[idx]) {
+              draftExtras[idx].outputDir = '';
+              renderExtraOutputs();
+              toast('Reset extra output folder');
+            }
+          }
+        });
+        extraListEl.addEventListener('change', (e) => {
+          const t = e.target;
+          if (t.hasAttribute('data-eo-cat')) {
+            const idx = parseInt(t.getAttribute('data-eo-cat'), 10);
+            if (!isNaN(idx) && draftExtras[idx]) {
+              draftExtras[idx].cat = t.value;
+              draftExtras[idx].presetId = '__skip__';
+              renderExtraOutputs();
+              syncGradeAndPipelineUI();
+              syncInputFolderUI();
+            }
+          } else if (t.hasAttribute('data-eo-preset')) {
+            const idx = parseInt(t.getAttribute('data-eo-preset'), 10);
+            if (!isNaN(idx) && draftExtras[idx]) {
+              draftExtras[idx].presetId = t.value;
+              syncGradeAndPipelineUI();
+              syncInputFolderUI();
+            }
+          } else if (t.hasAttribute('data-eo-grade')) {
+            const idx = parseInt(t.getAttribute('data-eo-grade'), 10);
+            if (!isNaN(idx) && draftExtras[idx]) draftExtras[idx].gradeMode = t.value;
+          } else if (t.hasAttribute('data-eo-pipe')) {
+            const idx = parseInt(t.getAttribute('data-eo-pipe'), 10);
+            if (!isNaN(idx) && draftExtras[idx]) draftExtras[idx].pipeline = t.value;
+          }
+        });
+        extraListEl.addEventListener('input', (e) => {
+          const t = e.target;
+          if (t.hasAttribute('data-eo-suffix')) {
+            const idx = parseInt(t.getAttribute('data-eo-suffix'), 10);
+            if (!isNaN(idx) && draftExtras[idx]) draftExtras[idx].suffix = t.value;
+          }
+        });
+      }
+
+      document.querySelectorAll('[data-pick-in-dir]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const target = btn.getAttribute('data-pick-in-dir');
+          activeDirPickKind = 'input';
+          activeDirPickTarget = target;
+          if (window.AndroidBridge && typeof window.AndroidBridge.pickFolder === 'function') {
+            window.__pickingWorkflowDir = true;
+            window.AndroidBridge.pickFolder();
+          } else {
+            const manual = window.prompt('Enter input folder path for ' + target + ':', draftInDirs[target] || '');
+            if (manual !== null) {
+              draftInDirs[target] = manual.trim();
+              draftInUris[target] = '';
+              updateInputDirLabels();
+            }
+            activeDirPickTarget = null;
+            activeDirPickKind = 'output';
+          }
+        });
+      });
+
+      document.querySelectorAll('[data-clear-in-dir]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const target = btn.getAttribute('data-clear-in-dir');
+          draftInDirs[target] = '';
+          draftInUris[target] = '';
+          updateInputDirLabels();
+          toast('Cleared input folder');
+        });
+      });
 
       document.querySelectorAll('[data-pick-dir]').forEach(btn => {
         btn.addEventListener('click', () => {
           const target = btn.getAttribute('data-pick-dir');
+          activeDirPickKind = 'output';
           activeDirPickTarget = target;
           if (window.AndroidBridge && typeof window.AndroidBridge.pickFolder === 'function') {
             window.__pickingWorkflowDir = true;
@@ -1049,6 +1656,14 @@
       document.getElementById('btn-m-save').addEventListener('click', () => {
         const name = (document.getElementById('m-name').value || '').trim();
         if (!name) { toast('Enter a workflow name first'); return; }
+        const vSel = document.getElementById('m-vid-preset').value || '__skip__';
+        const aSel = document.getElementById('m-aud-preset').value || '__skip__';
+        const iSel = document.getElementById('m-img-preset').value || '__skip__';
+        const validExtras = draftExtras.filter(e => e && e.presetId && e.presetId !== '__skip__');
+        if (vSel === '__skip__' && aSel === '__skip__' && iSel === '__skip__' && validExtras.length === 0) {
+          toast('Select at least one Video, Audio, or Image preset');
+          return;
+        }
         const desc = (document.getElementById('m-desc').value || '').trim();
         const now = Date.now();
         const wfObj = {
@@ -1058,13 +1673,53 @@
           video: (function(){ const p = document.getElementById('m-vid-preset').value || '__skip__'; return { presetId: p, outputDir: p === '__skip__' ? '' : (draftDirs.video || '') }; })(),
           audio: (function(){ const p = document.getElementById('m-aud-preset').value || '__skip__'; return { presetId: p, outputDir: p === '__skip__' ? '' : (draftDirs.audio || '') }; })(),
           image: (function(){ const p = document.getElementById('m-img-preset').value || '__skip__'; return { presetId: p, outputDir: p === '__skip__' ? '' : (draftDirs.image || '') }; })(),
+          grade: (function(){
+            const hasVisual = (vSel !== '__skip__' || iSel !== '__skip__');
+            const gEl = document.getElementById('m-grade-lut');
+            const tEl = document.getElementById('m-grade-target');
+            const lutId = (hasVisual && gEl && gEl.value) ? gEl.value : 'none';
+            const lutName = (lutId !== 'none' && gEl && gEl.options[gEl.selectedIndex]) ? gEl.options[gEl.selectedIndex].textContent : '';
+            let applyTo = (lutId !== 'none' && tEl && tEl.value) ? tEl.value : 'none';
+            if (lutId !== 'none') {
+              if (vSel !== '__skip__' && iSel === '__skip__') applyTo = 'video';
+              else if (vSel === '__skip__' && iSel !== '__skip__') applyTo = 'image';
+            }
+            return { lutId: lutId, lutName: lutName, applyTo: applyTo };
+          })(),
+          pipeline: ((vSel !== '__skip__' || validExtras.some(e => e.cat === 'video')) && document.getElementById('m-pipeline')) ? (document.getElementById('m-pipeline').value || 'default') : 'default',
+          extraOutputs: validExtras.map(e => ({
+            id: e.id,
+            cat: e.cat,
+            presetId: e.presetId,
+            outputDir: (e.outputDir || '').trim(),
+            suffix: (e.suffix || '').trim(),
+            gradeMode: e.cat === 'audio' ? 'preset' : (e.gradeMode || 'workflow'),
+            pipeline: e.cat === 'video' ? (e.pipeline || 'workflow') : 'workflow'
+          })),
+          input: (function(){
+            const m = (document.getElementById('m-input-mode') && document.getElementById('m-input-mode').value) || 'none';
+            const b = (document.getElementById('m-input-behavior') && document.getElementById('m-input-behavior').value) || 'show_picker';
+            return {
+              mode: m,
+              behavior: m === 'none' ? 'show_picker' : b,
+              sharedDir: m === 'shared' ? (draftInDirs.shared || '') : '',
+              sharedTreeUri: m === 'shared' ? (draftInUris.shared || '') : '',
+              videoDir: (m === 'separate' && vSel !== '__skip__') ? (draftInDirs.video || '') : '',
+              videoTreeUri: (m === 'separate' && vSel !== '__skip__') ? (draftInUris.video || '') : '',
+              audioDir: (m === 'separate' && aSel !== '__skip__') ? (draftInDirs.audio || '') : '',
+              audioTreeUri: (m === 'separate' && aSel !== '__skip__') ? (draftInUris.audio || '') : '',
+              imageDir: (m === 'separate' && iSel !== '__skip__') ? (draftInDirs.image || '') : '',
+              imageTreeUri: (m === 'separate' && iSel !== '__skip__') ? (draftInUris.image || '') : ''
+            };
+          })(),
           rules: {
             filenameRule: document.getElementById('m-fname-rule').value || 'keep',
             customSuffix: (document.getElementById('m-custom-suffix').value || '').trim(),
             metaPolicy: document.getElementById('m-meta-policy').value || 'preset',
             skipRule: document.getElementById('m-skip-rule').value || 'none',
             skipSmallerMB: Math.max(1, parseInt(document.getElementById('m-skip-mb').value || '5', 10) || 5),
-            sourceAction: document.getElementById('m-source-action').value || 'keep'
+            sourceAction: document.getElementById('m-source-action').value || 'keep',
+            runMode: (document.getElementById('m-run-mode') && document.getElementById('m-run-mode').value === 'auto_run') ? 'auto_run' : 'estimator'
           },
           deleted: false,
           createdAt: now,

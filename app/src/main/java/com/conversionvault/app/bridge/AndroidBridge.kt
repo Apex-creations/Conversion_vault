@@ -199,6 +199,104 @@ class AndroidBridge(
     }
 
     @JavascriptInterface
+    fun scanWorkflowInputFolders(specJson: String): String {
+        return try {
+            val spec = JSONObject(specJson)
+            val mode = spec.optString("mode", "none")
+            val wantVideo = spec.optBoolean("wantVideo", false)
+            val wantAudio = spec.optBoolean("wantAudio", false)
+            val wantImage = spec.optBoolean("wantImage", false)
+            val vidExts = setOf("mp4", "mkv", "mov", "webm", "avi", "m4v", "ts", "m2ts", "3gp", "flv", "wmv")
+            val audExts = setOf("mp3", "m4a", "aac", "wav", "flac", "opus", "ogg", "wma", "aiff", "alac")
+            val imgExts = setOf("jpg", "jpeg", "png", "webp", "heic", "heif", "avif", "bmp", "tiff", "tif", "gif", "dng")
+
+            fun classifyCat(name: String): String? {
+                val ext = name.substringAfterLast('.', "").lowercase()
+                return when {
+                    ext in vidExts -> "video"
+                    ext in audExts -> "audio"
+                    ext in imgExts -> "image"
+                    else -> null
+                }
+            }
+
+            val outArr = JSONArray()
+            val seen = HashSet<String>()
+
+            fun addIfAllowed(uriStr: String, pathStr: String, name: String, sizeBytes: Long, folderName: String, allowedCats: Set<String>) {
+                if (name.startsWith(".") || name.endsWith(".tmp") || name.endsWith(".part")) return
+                val cat = classifyCat(name) ?: return
+                if (cat !in allowedCats) return
+                val key = if (pathStr.isNotBlank()) pathStr else uriStr
+                if (key.isBlank() || !seen.add(key)) return
+                outArr.put(JSONObject().apply {
+                    put("uri", uriStr)
+                    put("name", name)
+                    put("sizeBytes", sizeBytes)
+                    put("folder", folderName)
+                    put("path", pathStr)
+                    put("cat", cat)
+                })
+            }
+
+            fun scanOneDir(dirPath: String, treeUriStr: String, allowedCats: Set<String>) {
+                if (allowedCats.isEmpty()) return
+                var scannedViaSaf = false
+                if (treeUriStr.isNotBlank()) {
+                    try {
+                        val tree = androidx.documentfile.provider.DocumentFile.fromTreeUri(context, Uri.parse(treeUriStr))
+                        if (tree != null && tree.exists() && tree.canRead()) {
+                            val folderLbl = tree.name ?: "Input Folder"
+                            tree.listFiles().forEach { doc ->
+                                if (doc.isFile) {
+                                    val nm = doc.name ?: return@forEach
+                                    val resolved = VaultStorageManager.resolveInputPath(context, doc.uri.toString())
+                                    addIfAllowed(doc.uri.toString(), resolved, nm, doc.length(), folderLbl, allowedCats)
+                                }
+                            }
+                            scannedViaSaf = true
+                        }
+                    } catch (_: Throwable) {}
+                }
+                if (!scannedViaSaf && dirPath.isNotBlank()) {
+                    try {
+                        val fDir = if (dirPath.startsWith("/")) File(dirPath) else File("/storage/emulated/0", dirPath)
+                        if (fDir.exists() && fDir.isDirectory) {
+                            val folderLbl = fDir.name.ifBlank { "Input Folder" }
+                            fDir.listFiles()?.forEach { child ->
+                                if (child.isFile) {
+                                    val abs = child.absolutePath
+                                    addIfAllowed(Uri.fromFile(child).toString(), abs, child.name, child.length(), folderLbl, allowedCats)
+                                }
+                            }
+                        }
+                    } catch (_: Throwable) {}
+                }
+            }
+
+            if (mode == "shared") {
+                val allowed = mutableSetOf<String>()
+                if (wantVideo) allowed.add("video")
+                if (wantAudio) allowed.add("audio")
+                if (wantImage) allowed.add("image")
+                scanOneDir(spec.optString("sharedDir", ""), spec.optString("sharedTreeUri", ""), allowed)
+            } else if (mode == "separate") {
+                if (wantVideo) scanOneDir(spec.optString("videoDir", ""), spec.optString("videoTreeUri", ""), setOf("video"))
+                if (wantAudio) scanOneDir(spec.optString("audioDir", ""), spec.optString("audioTreeUri", ""), setOf("audio"))
+                if (wantImage) scanOneDir(spec.optString("imageDir", ""), spec.optString("imageTreeUri", ""), setOf("image"))
+            }
+
+            JSONObject().apply {
+                put("ok", true)
+                put("count", outArr.length())
+                put("files", outArr)
+            }.toString()
+        } catch (t: Throwable) {
+            JSONObject().put("ok", false).put("error", t.message ?: "Scan failed").put("count", 0).put("files", JSONArray()).toString()
+        }
+    }
+
+    @JavascriptInterface
     fun haptic(kind: String) {
         activity.triggerHaptic(kind)
     }
@@ -2043,7 +2141,14 @@ class AndroidBridge(
             put("defaultSubfolderStyle", prefs.getString("default_subfolder_style", "none"))
             put("defaultSuffixRule", prefs.getString("default_suffix_rule", "_converted"))
             put("separateByType", prefs.getBoolean("separate_by_type", true))
-            put("defaultThreads", prefs.getString("default_threads", Runtime.getRuntime().availableProcessors().coerceAtLeast(2).toString()))
+            val highestCoresStr = Runtime.getRuntime().availableProcessors().coerceAtLeast(8).toString()
+            if (!prefs.getBoolean("default_threads_highest_migrated_v2", false)) {
+                prefs.edit()
+                    .putString("default_threads", highestCoresStr)
+                    .putBoolean("default_threads_highest_migrated_v2", true)
+                    .apply()
+            }
+            put("defaultThreads", prefs.getString("default_threads", highestCoresStr))
             val hwPrefVal = prefs.getString("hw_preference", "hw_fast") ?: "hw_fast"
             val defMode = if (hwPrefVal == "hw_fast") "hw" else "sw"
             put("hwPreference", hwPrefVal)

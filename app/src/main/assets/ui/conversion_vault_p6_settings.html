@@ -442,7 +442,7 @@
     (function(){
       try {
         var t = (window.AndroidBridge && window.AndroidBridge.getAppState && window.AndroidBridge.getAppState('cv_theme')) || localStorage.getItem('cv_theme') || 'dark';
-        document.documentElement.setAttribute('data-theme', t);
+        document.documentElement.setAttribute('data-theme', (t === 'amoled' || t === 'light') ? 'amoled' : 'dark');
       } catch(e) {}
     })();
   </script>
@@ -477,24 +477,26 @@
         <div class="theme-grid" id="theme-grid">
           <button type="button" class="theme-opt active" data-set-theme="dark">
             <div class="swatch-row">
-              <span class="swatch" style="background:#090d16;"></span>
+              <span class="swatch" style="background:#0b1120; border:1px solid #33466b;"></span>
+              <span class="swatch" style="background:#1c2944; border:1px solid #33466b;"></span>
               <span class="swatch" style="background:#db0a40;"></span>
               <span class="swatch" style="background:#fcd116;"></span>
             </div>
             <div>
-              <span class="theme-name set-lbl-row"><span class="set-ico ic-red" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></span><span>Red Bull Dark</span></span>
-              <span class="theme-desc">Rich Black · Crimson · Gold</span>
+              <span class="theme-name set-lbl-row"><span class="set-ico ic-red" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></span><span>Midnight Dark</span></span>
+              <span class="theme-desc">Deep Navy Slate · Layered Cards</span>
             </div>
           </button>
-          <button type="button" class="theme-opt" data-set-theme="light">
+          <button type="button" class="theme-opt" data-set-theme="amoled">
             <div class="swatch-row">
-              <span class="swatch" style="background:#dde2ea;"></span>
-              <span class="swatch" style="background:#cf0a3c;"></span>
-              <span class="swatch" style="background:#9a4e00;"></span>
+              <span class="swatch" style="background:#000000; border:1px solid #3f3f46;"></span>
+              <span class="swatch" style="background:#121216; border:1px solid #3f3f46;"></span>
+              <span class="swatch" style="background:#ef1448;"></span>
+              <span class="swatch" style="background:#fde047;"></span>
             </div>
             <div>
-              <span class="theme-name set-lbl-row"><span class="set-ico ic-gold" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="4.9" y1="4.9" x2="7.1" y2="7.1"/><line x1="16.9" y1="16.9" x2="19.1" y2="19.1"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/></svg></span><span>Cool Titanium</span></span>
-              <span class="theme-desc">Titanium Slate · Crimson · Bronze</span>
+              <span class="theme-name set-lbl-row"><span class="set-ico ic-gold" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/></svg></span><span>AMOLED Black</span></span>
+              <span class="theme-desc">True #000000 · Pixel-Off Battery Saver</span>
             </div>
           </button>
         </div>
@@ -643,7 +645,7 @@
         <div class="field border-top">
           <label for="sel-def-threads" class="set-lbl-row"><span class="set-ico ic-red" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="9" cy="6" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="11" cy="18" r="2" fill="currentColor"/></svg></span><span>Default CPU Threads (-threads)</span></label>
           <select id="sel-def-threads">
-            <option value="8" selected>Auto · 8 Threads (Fastest)</option>
+            <option value="8" selected>Auto · 8 Threads (Highest Cores)</option>
             <option value="6">6 Threads (Balanced Thermals)</option>
             <option value="4">4 Threads (Coolest Battery)</option>
           </select>
@@ -1133,7 +1135,7 @@
       const mode = btn.getAttribute('data-set-theme');
       document.documentElement.setAttribute('data-theme', mode);
       document.querySelectorAll('.theme-opt').forEach(b => b.classList.toggle('active', b === btn));
-      showToast(mode === 'dark' ? 'Switched to Red Bull Dark Mode' : 'Switched to Cool Titanium Mode');
+      showToast(mode === 'amoled' ? 'Switched to AMOLED Pure Black' : 'Switched to Midnight Dark');
     });
 
     document.getElementById('inp-encyc-search').addEventListener('input', function() {

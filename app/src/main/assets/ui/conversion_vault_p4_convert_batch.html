@@ -387,7 +387,7 @@
     (function(){
       try {
         var t = (window.AndroidBridge && window.AndroidBridge.getAppState && window.AndroidBridge.getAppState('cv_theme')) || localStorage.getItem('cv_theme') || 'dark';
-        document.documentElement.setAttribute('data-theme', t);
+        document.documentElement.setAttribute('data-theme', (t === 'amoled' || t === 'light') ? 'amoled' : 'dark');
       } catch(e) {}
     })();
   </script>

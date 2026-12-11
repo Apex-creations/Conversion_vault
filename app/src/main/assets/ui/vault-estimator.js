@@ -1,5 +1,5 @@
 /**
- * Conversion Vault · Unified Multi-Stage Performance Estimator (v2.2.51)
+ * Conversion Vault · Unified Multi-Stage Performance Estimator (v2.2.55)
  *
  * Single source of truth for Video, Audio, Image, and Batch estimation.
  * Strict 5-stage physical pipeline order:
@@ -199,9 +199,10 @@
 
   function deviceSupportsHwDecode(profile, srcCodec, is10Bit) {
     const c = profile.codecs;
-    if (!c) return srcCodec === 'h264' || srcCodec === 'hevc' || srcCodec === 'vp9';
+    if (srcCodec === 'unknown') return c ? Boolean(c.h264HwDecode || c.hevcHwDecode) : true;
+    if (!c) return srcCodec === 'h264' || srcCodec === 'hevc' || srcCodec === 'vp9' || srcCodec === 'av1';
     if (srcCodec === 'h264') return is10Bit ? Boolean(c.h264_10bitHwDecode) : Boolean(c.h264HwDecode);
-    if (srcCodec === 'hevc') return is10Bit ? Boolean(c.hevc10bitHwDecode) : Boolean(c.hevcHwDecode);
+    if (srcCodec === 'hevc') return is10Bit ? Boolean(c.hevc10bitHwDecode !== undefined ? c.hevc10bitHwDecode : c.hevcHwDecode) : Boolean(c.hevcHwDecode);
     if (srcCodec === 'av1') return Boolean(c.av1HwDecode);
     if (srcCodec === 'vp9') return Boolean(c.vp9HwDecode);
     return false;
@@ -351,17 +352,16 @@
       };
     }
 
-    // Independent Decode Engine Resolution
+    // Independent Decode Engine Resolution (hard-lock only on structural HW impossibility)
     const decReasons = [];
     if (profile.decPref !== 'hw') decReasons.push('User SW Decode');
     if (c.forceSoftware) decReasons.push('Per-clip SW');
-    if (f.isVfr) decReasons.push('VFR input');
     if (f.isInterlaced) decReasons.push('Interlaced');
     if (isOddSrc) decReasons.push('Odd resolution');
     if (!deviceSupportsHwDecode(profile, srcCodec, src10Bit)) decReasons.push('No HW ' + srcCodec.toUpperCase() + (src10Bit ? ' 10-bit' : '') + ' decode');
     const decIsHw = decReasons.length === 0;
 
-    // Independent Encode Engine Resolution
+    // Independent Encode Engine Resolution (hard-lock only on structural HW impossibility)
     const encReasons = [];
     if (profile.encPref !== 'hw') encReasons.push('User SW Encode');
     if (c.forceSoftware) encReasons.push('Per-clip SW');
@@ -369,11 +369,14 @@
     if (Number(c.crf) === 0 || c.rcMode === 'lossless') encReasons.push('Lossless CRF 0');
     if (String(c.gop) === '1') encReasons.push('All-I (-g 1)');
     if (c.pixfmt === 'yuv422p') encReasons.push('4:2:2 pixel format');
-    if (f.isVfr) encReasons.push('VFR input');
-    if (f.isHdr) encReasons.push('10-bit HDR');
     if (f.isInterlaced) encReasons.push('Interlaced');
     if (isOddSrc) encReasons.push('Odd resolution');
     const encIsHw = encReasons.length === 0;
+
+    // Soft advisory flags (VFR / 10-bit HDR) modeled as overhead without collapsing all 4 HW/SW modes
+    const hwRiskReasons = [];
+    if (f.isVfr) hwRiskReasons.push('VFR input');
+    if (f.isHdr) hwRiskReasons.push('10-bit HDR');
 
     // =========================================================================
     // STAGE 4: Independent Stage Times (Decode + Filter/CV Grade + Encode + Audio)
@@ -413,6 +416,7 @@
     else if (vf.includes('yadif') || vf.includes('bwdif')) filterCostPerFrame1080 += 6.5 * srcPxNorm;
     else if (vf !== 'none' && vf !== '') filterCostPerFrame1080 += 4.2 * tgtPxNorm;
     if (src10Bit !== target10Bit) filterCostPerFrame1080 += 2.4 * tgtPxNorm;
+    if (f.isVfr && ((c.fps && c.fps !== 'original') || encIsHw)) filterCostPerFrame1080 += 1.4 * srcPxNorm;
     if (c.subMode === 'burn') filterCostPerFrame1080 += 3.8 * tgtPxNorm;
 
     // CPU filter frames (filters before fps run on decodedFrames; LUT/FX run on encodedFrames)
@@ -430,7 +434,9 @@
         hwBase1080 = hwBase1080 * 0.50 + clamp(hwCal.fps1080, 40, 260) * 0.50;
       }
       if (profile.isLowEndHw) hwBase1080 *= 0.68;
-      encFps = Math.max(12, hwBase1080 / Math.max(0.25, tgtPxNorm));
+      // Zero-copy Surface-to-Surface (HW Dec -> HW Enc) runs faster than ByteBuffer input (SW Dec -> HW Enc)
+      const hwInputPathMult = !decIsHw ? 0.88 : (filterSec > 0.05 ? 0.92 : 1.0);
+      encFps = Math.max(12, (hwBase1080 * hwInputPathMult) / Math.max(0.25, tgtPxNorm));
     } else {
       // Software CPU encode: benchmark-grounded + per-codec history calibration
       let swBase1080 = profile.hasBench ? Math.max(8, profile.benchFps * 0.54) : 17;
@@ -449,7 +455,9 @@
       const gopMult = String(c.gop) === '1' ? 1.28 : 1.0;
       const bfMult = (Number(c.bframes) === 0) ? 1.14 : 1.0;
       const refsMult = (Number(c.refs) >= 5) ? 0.84 : 1.0;
-      encFps = Math.max(0.35, (swBase1080 * preMult * codecSpeedMult * bit10Mult * gopMult * bfMult * refsMult * effCpuPower) / Math.max(0.25, tgtPxNorm));
+      // When SW Decode shares CPU cores & L2/L3 cache with SW Encode, encoder loses ~12% throughput
+      const decContentionMult = decIsHw ? 1.0 : 0.88;
+      encFps = Math.max(0.35, (swBase1080 * preMult * codecSpeedMult * bit10Mult * gopMult * bfMult * refsMult * decContentionMult * effCpuPower) / Math.max(0.25, tgtPxNorm));
     }
     const encSec = encodedFrames / Math.max(0.2, encFps);
 
@@ -463,9 +471,18 @@
     // 4E. Pipeline Combination (CPU stages add; HW stages overlap in parallel)
     const cpuSecRaw = (decIsHw ? 0 : decSec) + filterSec + (encIsHw ? 0 : encSec) + audioSec;
     const hwSecRaw = Math.max(decIsHw ? decSec : 0, encIsHw ? encSec : 0);
-    // GPU <-> CPU memory copy penalty when HW stage connects to CPU filter/LUT or SW stage
-    const needsTransfer = (decIsHw !== encIsHw) || ((decIsHw || encIsHw) && filterSec > 0.05);
-    const transferSec = needsTransfer ? (encodedFrames / Math.max(60, 320 / Math.max(0.25, tgtPxNorm))) : 0;
+    // Unified-memory DMA-BUF / ByteBuffer transfer penalty when crossing HW <-> CPU boundary
+    let transferSec = 0;
+    if (!decIsHw && encIsHw) {
+      // SW Decode -> MediaCodec HW Encode (CPU YUV upload into MediaCodec ByteBuffer)
+      transferSec = encodedFrames / Math.max(120, 1150 / Math.max(0.25, tgtPxNorm));
+    } else if (decIsHw && !encIsHw) {
+      // MediaCodec HW Decode -> SW CPU Encode (hwdownload to CPU memory)
+      transferSec = decodedFrames / Math.max(150, 1450 / Math.max(0.25, srcPxNorm));
+    } else if (decIsHw && encIsHw && filterSec > 0.05) {
+      // HW Dec -> CPU filter/LUT -> HW Enc (round-trip download + upload)
+      transferSec = encodedFrames / Math.max(110, 950 / Math.max(0.25, tgtPxNorm));
+    }
     const ioSec = (srcMB / Math.max(80, profile.storageIO_MBs)) * 0.45;
 
     // Sustained mobile thermal throttling (applied LAST, only on sustained CPU work)
@@ -556,8 +573,8 @@
     const battRate = (decIsHw && encIsHw) ? 10 : (encIsHw ? 14.5 : (decIsHw ? Math.max(14, swBatt - 3) : swBatt));
 
     const modePrefix = (decIsHw && encIsHw)
-      ? '⚡ HW Dec+Enc ~'
-      : (encIsHw ? '⚡ SW Dec · HW Enc ~' : (decIsHw ? '⚡ HW Dec · SW Enc ~' : 'CPU SW Dec+Enc ~'));
+      ? '⚡ HW Dec · HW Enc ~'
+      : (encIsHw ? 'CPU Dec · ⚡ HW Enc ~' : (decIsHw ? '⚡ HW Dec · CPU Enc ~' : 'CPU SW Dec+Enc ~'));
     const fpsStr = effPipelineFps < 10 ? effPipelineFps.toFixed(1) : String(Math.round(effPipelineFps));
     const confidence = (profile.hasBench && f.probed) ? 'calibrated' : 'approx';
 
@@ -575,7 +592,7 @@
       hwSec: hwSecRaw,
       confidence,
       breakdown: {
-        decIsHw, encIsHw, decReasons, encReasons,
+        decIsHw, encIsHw, decReasons, encReasons, hwRiskReasons,
         decSec, filterSec, encSec, audioSec, ioSec, transferSec,
         thermalMult, srcMbps, estVideoMbps, targetDims
       }
@@ -817,7 +834,7 @@
   }
 
   global.VaultEstimator = {
-    version: '2.2.51',
+    version: '2.2.55',
     getDeviceProfile,
     getPerCodecCalibration,
     computeCpuPower,

@@ -14,56 +14,76 @@ body {
 
 /* Frosted Android Top App Bar & Elevated Sticky Bottom Bar */
 .app-bar {
-  background: rgba(9, 13, 22, 0.92) !important;
+  background: rgba(11, 17, 32, 0.92) !important;
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
 }
-/* Cool Titanium / Slate Mist Light Mode (low-glare studio aluminum + rich burnished bronze) */
-:root[data-theme="light"],
-[data-theme="light"] {
-  --bg: #dde2ea;
-  --surface: #e5e9f0;
-  --card: #d5dbe5;
-  --card-elev: #edf0f5;
-  --card-hover: #cbd3df;
-  --input: #e9edf3;
-  --border: #c3ccd8;
-  --border-strong: #aab6c6;
-  --text: #161d29;
-  --muted: #435066;
-  --subtle: #5a687f;
-  --subtle-text: #5a687f;
-  --crimson: #cf0a3c;
-  --crimson-soft: rgba(207, 10, 60, 0.11);
-  --crimson-hover: #b00833;
-  --gold: #b45309;
-  --gold-soft: rgba(180, 83, 9, 0.13);
-  --gold-text: #8c4400;
-  --emerald: #047857;
-  --emerald-soft: rgba(4, 120, 87, 0.13);
+/* Midnight Dark (Deep Navy Slate · Layered Studio Surfaces) */
+:root[data-theme="dark"],
+[data-theme="dark"] {
+  --bg: #0b1120;
+  --surface: #11192b;
+  --card: #162036;
+  --card-elev: #1c2944;
+  --card-hover: #21304f;
+  --input: #0c1322;
+  --border: #22304c;
+  --border-strong: #33466b;
+  --text: #f8fafc;
+  --muted: #94a3b8;
+  --subtle: #64748b;
+  --subtle-text: #64748b;
+  --crimson: #db0a40;
+  --crimson-soft: rgba(219, 10, 64, 0.14);
+  --crimson-hover: #be0837;
+  --gold: #fcd116;
+  --gold-soft: rgba(252, 209, 22, 0.13);
+  --gold-text: #fcd116;
+  --emerald: #10b981;
+  --emerald-soft: rgba(16, 185, 129, 0.14);
 }
-[data-theme="light"] body {
-  background: var(--bg);
+/* AMOLED Pure Black (True #000000 · Pixel-Off Battery Saver · Carbon Hairlines) */
+:root[data-theme="amoled"],
+[data-theme="amoled"] {
+  --bg: #000000;
+  --surface: #050507;
+  --card: #0a0a0d;
+  --card-elev: #121216;
+  --card-hover: #18181d;
+  --input: #000000;
+  --border: #1e1e24;
+  --border-strong: #2e2e38;
+  --text: #ffffff;
+  --muted: #a1a1aa;
+  --subtle: #71717a;
+  --subtle-text: #71717a;
+  --crimson: #ef1448;
+  --crimson-soft: rgba(239, 20, 72, 0.16);
+  --crimson-hover: #d40e3d;
+  --gold: #fcd116;
+  --gold-soft: rgba(252, 209, 22, 0.14);
+  --gold-text: #fde047;
+  --emerald: #10b981;
+  --emerald-soft: rgba(16, 185, 129, 0.14);
+}
+[data-theme="amoled"],
+[data-theme="amoled"] body,
+[data-theme="amoled"] .app-frame {
+  background: #000000 !important;
   color: var(--text);
 }
-[data-theme="light"] .app-bar {
-  background: rgba(221, 226, 234, 0.94) !important;
-  border-bottom-color: var(--border) !important;
+[data-theme="amoled"] .app-bar {
+  background: rgba(0, 0, 0, 0.95) !important;
+  border-bottom-color: #1a1a20 !important;
 }
-[data-theme="light"] .bottom-bar {
-  background: #e5e9f0 !important;
-  border-top-color: var(--border) !important;
-}
-[data-theme="light"] .spec-pill {
-  background: var(--card) !important;
-  border-color: var(--border-strong) !important;
-  color: var(--gold-text) !important;
+[data-theme="amoled"] .bottom-bar,
+[data-theme="amoled"] .bottom-nav {
+  background: #000000 !important;
+  border-top-color: #1a1a20 !important;
+  box-shadow: none !important;
 }
 .bottom-bar {
   box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.28);
-}
-[data-theme="light"] .bottom-bar {
-  box-shadow: 0 -6px 20px rgba(15, 23, 42, 0.08);
 }
 
 /* Tactile Android Press Feedback */
@@ -85,11 +105,15 @@ button:active:not(:disabled) {
 .setting-card {
   border-radius: 14px;
 }
-[data-theme="light"] .bucket,
-[data-theme="light"] .perf-card,
-[data-theme="light"] .job-card,
-[data-theme="light"] .card {
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+[data-theme="amoled"] .bucket,
+[data-theme="amoled"] .perf-card,
+[data-theme="amoled"] .job-card,
+[data-theme="amoled"] .card,
+[data-theme="amoled"] .set-card,
+[data-theme="amoled"] .preset-card,
+[data-theme="amoled"] .tool-card {
+  box-shadow: none;
+  border-color: #202028;
 }
 
 /* Touch-Friendly Android Inputs & Selects */

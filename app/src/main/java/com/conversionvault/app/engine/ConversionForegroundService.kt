@@ -463,10 +463,20 @@ class ConversionForegroundService : Service() {
         val isVideoReencode = job.mediaType.equals("video", ignoreCase = true) && !ffmpegArgs.contains("-c:v copy") && !ffmpegArgs.contains("-c copy") && !ffmpegArgs.contains("-vn")
         val hasTrimOrSpeed = ffmpegArgs.contains("-ss ") || ffmpegArgs.contains("-to ") || ffmpegArgs.contains("-t ") || ffmpegArgs.contains("setpts")
 
-        // Per-clip Software CPU override marker (-cv_sw_only), stripped before FFmpeg runs
+        // Per-clip / Per-workflow HW/SW override markers, stripped before FFmpeg runs (auto-fallback still applies)
         val forceSwJob = ffmpegArgs.contains("-cv_sw_only")
-        if (forceSwJob) {
-            ffmpegArgs = ffmpegArgs.replace("-cv_sw_only", "").replace(Regex("\\s+"), " ").trim()
+        val forceDecHw = ffmpegArgs.contains("-cv_dec_hw")
+        val forceDecSw = ffmpegArgs.contains("-cv_dec_sw")
+        val forceEncHw = ffmpegArgs.contains("-cv_enc_hw")
+        val forceEncSw = ffmpegArgs.contains("-cv_enc_sw")
+        if (forceSwJob || forceDecHw || forceDecSw || forceEncHw || forceEncSw) {
+            ffmpegArgs = ffmpegArgs
+                .replace("-cv_sw_only", "")
+                .replace("-cv_dec_hw", "")
+                .replace("-cv_dec_sw", "")
+                .replace("-cv_enc_hw", "")
+                .replace("-cv_enc_sw", "")
+                .replace(Regex("\\s+"), " ").trim()
         }
 
         // Universal VFR -> CFR, timestamp regeneration, odd-dimension & BT.709 color safety
@@ -506,8 +516,16 @@ class ConversionForegroundService : Service() {
         jobFallbackReasons.remove(job.id)
         val hwPref = settingsPrefs.getString("hw_preference", "hw_fast") ?: "hw_fast"
         val defEngineMode = if (hwPref == "hw_fast") "hw" else "sw"
-        val wantHwDecode = (settingsPrefs.getString("decode_preference", defEngineMode) ?: defEngineMode) == "hw"
-        val wantHwEncode = (settingsPrefs.getString("encode_preference", defEngineMode) ?: defEngineMode) == "hw"
+        val wantHwDecode = when {
+            forceDecHw -> true
+            forceDecSw -> false
+            else -> (settingsPrefs.getString("decode_preference", defEngineMode) ?: defEngineMode) == "hw"
+        }
+        val wantHwEncode = when {
+            forceEncHw -> true
+            forceEncSw -> false
+            else -> (settingsPrefs.getString("encode_preference", defEngineMode) ?: defEngineMode) == "hw"
+        }
 
         val wantsSwOnlyFeature = forceSwJob ||
             normalizedArgs.contains("-crf 0") ||

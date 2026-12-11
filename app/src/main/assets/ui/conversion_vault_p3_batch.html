@@ -746,7 +746,7 @@
     (function(){
       try {
         var t = (window.AndroidBridge && window.AndroidBridge.getAppState && window.AndroidBridge.getAppState('cv_theme')) || localStorage.getItem('cv_theme') || 'dark';
-        document.documentElement.setAttribute('data-theme', t);
+        document.documentElement.setAttribute('data-theme', (t === 'amoled' || t === 'light') ? 'amoled' : 'dark');
       } catch(e) {}
     })();
   </script>
@@ -1003,7 +1003,7 @@
         <div class="field">
           <label for="sel-perf-threads">CPU Thread Allocation (-threads)</label>
           <select id="sel-perf-threads">
-            <option value="8" selected>Auto · 8 Threads (Fastest)</option>
+            <option value="8" selected>Auto · 8 Threads (Highest Cores)</option>
             <option value="6">6 Threads (Balanced Thermals)</option>
             <option value="4">4 Threads (Coolest Battery)</option>
           </select>
@@ -1074,6 +1074,14 @@
         </div>
 
         <div class="preset-cards-row hidden" id="m-preset-grid"></div>
+        <div id="m-mode-guide" style="padding:10px 12px; border-radius:10px; border:1px solid rgba(56,189,248,0.42); background:rgba(56,189,248,0.09); display:flex; flex-direction:column; gap:5px;">
+          <div style="font-size:11.5px; font-weight:800; color:var(--text);">How to set your output format:</div>
+          <div style="font-size:11px; line-height:1.45; color:var(--muted);">
+            <strong style="color:var(--gold-text);">1. Pick a Preset</strong> above for instant settings ·
+            <strong style="color:var(--emerald);">2. Adjust Manually</strong> using any setting below ·
+            <strong style="color:#38bdf8;">3. Preset + Tweak</strong> — pick a preset, then customize below.
+          </div>
+        </div>
 
         <div class="telemetry-box" id="m-telemetry-box">
           <div style="display:flex; justify-content:space-between; align-items:center;">
@@ -1292,8 +1300,6 @@
       if (String(cfg.gop) === '1') reasons.push('All-I (-g 1)');
       if (cfg.pixfmt === 'yuv422p') reasons.push('4:2:2 pixel format');
       if (cfg.codec === 'libx264' && cfg.pixfmt === 'yuv420p10le') reasons.push('10-bit H.264');
-      if (item.isVfr) reasons.push('VFR input');
-      if (item.isHdr) reasons.push('10-bit HDR');
       if (item.isInterlaced) reasons.push('Interlaced');
       if (item.width > 0 && item.height > 0 && (item.width % 2 !== 0 || item.height % 2 !== 0)) reasons.push('Odd res');
       return reasons;
@@ -1944,10 +1950,24 @@
             if (Number(stW.parallelJobs) >= 1) cfgWorkers = Number(stW.parallelJobs);
           }
         } catch (_) {}
-        const enrichedAll = (state.files || []).map(f => Object.assign({}, f, {
-          bitrate: f.bitrateNum || (typeof f.bitrate === 'number' ? f.bitrate : 0),
-          cfg: f.cfg || cloneDef(f.cat)
-        }));
+        const enrichedAll = [];
+        (state.files || []).forEach(f => {
+          const baseItem = Object.assign({}, f, {
+            bitrate: f.bitrateNum || (typeof f.bitrate === 'number' ? f.bitrate : 0),
+            cfg: f.cfg || cloneDef(f.cat)
+          });
+          enrichedAll.push(baseItem);
+          if (!f.skipped && Array.isArray(f.wfExtraOutputs) && f.wfExtraOutputs.length > 0) {
+            f.wfExtraOutputs.forEach((eo, eIdx) => {
+              enrichedAll.push(Object.assign({}, baseItem, {
+                id: String(f.id) + '__eo_' + eIdx,
+                hasPreset: true,
+                skipped: false,
+                cfg: eo.cfg || cloneDef(f.cat)
+              }));
+            });
+          }
+        });
         batchSummary = window.VaultEstimator.estimateBatch(enrichedAll, {
           env: BATCH_ENC_ENV,
           cores: state.cores,
@@ -2111,12 +2131,14 @@
       const saveBtn = document.getElementById('btn-modal-save-preset');
 
       tBox.classList.toggle('is-untouched', !touched);
-      advWrap.classList.toggle('is-untouched', !touched);
+      advWrap.classList.remove('is-untouched');
+      const mGuideEl = document.getElementById('m-mode-guide');
+      if (mGuideEl) mGuideEl.classList.toggle('hidden', !!touched);
       applyBtn.disabled = !touched;
       saveBtn.disabled = !touched;
 
       if (!touched) {
-        liveTag.textContent = 'No format selected yet';
+        liveTag.textContent = 'Pick a preset or adjust below';
         liveTag.classList.add('status-unselected');
         const bm0 = document.getElementById('m-compat-note'); if (bm0) bm0.innerHTML = '';
         document.getElementById('m-status-bars').innerHTML = `
@@ -3381,9 +3403,57 @@
       const aCfg = toBatchCfg('audio', aP);
       const iCfg = toBatchCfg('image', iP);
 
+      // Apply Workflow Color Grade Override (.cvgrade / .cube) — overrides preset LUT, NEVER applies to Audio
+      const wfGrade = (wf.grade && wf.grade.lutId && wf.grade.lutId !== 'none') ? wf.grade : null;
+      if (wfGrade && (vCfg || iCfg)) {
+        const gTarget = wfGrade.applyTo || 'both';
+        if (vCfg && (gTarget === 'video' || gTarget === 'both')) {
+          vCfg.lut = wfGrade.lutId;
+          if (vCfg.codec === 'copy') vCfg.codec = 'libx264';
+        }
+        if (iCfg && (gTarget === 'image' || gTarget === 'both')) {
+          iCfg.lut = wfGrade.lutId;
+        }
+      }
+
+      // Apply Workflow Hybrid Video Pipeline (4 modes) to Estimator & UI
+      if (vCfg && wf.pipeline && wf.pipeline !== 'default') {
+        const pipeParts = String(wf.pipeline).split('_');
+        if (pipeParts.length === 2) {
+          BATCH_ENC_ENV.decPref = pipeParts[0] === 'sw' ? 'sw' : 'hw';
+          BATCH_ENC_ENV.encPref = pipeParts[1] === 'sw' ? 'sw' : 'hw';
+          BATCH_ENC_ENV.hwPref = BATCH_ENC_ENV.encPref === 'hw' ? 'hw_fast' : 'sw_quality';
+        }
+      }
+
       if (vCfg && state.globalCfg) { state.globalCfg.video = Object.assign({}, state.globalCfg.video || {}, vCfg); state.globalTouched.video = true; }
       if (aCfg && state.globalCfg) { state.globalCfg.audio = Object.assign({}, state.globalCfg.audio || {}, aCfg); state.globalTouched.audio = true; }
       if (iCfg && state.globalCfg) { state.globalCfg.image = Object.assign({}, state.globalCfg.image || {}, iCfg); state.globalTouched.image = true; }
+
+      // Resolve Extra Outputs (Multi-Output per file)
+      const resolvedExtrasByCat = { video: [], audio: [], image: [] };
+      (Array.isArray(wf.extraOutputs) ? wf.extraOutputs : []).forEach((eo, eIdx) => {
+        if (!eo || !eo.presetId || eo.presetId === '__skip__') return;
+        const cat = ['video', 'audio', 'image'].includes(eo.cat) ? eo.cat : 'video';
+        const ep = findPreset(cat, eo.presetId);
+        const eCfg = toBatchCfg(cat, ep);
+        if (!eCfg) return;
+        if (cat !== 'audio' && eo.gradeMode !== 'preset' && wfGrade) {
+          const gTarget = wfGrade.applyTo || 'both';
+          if ((cat === 'video' && (gTarget === 'video' || gTarget === 'both')) ||
+              (cat === 'image' && (gTarget === 'image' || gTarget === 'both'))) {
+            eCfg.lut = wfGrade.lutId;
+            if (cat === 'video' && eCfg.codec === 'copy') eCfg.codec = 'libx264';
+          }
+        }
+        resolvedExtrasByCat[cat].push({
+          presetName: ep ? ep.name : ('Extra Output ' + (eIdx + 1)),
+          cfg: eCfg,
+          outputDir: eo.outputDir || '',
+          suffix: eo.suffix || '',
+          pipeline: eo.pipeline || 'workflow'
+        });
+      });
 
       const rules = wf.rules || {};
       const skipRule = rules.skipRule || 'none';
@@ -3431,6 +3501,21 @@
             if (skipRule === 'smaller_than' && (it.sizeMB || 0) > 0 && (it.sizeMB || 0) < skipMB) it.skipped = true;
           }
         }
+        const catExtras = resolvedExtrasByCat[it.cat] || [];
+        if (it.skipped && catExtras.length > 0 && !((it.cat === 'video' && vCfg) || (it.cat === 'audio' && aCfg) || (it.cat === 'image' && iCfg))) {
+          // Only extra outputs configured for this media type -> promote first extra to primary, keep remaining as extras
+          it.skipped = false;
+          it.hasPreset = true;
+          it.cfg = Object.assign({}, catExtras[0].cfg);
+          it.preset = catExtras[0].presetName;
+          it.presetName = catExtras[0].presetName;
+          it.wfPrimaryOverride = { outputDir: catExtras[0].outputDir, suffix: catExtras[0].suffix, pipeline: catExtras[0].pipeline };
+          it.wfExtraOutputs = catExtras.slice(1);
+        } else if (!it.skipped && catExtras.length > 0) {
+          it.wfExtraOutputs = catExtras.slice();
+        } else {
+          it.wfExtraOutputs = [];
+        }
         if (it.activeTab === 'format') it.activeTab = 'est';
       });
 
@@ -3443,6 +3528,19 @@
         lines.push('VIDEO: ' + (vP ? vP.name : 'Skip') + ' → ' + ((wf.video && wf.video.outputDir) || 'Vault_Core/Videos'));
         lines.push('AUDIO: ' + (aP ? aP.name : 'Skip') + ' → ' + ((wf.audio && wf.audio.outputDir) || 'Vault_Core/Audios'));
         lines.push('IMAGE: ' + (iP ? iP.name : 'Skip') + ' → ' + ((wf.image && wf.image.outputDir) || 'Vault_Core/Images'));
+        if (wfGrade && (vCfg || iCfg)) {
+          const gTgtLbl = wfGrade.applyTo === 'video' ? 'Videos' : (wfGrade.applyTo === 'image' ? 'Photos' : 'Videos & Photos');
+          lines.push('COLOR GRADE OVERRIDE: ' + (wfGrade.lutName || wfGrade.lutId) + ' (' + gTgtLbl + ')');
+        }
+        if (vCfg && wf.pipeline && wf.pipeline !== 'default') {
+          const pLbl = { hw_hw: 'HW Dec · HW Enc', hw_sw: 'HW Dec · SW Enc', sw_hw: 'SW Dec · HW Enc', sw_sw: 'SW Dec · SW Enc' }[wf.pipeline] || wf.pipeline;
+          lines.push('PIPELINE: ' + pLbl + ' (Auto-Fallback Active)');
+        }
+        ['video', 'audio', 'image'].forEach(cat => {
+          (resolvedExtrasByCat[cat] || []).forEach((eo, i) => {
+            lines.push('+ EXTRA ' + cat.toUpperCase() + ' #' + (i + 1) + ': ' + eo.presetName + (eo.suffix ? (' [' + eo.suffix + ']') : '') + ' → ' + (eo.outputDir || ('Vault_Core/' + (cat === 'audio' ? 'Audios' : (cat === 'image' ? 'Images' : 'Videos')))));
+          });
+        });
         sumRoutes.innerHTML = lines.map(l => '<div>' + l.replace(/&/g,'&amp;').replace(/</g,'&lt;') + '</div>').join('');
         sumCard.classList.remove('hidden');
       }
@@ -3454,14 +3552,23 @@
 
       if (typeof renderAll === 'function') renderAll();
 
-      // Jump straight to Estimations (#page-perf) so user sees Time Estimation + Start Workflow ▶ immediately
+      const reviewFoundFirst = new URLSearchParams(window.location.search).get('wf_review') === '1';
       const pagePerf = document.getElementById('page-perf');
-      if (sumCard && pagePerf && sumCard.parentElement !== pagePerf) {
-        pagePerf.insertBefore(sumCard, pagePerf.firstChild);
-      }
-      const btnGotoPerf = document.getElementById('btn-goto-perf');
-      if (btnGotoPerf && !btnGotoPerf.disabled) {
-        btnGotoPerf.click();
+      const pageFolder = document.getElementById('page-folder');
+      if (reviewFoundFirst) {
+        if (sumCard && pageFolder && sumCard.parentElement !== pageFolder) {
+          pageFolder.insertBefore(sumCard, pageFolder.firstChild);
+        }
+        if (subEl) subEl.textContent = 'Quick-Drop found ' + (state.files || []).filter(f => f && !f.skipped).length + ' matching file(s) · Review or skip files, then tap Estimations / Start';
+      } else {
+        // Jump straight to Estimations (#page-perf) so user sees Time Estimation + Start Workflow ▶ immediately
+        if (sumCard && pagePerf && sumCard.parentElement !== pagePerf) {
+          pagePerf.insertBefore(sumCard, pagePerf.firstChild);
+        }
+        const btnGotoPerf = document.getElementById('btn-goto-perf');
+        if (btnGotoPerf && !btnGotoPerf.disabled) {
+          btnGotoPerf.click();
+        }
       }
     };
 
@@ -3472,7 +3579,9 @@
         cat: f.cat,
         sizeMB: f.sizeMB || 0,
         durationSec: f.durSec || f.durationSec || 0,
-        cfg: f.cfg || (state.globalCfg && state.globalCfg[f.cat]) || {}
+        cfg: f.cfg || (state.globalCfg && state.globalCfg[f.cat]) || {},
+        wfPrimaryOverride: f.wfPrimaryOverride || null,
+        wfExtraOutputs: Array.isArray(f.wfExtraOutputs) ? f.wfExtraOutputs : []
       }));
     };
 

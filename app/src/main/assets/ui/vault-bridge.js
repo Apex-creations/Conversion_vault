@@ -467,28 +467,33 @@
       }
 
       html[data-theme="dark"] {
-        --bg: #070a10;
-        --surface: #0d121d;
-        --card: #111827;
-        --card-elev: #151e30;
-        --input: #080c14;
+        --bg: #0b1120;
+        --surface: #11192b;
+        --card: #162036;
+        --card-elev: #1c2944;
+        --input: #0c1322;
+        --border: #22304c;
+        --border-strong: #33466b;
       }
       .cv-dimmed {
         opacity: 0.45 !important;
         transition: opacity 0.2s ease !important;
       }
 
-      html[data-theme="light"] {
-        --bg: #ffffff;
-        --surface: #f8fafc;
-        --card: #f1f5f9;
-        --card-elev: #e2e8f0;
-        --input: #ffffff;
-        --border: #e2e8f0;
-        --border-strong: #cbd5e1;
-        --text: #0f172a;
-        --muted: #64748b;
-        --gold-text: #a16207;
+      html[data-theme="amoled"] {
+        --bg: #000000;
+        --surface: #050507;
+        --card: #0a0a0d;
+        --card-elev: #121216;
+        --input: #000000;
+        --border: #1e1e24;
+        --border-strong: #2e2e38;
+        --text: #ffffff;
+        --muted: #a1a1aa;
+        --subtle: #71717a;
+        --crimson: #ef1448;
+        --crimson-soft: rgba(239, 20, 72, 0.16);
+        --gold-text: #fde047;
       }
 
       
@@ -700,16 +705,20 @@
           .file-drawer, .deep-probe-box, .compat-note, .verdict-box {
             animation: cvLiquidRise 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
           }
-          /* Liquid, zero-stick touch range sliders */
+          /* Thumb-only hold & drag range sliders (matches CV Grade Studio adjusters) */
           input[type="range"] {
             -webkit-appearance: none !important;
             appearance: none !important;
-            touch-action: none !important;
+            touch-action: pan-y !important;
             width: 100% !important;
-            height: 28px !important;
+            height: 30px !important;
             background: transparent !important;
-            cursor: pointer !important;
+            cursor: default !important;
             margin: 2px 0 !important;
+          }
+          input[type="range"].cv-thumb-armed {
+            touch-action: none !important;
+            cursor: grabbing !important;
           }
           input[type="range"]::-webkit-slider-runnable-track {
             height: 6px;
@@ -727,12 +736,14 @@
             background: var(--gold);
             border: 2.5px solid #090d16;
             box-shadow: 0 2px 8px rgba(252, 209, 22, 0.45);
+            cursor: grab;
             transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.14s ease, box-shadow 0.14s ease;
           }
-          input[type="range"]:active::-webkit-slider-thumb {
-            transform: scale(1.22);
+          input[type="range"].cv-thumb-armed::-webkit-slider-thumb {
+            transform: scale(1.26);
             background: var(--crimson);
-            box-shadow: 0 0 0 6px rgba(219, 10, 64, 0.24);
+            border-color: #ffffff;
+            box-shadow: 0 0 0 6px rgba(219, 10, 64, 0.28);
           }
         `;
         document.head.appendChild(ts);
@@ -749,6 +760,79 @@
           } catch (_) {}
         };
         window.cvHaptic = doHaptic;
+        // Global Thumb-Only Tap & Hold/Drag for all <input type="range"> sliders (same UX as CV Grade Studio)
+        (function wireThumbOnlyRangeSliders() {
+          let activeSlider = null, activePtrId = -1, startX = 0, startVal = 0, dragW = 1, dragMin = 0, dragMax = 1, dragStep = 1, lastSent = NaN;
+          const stopActive = (dispatchChg) => {
+            if (!activeSlider) return;
+            const sl = activeSlider;
+            sl.classList.remove('cv-thumb-armed');
+            try { if (activePtrId >= 0 && sl.hasPointerCapture && sl.hasPointerCapture(activePtrId)) sl.releasePointerCapture(activePtrId); } catch (_) {}
+            activeSlider = null;
+            activePtrId = -1;
+            if (dispatchChg) {
+              try { sl.dispatchEvent(new Event('change', { bubbles: true })); } catch (_) {}
+            }
+          };
+          const snapVal = (v, mn, mx, st) => {
+            const clamped = Math.max(mn, Math.min(mx, v));
+            if (st > 0) {
+              const steps = Math.round((clamped - mn) / st);
+              const snapped = mn + steps * st;
+              return Math.max(mn, Math.min(mx, Number(snapped.toFixed(6))));
+            }
+            return clamped;
+          };
+          document.addEventListener('pointerdown', (e) => {
+            const sl = e.target && e.target.tagName === 'INPUT' && e.target.type === 'range' ? e.target : null;
+            if (!sl || sl.disabled) return;
+            const rect = sl.getBoundingClientRect();
+            if (rect.width <= 0) return;
+            const mn = sl.min !== '' ? parseFloat(sl.min) : 0;
+            const mx = sl.max !== '' ? parseFloat(sl.max) : 100;
+            const st = (sl.step && sl.step !== 'any') ? parseFloat(sl.step) : 1;
+            const val = parseFloat(sl.value);
+            const frac = (mx > mn) ? Math.max(0, Math.min(1, (val - mn) / (mx - mn))) : 0;
+            const thumbX = rect.left + 11 + frac * Math.max(1, rect.width - 22);
+            // Ignore taps on the track outside the circular thumb (prevents accidental jumps while scrolling)
+            if (Math.abs(e.clientX - thumbX) > 26) {
+              e.preventDefault();
+              e.stopPropagation();
+              return;
+            }
+            e.preventDefault();
+            e.stopPropagation();
+            activeSlider = sl;
+            activePtrId = e.pointerId;
+            startX = e.clientX;
+            startVal = Number.isFinite(val) ? val : mn;
+            dragW = Math.max(1, rect.width - 22);
+            dragMin = mn;
+            dragMax = mx;
+            dragStep = Number.isFinite(st) && st > 0 ? st : 1;
+            lastSent = startVal;
+            sl.classList.add('cv-thumb-armed');
+            doHaptic('tap');
+            try { if (sl.setPointerCapture) sl.setPointerCapture(activePtrId); } catch (_) {}
+          }, { capture: true });
+          document.addEventListener('pointermove', (e) => {
+            if (!activeSlider || e.pointerId !== activePtrId) return;
+            e.preventDefault();
+            const dx = e.clientX - startX;
+            const raw = startVal + (dx / dragW) * (dragMax - dragMin);
+            const next = snapVal(raw, dragMin, dragMax, dragStep);
+            if (next !== lastSent) {
+              lastSent = next;
+              activeSlider.value = String(next);
+              activeSlider.dispatchEvent(new Event('input', { bubbles: true }));
+              const now = Date.now();
+              if (now - lastTickTs > 42) { lastTickTs = now; doHaptic('tick'); }
+            }
+          }, { capture: true, passive: false });
+          document.addEventListener('pointerup', (e) => { if (activeSlider && e.pointerId === activePtrId) stopActive(true); }, { capture: true });
+          document.addEventListener('pointercancel', (e) => { if (activeSlider && e.pointerId === activePtrId) stopActive(true); }, { capture: true });
+          window.addEventListener('blur', () => stopActive(false));
+        })();
         document.addEventListener('pointerdown', (e) => {
           const el = e.target && e.target.closest
             ? e.target.closest('button, .tool-card, .select-card, .nav-item, .s-chip, .f-chip, .sf-chip, .t-tab, .seg-tab, .mode-btn, .theme-opt, .pcard, .back-btn')
@@ -981,6 +1065,12 @@
       }
   }
 
+  function normalizeThemeKey(raw) {
+    const t = String(raw || 'dark').toLowerCase().trim();
+    if (t === 'amoled' || t === 'light') return 'amoled';
+    return 'dark';
+  }
+
   function applySavedTheme() {
     let theme = safeGet('cv_theme', 'dark') || 'dark';
     if (hasBridge && typeof window.AndroidBridge.getSettings === 'function') {
@@ -989,9 +1079,16 @@
         if (s && s.theme) theme = s.theme;
       } catch (_) {}
     }
-    document.documentElement.setAttribute('data-theme', theme);
+    const norm = normalizeThemeKey(theme);
+    if (norm !== theme) {
+      safeSet('cv_theme', norm);
+      if (hasBridge && typeof window.AndroidBridge.saveSettings === 'function') {
+        try { window.AndroidBridge.saveSettings(JSON.stringify({ theme: norm })); } catch (_) {}
+      }
+    }
+    document.documentElement.setAttribute('data-theme', norm);
     document.querySelectorAll('[data-set-theme]').forEach(b => {
-      b.classList.toggle('active', b.getAttribute('data-set-theme') === theme);
+      b.classList.toggle('active', b.getAttribute('data-set-theme') === norm);
     });
   }
 
@@ -1523,9 +1620,9 @@
     const backMap = {
       'conversion_vault_p2_select.html': 'conversion_vault_p1_home.html',
       'conversion_vault_t9_custom_module.html': 'conversion_vault_p1_home.html',
-      'conversion_vault_p2a_single.html': (localStorage.getItem('cv_single_back_to_grade_studio') === '1' ? 'conversion_vault_grade_studio.html' : 'conversion_vault_p2_select.html'),
+      'conversion_vault_p2a_single.html': (safeGet('cv_reconvert_from_qh', '') === '1' ? 'conversion_vault_p5_queue_history.html' : (localStorage.getItem('cv_single_back_to_grade_studio') === '1' ? 'conversion_vault_grade_studio.html' : 'conversion_vault_p2_select.html')),
       'conversion_vault_p2b_multi_collector.html': 'conversion_vault_p2_select.html',
-      'conversion_vault_p3_batch.html': 'conversion_vault_p2_select.html',
+      'conversion_vault_p3_batch.html': (safeGet('cv_reconvert_from_qh', '') === '1' ? 'conversion_vault_p5_queue_history.html' : 'conversion_vault_p2_select.html'),
       'conversion_vault_p3b_output.html': 'conversion_vault_p3_batch.html',
       'conversion_vault_p3b_output_single.html': 'conversion_vault_p2a_single.html',
       'conversion_vault_p4_convert_batch.html': 'conversion_vault_p3b_output.html',
@@ -1541,7 +1638,7 @@
           e.preventDefault(); e.stopImmediatePropagation();
           if (typeof window.onVaultSystemBack === 'function' && window.onVaultSystemBack() === true) return;
           if (defaultBack === 'conversion_vault_p1_home.html') { clearActiveSelection(); if (window.VaultPresets) window.VaultPresets.clearPendingPreset(); }
-          if (defaultBack === 'conversion_vault_grade_studio.html') { try { localStorage.removeItem('cv_single_back_to_grade_studio'); } catch (_) {} } navigateTo(defaultBack);
+          if (defaultBack === 'conversion_vault_grade_studio.html') { try { localStorage.removeItem('cv_single_back_to_grade_studio'); } catch (_) {} } if (defaultBack === 'conversion_vault_p5_queue_history.html') { safeSet('cv_reconvert_from_qh', ''); } navigateTo(defaultBack);
         }, true);
       }
     });
@@ -1550,7 +1647,7 @@
         e.preventDefault(); e.stopImmediatePropagation();
         if (typeof window.onVaultSystemBack === 'function' && window.onVaultSystemBack() === true) return;
         if (defaultBack === 'conversion_vault_p1_home.html') { clearActiveSelection(); if (window.VaultPresets) window.VaultPresets.clearPendingPreset(); }
-        if (defaultBack === 'conversion_vault_grade_studio.html') { try { localStorage.removeItem('cv_single_back_to_grade_studio'); } catch (_) {} } navigateTo(defaultBack);
+        if (defaultBack === 'conversion_vault_grade_studio.html') { try { localStorage.removeItem('cv_single_back_to_grade_studio'); } catch (_) {} } if (defaultBack === 'conversion_vault_p5_queue_history.html') { safeSet('cv_reconvert_from_qh', ''); } navigateTo(defaultBack);
       }, true);
     });
   }
@@ -1643,6 +1740,7 @@
     if (page === 'conversion_vault_p1_home.html' || page === 'conversion_vault_p2_select.html') {
       try { localStorage.removeItem('cv_single_back_to_grade_studio'); localStorage.removeItem('cv_grade_studio_resume'); } catch (_) {}
     }
+    if (page === 'conversion_vault_p1_home.html' || page === 'conversion_vault_p2_select.html') safeSet('cv_reconvert_from_qh', '');
     wireBackButtons(page);
     syncEmptyFileState(page);
 
@@ -1913,6 +2011,13 @@
           const iDir = (activeWf.image && activeWf.image.outputDir) || 'Vault_Core/Images';
           br.textContent = 'Video → ' + vDir + ' · Audio → ' + aDir + ' · Image → ' + iDir + ' (Select files below, then press Continue)';
         }
+        if (new URLSearchParams(window.location.search).get('wf_quickdrop') === '1') {
+          const preFound = getActiveFiles();
+          if (preFound.length > 0) {
+            if (typeof window.renderUnifiedPickBasket === 'function') window.renderUnifiedPickBasket();
+            toast('📂 Loaded ' + preFound.length + ' file(s) from Quick-Drop folder(s)');
+          }
+        }
         const exitBtn = document.getElementById('btn-wf-exit');
         if (exitBtn) exitBtn.addEventListener('click', () => {
           clearPendingWorkflow();
@@ -1969,6 +2074,8 @@
     }
 
     if (page === 'conversion_vault_p2a_single.html') {
+      const reconvNotice = safeGet('cv_reconvert_notice', '');
+      if (reconvNotice) { safeSet('cv_reconvert_notice', ''); setTimeout(() => toast(reconvNotice), 350); }
       const activeFiles = getActiveFiles();
       const firstFile = activeFiles[0];
       const fileCat = firstFile ? classifyExt(firstFile.name) : 'v';
@@ -2055,7 +2162,7 @@
                 '<option value="heic">.heic (HEIF High-Eff)</option>' +
                 '<option value="avif">.avif (Ultra Small)</option>' +
               '</select></div>' +
-            '<div id="sp-controls-wrap" class="is-untouched" style="display:flex; flex-direction:column; gap:10px;">' +
+            '<div id="sp-controls-wrap" style="display:flex; flex-direction:column; gap:10px;">' +
               '<div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">' +
                 '<div><label style="font-size:11px; color:var(--muted); display:block; margin-bottom:4px;">Max Width Scale</label>' +
                   '<select id="sp-scale" style="width:100%; padding:8px; border-radius:8px; background:var(--card); color:var(--text); border:1px solid var(--border); font-size:12px;">' +
@@ -2134,7 +2241,7 @@
               ? window.VaultEstimator.estimateImage(
                   { name: (firstFile && firstFile.name) || 'photo.jpg', sizeMB: srcMB, width: w, height: h },
                   singlePhotoCfg,
-                  { cores: (typeof state !== 'undefined' && state.cores) || 'auto', threads: (typeof state !== 'undefined' && state.threads) || 6 }
+                  { cores: (typeof state !== 'undefined' && state.cores) || 'auto', threads: (typeof state !== 'undefined' && state.threads) || 8 }
                 )
               : null;
             const outMp = mp * scaleArea;
@@ -2172,7 +2279,7 @@
               if (titleEl) titleEl.style.color = 'var(--muted)';
               if (badgeCard) { badgeCard.textContent = 'NOT SELECTED'; badgeCard.style.color = 'var(--subtle)'; }
               if (tglBtn) tglBtn.style.color = 'var(--muted)';
-              if (ctrlWrap) ctrlWrap.classList.add('is-untouched');
+              if (ctrlWrap) ctrlWrap.classList.remove('is-untouched');
               if (saveBtn) saveBtn.disabled = true;
               resetUntouchedMainUI();
               return;
@@ -2349,7 +2456,7 @@
                 '<option value="flac">.flac (Lossless)</option>' +
                 '<option value="wav">.wav (Uncompressed)</option>' +
               '</select></div>' +
-            '<div id="sa-controls-wrap" class="is-untouched" style="display:flex; flex-direction:column; gap:10px;">' +
+            '<div id="sa-controls-wrap" style="display:flex; flex-direction:column; gap:10px;">' +
               '<div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">' +
                 '<div><label style="font-size:11px; color:var(--muted); display:block; margin-bottom:4px;">Bitrate</label>' +
                   '<select id="sa-br" style="width:100%; padding:8px; border-radius:8px; background:var(--card); color:var(--text); border:1px solid var(--border); font-size:12px;">' +
@@ -2441,7 +2548,7 @@
               ? window.VaultEstimator.estimateAudio(
                   { name: (firstFile && firstFile.name) || 'audio.mp3', sizeMB: srcMB, durSec: durSec, sampleRate: Number(pInfo.sampleRate || 0) },
                   singleAudioCfg,
-                  { cores: (typeof state !== 'undefined' && state.cores) || 'auto', threads: (typeof state !== 'undefined' && state.threads) || 6 }
+                  { cores: (typeof state !== 'undefined' && state.cores) || 'auto', threads: (typeof state !== 'undefined' && state.threads) || 8 }
                 )
               : null;
             const brKbps = fmt === 'flac' ? 850 : (fmt === 'wav' ? 1411 : (parseInt(singleAudioCfg.br, 10) || 192));
@@ -2477,7 +2584,7 @@
               if (titleEl) titleEl.style.color = 'var(--muted)';
               if (badgeCard) { badgeCard.textContent = 'NOT SELECTED'; badgeCard.style.color = 'var(--subtle)'; }
               if (tglBtn) tglBtn.style.color = 'var(--muted)';
-              if (ctrlWrap) ctrlWrap.classList.add('is-untouched');
+              if (ctrlWrap) ctrlWrap.classList.remove('is-untouched');
               if (saveBtn) saveBtn.disabled = true;
               resetUntouchedMainUI();
               return;
@@ -2666,10 +2773,23 @@
     }
 
     if (page === 'conversion_vault_p3_batch.html') {
+      const reconvNotice = safeGet('cv_reconvert_notice', '');
+      if (reconvNotice) { safeSet('cv_reconvert_notice', ''); setTimeout(() => toast(reconvNotice), 350); }
       if (typeof window.setBatchFilesFromNative === 'function') window.setBatchFilesFromNative(getActiveFiles());
       const activeWf = isWorkflowFlowMode() ? getPendingWorkflow() : null;
       if (activeWf && typeof window.applyVaultWorkflowMode === 'function') {
         window.applyVaultWorkflowMode(activeWf);
+        const isReviewFoundMode = new URLSearchParams(window.location.search).get('wf_review') === '1';
+        if (!isReviewFoundMode && activeWf.rules && activeWf.rules.runMode === 'auto_run') {
+          setTimeout(() => {
+            const wfFilesNow = (typeof window.getVaultActiveWorkflowFiles === 'function') ? window.getVaultActiveWorkflowFiles() : [];
+            const goNow = document.getElementById('btn-go-convert');
+            if (wfFilesNow.length > 0 && goNow && !goNow.disabled) {
+              toast('⚡ Auto-starting "' + (activeWf.name || 'Workflow') + '"…');
+              goNow.click();
+            }
+          }, 180);
+        }
       }
       const bGo = document.getElementById('btn-go-convert');
       if (bGo) bGo.addEventListener('click', (e) => {
@@ -2707,12 +2827,34 @@
             const c = f.cat === 'audio' ? 'a' : (f.cat === 'image' ? 'i' : 'v');
             const bucket = c === 'a' ? 'Audios' : (c === 'i' ? 'Images' : 'Videos');
             const mType = c === 'a' ? 'Audio' : (c === 'i' ? 'Image' : 'Video');
+            const defaultOutDir = c === 'a'
+              ? ((activeWf.audio && activeWf.audio.outputDir) || '')
+              : (c === 'i' ? ((activeWf.image && activeWf.image.outputDir) || '') : ((activeWf.video && activeWf.video.outputDir) || ''));
+            const passes = [{
+              cfg: f.cfg || {},
+              presetName: (f.cfg && f.cfg.presetName) || f.presetName || (activeWf && activeWf.name ? ('Workflow: ' + activeWf.name) : ''),
+              outputDir: (f.wfPrimaryOverride && f.wfPrimaryOverride.outputDir !== undefined) ? f.wfPrimaryOverride.outputDir : defaultOutDir,
+              suffix: (f.wfPrimaryOverride && f.wfPrimaryOverride.suffix) ? f.wfPrimaryOverride.suffix : '',
+              pipeline: (f.wfPrimaryOverride && f.wfPrimaryOverride.pipeline && f.wfPrimaryOverride.pipeline !== 'workflow') ? f.wfPrimaryOverride.pipeline : (activeWf.pipeline || 'default')
+            }];
+            (Array.isArray(f.wfExtraOutputs) ? f.wfExtraOutputs : []).forEach(eo => {
+              passes.push({
+                cfg: eo.cfg || {},
+                presetName: eo.presetName || (activeWf && activeWf.name ? ('Workflow: ' + activeWf.name) : ''),
+                outputDir: eo.outputDir || '',
+                suffix: eo.suffix || '',
+                pipeline: (eo.pipeline && eo.pipeline !== 'workflow') ? eo.pipeline : (activeWf.pipeline || 'default')
+              });
+            });
+            const usedOutKeys = new Set();
+            passes.forEach((pass, passIdx) => {
+            const passCfg = pass.cfg || {};
             let ext = c === 'a' ? 'm4a' : (c === 'i' ? 'webp' : 'mp4');
             let args = '';
-            let outDir = '';
+            let outDir = pass.outputDir || '';
 
             if (c === 'i') {
-              const pCfg = f.cfg || {};
+              const pCfg = passCfg;
               ext = (pCfg.format || pCfg.fmt || 'webp').replace(/^\./, '').toLowerCase();
               const effMeta = wfMetaPolicy !== 'preset' ? wfMetaPolicy : (pCfg.meta || (savedSettings.defaultMetadataPolicy === 'forensic' ? 'deep' : (savedSettings.defaultMetadataPolicy || 'wipe')));
               const photoSpec = {
@@ -2748,9 +2890,9 @@
             } else {
               args = 'NATIVE_PHOTO:' + JSON.stringify(photoSpec);
             }
-              outDir = (activeWf.image && activeWf.image.outputDir) || '';
+              outDir = pass.outputDir || '';
             } else if (c === 'a') {
-              const aCfg = f.cfg || {};
+              const aCfg = passCfg;
               ext = (aCfg.fmt || 'm4a').replace(/^\./, '').toLowerCase();
               const br = aCfg.br || '192k';
               const arFlag = (aCfg.ar && aCfg.ar !== 'keep') ? (' -ar ' + aCfg.ar) : '';
@@ -2773,9 +2915,9 @@
                 : (ext === 'opus' ? '-c:a libopus -b:a ' + br
                 : '-c:a aac -b:a ' + br)));
               args = '-y -i {INPUT} -vn ' + codecPart + arFlag + chFlag + afFlag + metaFlag + ' {OUTPUT}';
-              outDir = (activeWf.audio && activeWf.audio.outputDir) || '';
+              outDir = pass.outputDir || '';
             } else {
-              const vCfg = f.cfg || {};
+              const vCfg = passCfg;
               ext = (vCfg.container || 'mp4').replace(/^\./, '').toLowerCase();
               const vCodec = (vCfg.codec === 'copy' && vCfg.lut && vCfg.lut !== 'none') ? 'libx264' : (vCfg.codec || 'libx264');
               const crf = vCfg.crf != null ? vCfg.crf : 20;
@@ -2846,15 +2988,31 @@
                 : (effVidMeta === 'wipe' ? ' -map_metadata -1'
                 : (effVidMeta === 'gps' ? ' -metadata location= -metadata location-eng= -metadata com.apple.quicktime.location.ISO6709=' : ''));
               const fastPart = (ext === 'mp4' && vCfg.faststart !== 'standard') ? ' -movflags +faststart' : '';
-              const swOnlyMarker = vCfg.forceSoftware ? '-cv_sw_only ' : '';
+              let wfPipeMarker = '';
+              const effPipe = pass.pipeline || (activeWf && activeWf.pipeline) || 'default';
+              if (effPipe && effPipe !== 'default') {
+                const pp = String(effPipe).split('_');
+                if (pp.length === 2) {
+                  wfPipeMarker = (pp[0] === 'sw' ? '-cv_dec_sw ' : '-cv_dec_hw ') + (pp[1] === 'sw' ? '-cv_enc_sw ' : '-cv_enc_hw ');
+                }
+              }
+              const swOnlyMarker = (vCfg.forceSoftware ? '-cv_sw_only ' : '') + wfPipeMarker;
               args = vCodec === 'copy'
                 ? ('-y -i {INPUT} -c:v copy ' + aPart + afFlag + subFlag + metaFlag + fastPart + ' {OUTPUT}')
                 : (swOnlyMarker + '-y -i {INPUT} -c:v ' + vCodec + profileFlag + levelFlag + ' -pix_fmt ' + pixFmtFinal + rcFlagW + ' -preset ' + preset + tuneFlag + gopFlag + bfFlagSafe + refsFlag + vfFlag + fpsFlag + fpsModeFlag + colorFlag + tagFlag + ' ' + aPart + afFlag + subFlag + metaFlag + fastPart + ' {OUTPUT}');
-              outDir = (activeWf.video && activeWf.video.outputDir) || '';
+              outDir = pass.outputDir || '';
             }
 
-            const wfPresetName = (f.cfg && f.cfg.presetName) || f.presetName || (activeWf && activeWf.name ? ('Workflow: ' + activeWf.name) : '');
-            const wfPresetCfgStr = (f.cfg && typeof f.cfg === 'object') ? JSON.stringify(f.cfg) : '';
+            const wfPresetName = (passes.length > 1 ? ('[' + (passIdx + 1) + '/' + passes.length + '] ') : '') + (pass.presetName || 'Workflow');
+            const wfPresetCfgStr = (passCfg && typeof passCfg === 'object') ? JSON.stringify(passCfg) : '';
+            const cleanPassSuf = String(pass.suffix || '').trim().replace(/[\\/:*?"<>|]/g, '_');
+            let baseOutName = buildWfBaseName(f.name) + (cleanPassSuf ? cleanPassSuf : '');
+            const outKey = (outDir || bucket) + '|' + baseOutName.toLowerCase() + '.' + ext;
+            if (usedOutKeys.has(outKey)) {
+              baseOutName += '_out' + (passIdx + 1);
+            }
+            usedOutKeys.add((outDir || bucket) + '|' + baseOutName.toLowerCase() + '.' + ext);
+            const isLastPass = (passIdx === passes.length - 1);
             jobSpecs.push({
               module: 'Vault_Core',
               presetName: wfPresetName,
@@ -2863,11 +3021,12 @@
               subBucket: outDir ? '' : bucket,
               mediaType: mType,
               inputPath: f.path,
-              outputBaseName: buildWfBaseName(f.name),
+              outputBaseName: baseOutName,
               outputExt: ext,
               durationMs: Math.round((f.durationSec || 0) * 1000),
-              originalPolicy: (rules.sourceAction === 'delete_after_verify') ? 'delete' : 'keep',
+              originalPolicy: (rules.sourceAction === 'delete_after_verify' && isLastPass) ? 'delete' : 'keep',
               commandArgs: args
+            });
             });
           });
 

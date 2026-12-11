@@ -137,17 +137,17 @@
       flex-wrap: nowrap; white-space: nowrap; justify-content: flex-end;
     }
     .pv-below-bar {
-      flex: 0 0 auto; height: 30px; min-height: 30px; max-height: 30px;
-      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      flex: 0 0 auto; height: 30px; min-height: 30px; max-height: 30px; width: 100%;
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
       flex-wrap: nowrap; overflow: hidden;
     }
-    .undo-redo-grp { display: inline-flex; gap: 6px; align-items: center; flex-shrink: 0; }
+    .undo-redo-grp { display: inline-flex; gap: 5px; align-items: center; flex-shrink: 0; }
     .btn-ur {
-      height: 28px; padding: 0 11px; border-radius: 8px; gap: 5px;
+      height: 28px; padding: 0 9px; border-radius: 8px; gap: 4px;
       border: 1px solid rgba(56, 189, 248, 0.62);
       background: rgba(56, 189, 248, 0.16);
       color: #7dd3fc;
-      font-family: var(--mono); font-size: 10.5px; font-weight: 800; letter-spacing: 0.02em;
+      font-family: var(--mono); font-size: 10px; font-weight: 800; letter-spacing: 0.01em;
       display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
       white-space: nowrap; flex-shrink: 0;
       box-shadow: 0 0 10px rgba(56, 189, 248, 0.12);
@@ -159,7 +159,7 @@
       color: #0369a1;
       box-shadow: none;
     }
-    .btn-ur svg { width: 13px; height: 13px; display: block; flex-shrink: 0; }
+    .btn-ur svg { width: 12px; height: 12px; display: block; flex-shrink: 0; }
     .btn-ur:active:not(:disabled) {
       transform: scale(0.94);
       background: rgba(56, 189, 248, 0.28);
@@ -177,8 +177,8 @@
       -webkit-tap-highlight-color: transparent;
       user-select: none; -webkit-user-select: none;
     }
-    #btn-hold-orig { min-width: 72px; }
-    #btn-scrub-toggle { min-width: 74px; }
+    #btn-hold-orig { min-width: 66px; }
+    #btn-scrub-toggle { min-width: 0; padding: 0 8px !important; font-size: 10px; }
     .stage {
       position: relative; width: 100%; height: clamp(176px, 26vh, 232px); flex: 0 0 auto;
       background: #141820; border: 1px solid var(--border-strong); border-radius: 10px;
@@ -220,16 +220,16 @@
     }
     .pv-split-badge.b-before { left: 8px; }
     .pv-split-badge.b-after { right: 8px; border-color: rgba(219,10,64,0.55); color: #fda4af; }
-    .pv-below-right { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .pv-below-right { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; }
     .btn-split {
-      height: 28px; padding: 0 10px; border-radius: 8px; gap: 5px;
+      height: 28px; padding: 0 9px; border-radius: 8px; gap: 4px;
       border: 1px solid var(--border-strong); background: var(--card); color: var(--text);
-      font-family: var(--mono); font-size: 10.5px; font-weight: 800; letter-spacing: 0.02em;
+      font-family: var(--mono); font-size: 10px; font-weight: 800; letter-spacing: 0.01em;
       display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
       white-space: nowrap; flex-shrink: 0;
       transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
     }
-    .btn-split svg { width: 13px; height: 13px; display: block; flex-shrink: 0; }
+    .btn-split svg { width: 12px; height: 12px; display: block; flex-shrink: 0; }
     .btn-split:active:not(:disabled) { transform: scale(0.95); }
     .btn-split:disabled { opacity: 0.35; cursor: not-allowed; }
     .btn-split.active {
@@ -251,13 +251,16 @@
       color: var(--gold); font-family: var(--mono); font-size: 9.5px; font-weight: 800;
     }
     .scope-wrap {
-      width: 100%; height: 64px; background: #05070d; border: 1px solid var(--border-strong);
-      border-radius: 8px; overflow: hidden; position: relative;
+      width: 100%; height: 68px; background: #05070d; border: 1px solid var(--border-strong);
+      border-radius: 8px; overflow: hidden; position: relative; margin: 0 auto;
     }
     .scope-wrap canvas { width: 100%; height: 100%; display: block; }
     .scope-lbl {
-      position: absolute; top: 3px; left: 6px; font-family: var(--mono); font-size: 8.5px;
-      color: var(--muted); font-weight: 700; pointer-events: none;
+      position: absolute; top: 4px; left: 50%; transform: translateX(-50%);
+      padding: 1px 8px; border-radius: 999px; background: rgba(5,7,13,0.78);
+      border: 1px solid rgba(148,163,184,0.18);
+      font-family: var(--mono); font-size: 8.5px; letter-spacing: 0.04em;
+      color: var(--muted); font-weight: 700; pointer-events: none; white-space: nowrap;
     }
     .scrub-wrap { display: flex; flex-direction: column; gap: 5px; }
     .pinned-top.compact .scrub-wrap { display: none; }
@@ -274,10 +277,10 @@
     .scroll-pane {
       flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden;
       -webkit-overflow-scrolling: touch;
-      padding: 10px 24px 26px 12px; display: flex; flex-direction: column; gap: 10px;
+      padding: 10px 16px 26px 12px; display: flex; flex-direction: column; gap: 10px;
     }
     .cv-sb-track {
-      position: absolute; top: 10px; bottom: 10px; right: 5px; width: 8px;
+      position: absolute; top: 10px; bottom: 10px; right: 4px; width: 6px;
       border-radius: 999px; background: rgba(148, 163, 184, 0.14);
       border: 1px solid rgba(148, 163, 184, 0.20); z-index: 15; touch-action: none; cursor: pointer;
     }
@@ -299,8 +302,13 @@
       transition: opacity 0.22s ease, filter 0.22s ease;
     }
     .card.accent-top { border-top: 2.5px solid var(--crimson); }
-    .card-hd { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
-    .card-k { font-family: var(--mono); font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: var(--crimson); }
+    .card-hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 22px; }
+    .card-k {
+      font-family: var(--mono); font-size: 10px; font-weight: 800; text-transform: uppercase;
+      letter-spacing: 0.05em; color: var(--crimson);
+      display: inline-flex; align-items: center; gap: 6px; min-width: 0; flex: 1;
+    }
+    .card-k-txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
     .q-btn {
       width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--border-strong);
       background: var(--card); color: var(--gold); font-family: var(--mono); font-size: 10px;
@@ -319,8 +327,10 @@
       border: 1px solid var(--border-strong); background: var(--input); color: var(--text); font-size: 12px;
     }
     .btn-cube {
-      height: 36px; padding: 0 11px; border-radius: 8px; border: 1px solid rgba(252,209,22,0.45);
-      background: var(--gold-soft); color: var(--gold); font-family: var(--mono); font-size: 11px; font-weight: 800; cursor: pointer;
+      width: 92px; flex-shrink: 0; height: 36px; padding: 0 10px; border-radius: 8px;
+      border: 1px solid rgba(252,209,22,0.45); background: var(--gold-soft); color: var(--gold);
+      font-family: var(--mono); font-size: 10.5px; font-weight: 800; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; white-space: nowrap;
     }
 
     /* DaVinci Studio Tabs */
@@ -536,9 +546,10 @@
       background: linear-gradient(180deg, rgba(167, 139, 250, 0.10) 0%, var(--surface) 38%);
     }
     .box-tag {
-      display: inline-flex; align-items: center; padding: 2px 6px; border-radius: 999px;
+      display: inline-flex; align-items: center; justify-content: center;
+      min-width: 62px; padding: 2px 7px; border-radius: 999px; flex-shrink: 0;
       font-family: var(--mono); font-size: 8.5px; font-weight: 900; letter-spacing: 0.4px;
-      text-transform: uppercase; margin-right: 5px; vertical-align: middle;
+      text-transform: uppercase; margin-right: 0; line-height: 1.25;
     }
     .box-tag-lut { background: rgba(250, 204, 21, 0.18); color: #facc15; border: 1px solid rgba(250, 204, 21, 0.4); }
     .box-tag-adj { background: rgba(56, 189, 248, 0.18); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.4); }
@@ -549,8 +560,8 @@
 
     /* In-Page Grade/LUT Picker Button & Modal (replaces native Android <select> dialog to prevent WebView GPU black-screens) */
     .cv-picker-btn {
-      flex: 1; min-width: 0; height: 34px; padding: 0 10px;
-      border-radius: 9px; border: 1px solid var(--border-strong);
+      flex: 1; min-width: 0; height: 36px; padding: 0 10px;
+      border-radius: 8px; border: 1px solid var(--border-strong);
       background: var(--input); color: var(--text);
       font-family: var(--sans); font-size: 11.5px; font-weight: 700;
       display: flex; align-items: center; justify-content: space-between; gap: 6px;
@@ -583,10 +594,11 @@
     .gp-item-tag.t-lut { color: #facc15; border-color: rgba(250, 204, 21, 0.4); background: rgba(250, 204, 21, 0.12); }
 
     .btn-adj-file {
-      height: 36px; padding: 0 11px; border-radius: 8px;
+      width: 92px; flex-shrink: 0; height: 36px; padding: 0 10px; border-radius: 8px;
       border: 1px solid rgba(56, 189, 248, 0.5);
       background: rgba(56, 189, 248, 0.14); color: #38bdf8;
-      font-family: var(--mono); font-size: 11px; font-weight: 800; cursor: pointer;
+      font-family: var(--mono); font-size: 10.5px; font-weight: 800; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; white-space: nowrap;
     }
     [data-theme="light"] .btn-adj-file { color: #0284c7; }
 
@@ -844,16 +856,16 @@
         <!-- 2A. Base Log -> Rec.709 LUT + Intensity (Gold Box) -->
         <section class="card card-lut locked-ui" id="lut-card">
           <div class="card-hd">
-            <span class="card-k"><span class="box-tag box-tag-lut">Base LUT</span>Apply Color / Log → Rec.709 (.cvgrade / .cube)</span>
+            <span class="card-k"><span class="box-tag box-tag-lut">Base LUT</span><span class="card-k-txt">Direct LUT / Grade (.cube / .cvgrade)</span></span>
             <span class="sl-right">
-              <button type="button" class="rst-btn" data-reset-baselut="1" title="Reset Color Grade / LUT" disabled>↺</button>
+              <button type="button" class="rst-btn" data-reset-baselut="1" title="Reset Base LUT" disabled>↺</button>
               <button type="button" class="q-btn" data-help="baselut" aria-label="Help">?</button>
             </span>
           </div>
           <div class="lut-row">
             <select id="sel-base-lut" style="display:none;" disabled></select>
             <button type="button" id="btn-pick-base-lut" class="cv-picker-btn" disabled><span class="pk-lbl" id="lbl-base-lut">None (Original Color)</span><span class="pk-chev">▾</span></button>
-            <button type="button" id="btn-imp-cube" class="btn-cube" disabled>+ CV / Cube</button>
+            <button type="button" id="btn-imp-cube" class="btn-cube" disabled>+ Import</button>
           </div>
           <div class="sl-row">
             <div class="sl-head">
@@ -867,13 +879,16 @@
         <!-- 2B. Bring Adjustments (.cvgrade Recipe Only - Cyan Box) -->
         <section class="card card-adj locked-ui" id="bring-adj-card">
           <div class="card-hd">
-            <span class="card-k"><span class="box-tag box-tag-adj">Recipe</span>Bring Adjustments (.cvgrade Only)</span>
-            <button type="button" class="q-btn" data-help="bringAdj" aria-label="Help">?</button>
+            <span class="card-k"><span class="box-tag box-tag-adj">Recipe</span><span class="card-k-txt">Bring Adjustments (.cvgrade)</span></span>
+            <span class="sl-right">
+              <button type="button" class="rst-btn" data-reset-bringadj="1" title="Clear Brought Adjustments" disabled>↺</button>
+              <button type="button" class="q-btn" data-help="bringAdj" aria-label="Help">?</button>
+            </span>
           </div>
           <div class="lut-row">
             <select id="sel-bring-adj" style="display:none;" disabled><option value="">— Bring Adjustments from .cvgrade —</option></select>
             <button type="button" id="btn-pick-bring-adj" class="cv-picker-btn" disabled><span class="pk-lbl" id="lbl-bring-adj">Select .cvgrade file…</span><span class="pk-chev">▾</span></button>
-            <button type="button" id="btn-bring-adj-file" class="btn-adj-file" disabled>+ .cvgrade</button>
+            <button type="button" id="btn-bring-adj-file" class="btn-adj-file" disabled>+ Import</button>
           </div>
         </section>
 
@@ -1181,7 +1196,7 @@
       'use strict';
       try {
         var th = (window.AndroidBridge && window.AndroidBridge.getAppState && window.AndroidBridge.getAppState('cv_theme')) || localStorage.getItem('cv_theme') || 'dark';
-        document.documentElement.setAttribute('data-theme', th);
+        document.documentElement.setAttribute('data-theme', (th === 'amoled' || th === 'light') ? 'amoled' : 'dark');
       } catch (_) {}
 
       // Native Android Haptic Feedback
@@ -2908,10 +2923,20 @@
         if (rgba) lastScopeRgba = rgba;
         if (!showScopes || !lastScopeRgba) return;
         const data = lastScopeRgba;
-        const w = scopeWrap.clientWidth || 320, h = scopeWrap.clientHeight || 64;
-        if (scopeCanvas.width !== w || scopeCanvas.height !== h) { scopeCanvas.width = w; scopeCanvas.height = h; }
+        const rect = scopeWrap.getBoundingClientRect();
+        const w = Math.round(rect.width || scopeWrap.clientWidth || 320);
+        const h = Math.round(rect.height || scopeWrap.clientHeight || 68);
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const cw = Math.round(w * dpr), ch = Math.round(h * dpr);
+        if (scopeCanvas.width !== cw || scopeCanvas.height !== ch) {
+          scopeCanvas.width = cw; scopeCanvas.height = ch;
+        }
+        scopeCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
         scopeCtx.clearRect(0, 0, w, h);
         const lblEl = document.getElementById('scope-lbl');
+        const padX = 8, topPad = 17, botPad = 3;
+        const plotW = Math.max(20, w - padX * 2);
+        const plotH = Math.max(16, h - topPad - botPad);
 
         if (scopeMode === 0) {
           if (lblEl) lblEl.textContent = 'RGB PARADE · TAP TO SWITCH';
@@ -2925,43 +2950,54 @@
             if (hg[i] > peak) peak = hg[i];
             if (hb[i] > peak) peak = hb[i];
           }
-          const third = w / 3;
+          const colGap = 6;
+          const colW = (plotW - colGap * 2) / 3;
+          // Subtle centered channel dividers
+          scopeCtx.strokeStyle = 'rgba(148,163,184,0.16)'; scopeCtx.lineWidth = 1;
+          [1, 2].forEach(idx => {
+            const dx = Math.round(padX + idx * colW + (idx - 0.5) * colGap) + 0.5;
+            scopeCtx.beginPath(); scopeCtx.moveTo(dx, topPad); scopeCtx.lineTo(dx, h - botPad); scopeCtx.stroke();
+          });
           [
-            { arr: hr, x0: 0, col: 'rgba(251,113,133,0.85)' },
-            { arr: hg, x0: third, col: 'rgba(52,211,153,0.85)' },
-            { arr: hb, x0: third * 2, col: 'rgba(96,165,250,0.85)' }
+            { arr: hr, x0: padX, col: 'rgba(251,113,133,0.88)' },
+            { arr: hg, x0: padX + colW + colGap, col: 'rgba(52,211,153,0.88)' },
+            { arr: hb, x0: padX + (colW + colGap) * 2, col: 'rgba(96,165,250,0.88)' }
           ].forEach(c => {
             scopeCtx.fillStyle = c.col;
-            const bw = third / 64;
+            const bw = colW / 64;
             for (let i = 0; i < 64; i++) {
-              const bh = Math.min(h - 4, (c.arr[i] / peak) * (h - 8));
-              scopeCtx.fillRect(c.x0 + i * bw, h - bh, Math.max(1, bw), bh);
+              const bh = Math.min(plotH, (c.arr[i] / peak) * plotH);
+              scopeCtx.fillRect(c.x0 + i * bw, h - botPad - bh, Math.max(1, bw), bh);
             }
           });
         } else if (scopeMode === 1) {
           if (lblEl) lblEl.textContent = 'LUMA WAVEFORM · TAP TO SWITCH';
           scopeCtx.strokeStyle = 'rgba(148,163,184,0.18)'; scopeCtx.lineWidth = 1;
           [0.25, 0.5, 0.75].forEach(t => {
-            scopeCtx.beginPath(); scopeCtx.moveTo(0, h * t); scopeCtx.lineTo(w, h * t); scopeCtx.stroke();
+            const gy = Math.round(topPad + plotH * t) + 0.5;
+            scopeCtx.beginPath(); scopeCtx.moveTo(padX, gy); scopeCtx.lineTo(w - padX, gy); scopeCtx.stroke();
           });
-          scopeCtx.fillStyle = 'rgba(252,209,22,0.55)';
+          scopeCtx.fillStyle = 'rgba(252,209,22,0.58)';
           const pxStep = Math.max(16, ((data.length / 4) / 2800) | 0) * 4;
           const totalPx = data.length / 4;
           for (let i = 0; i < data.length; i += pxStep) {
             const pIdx = i >> 2;
             const sw = scopeW || srcW || 1;
-            const x = ((pIdx % sw) / sw) * w;
+            const x = padX + ((pIdx % sw) / sw) * plotW;
             const yNorm = (0.2126 * data[i] + 0.7152 * data[i+1] + 0.0722 * data[i+2]) / 255;
-            const y = h - 3 - yNorm * (h - 6);
+            const y = h - botPad - yNorm * plotH;
             scopeCtx.fillRect(x, y, 1.5, 1.5);
             if (totalPx < 1) break;
           }
         } else {
           if (lblEl) lblEl.textContent = 'VECTORSCOPE · SKIN LINE · TAP';
-          const cx = w * 0.5, cy = h * 0.5, rad = Math.min(w, h) * 0.44;
+          const cx = w * 0.5, cy = topPad + plotH * 0.5;
+          const rad = Math.min(plotW, plotH) * 0.46;
           scopeCtx.strokeStyle = 'rgba(148,163,184,0.22)'; scopeCtx.lineWidth = 1;
           scopeCtx.beginPath(); scopeCtx.arc(cx, cy, rad, 0, Math.PI * 2); scopeCtx.stroke();
-          scopeCtx.strokeStyle = 'rgba(252,209,22,0.35)';
+          scopeCtx.beginPath(); scopeCtx.moveTo(cx - rad, cy); scopeCtx.lineTo(cx + rad, cy); scopeCtx.stroke();
+          scopeCtx.beginPath(); scopeCtx.moveTo(cx, cy - rad); scopeCtx.lineTo(cx, cy + rad); scopeCtx.stroke();
+          scopeCtx.strokeStyle = 'rgba(252,209,22,0.40)';
           scopeCtx.beginPath(); scopeCtx.moveTo(cx, cy); scopeCtx.lineTo(cx - rad * 0.52, cy - rad * 0.85); scopeCtx.stroke();
           const pxStep = Math.max(16, ((data.length / 4) / 2600) | 0) * 4;
           for (let i = 0; i < data.length; i += pxStep) {
@@ -2969,7 +3005,7 @@
             const cb = -0.1687 * r - 0.3313 * g + 0.5 * b;
             const cr = 0.5 * r - 0.4187 * g - 0.0813 * b;
             const vx = cx + cb * rad * 1.9, vy = cy - cr * rad * 1.9;
-            scopeCtx.fillStyle = 'rgba(' + data[i] + ',' + data[i+1] + ',' + data[i+2] + ',0.7)';
+            scopeCtx.fillStyle = 'rgba(' + data[i] + ',' + data[i+1] + ',' + data[i+2] + ',0.72)';
             scopeCtx.fillRect(vx, vy, 1.8, 1.8);
           }
         }
@@ -3809,6 +3845,20 @@
           if (typeof commitGradeHistory === 'function') commitGradeHistory();
           haptic('tap');
           scheduleRender();
+          return;
+        }
+        if (btn.getAttribute('data-reset-bringadj')) {
+          activeBringAdjId = '';
+          activeBringAdjName = '';
+          const keepLutMix = vals.lutMix;
+          resetAllGrade();
+          if (selLut && selLut.value && selLut.value !== 'none') vals.lutMix = keepLutMix;
+          if (typeof syncBaseLutPickerLabel === 'function') syncBaseLutPickerLabel();
+          if (typeof syncBringAdjPickerLabel === 'function') syncBringAdjPickerLabel();
+          if (typeof commitGradeHistory === 'function') commitGradeHistory();
+          haptic('tap');
+          scheduleRender();
+          toast('Cleared adjustments ✓');
         }
       });
 
@@ -3831,7 +3881,7 @@
         scopeWrap.classList.toggle('hidden', !showScopes);
         e.target.classList.toggle('active-pill', showScopes);
         scheduleRender();
-        requestAnimationFrame(syncScrollbar);
+        requestAnimationFrame(() => { drawScopes(); syncScrollbar(); });
       });
 
       document.getElementById('btn-scrub-toggle').addEventListener('click', (e) => {
@@ -4230,15 +4280,18 @@
 
         holdOrig = false;
         activeGestureCount = 0;
+        const prevLutVal = (selLut && selLut.value) ? selLut.value : 'none';
+        const prevLutMix = vals.lutMix;
+        const keepExistingBaseLut = !!(prevLutVal && prevLutVal !== 'none');
         resetAllGrade();
-        if (selLut) {
-          selLut.value = 'none';
-          lutCache.clear();
+        if (keepExistingBaseLut) {
+          if (selLut) selLut.value = prevLutVal;
+          vals.lutMix = prevLutMix;
         }
 
-        // Case 1: .cvgrade has no slider recipe (e.g., LUT + FX only) -> apply its 3D LUT + FX cleanly
+        // Case 1: .cvgrade has no slider recipe (e.g., LUT + FX only) -> apply its FX (and LUT only if Option 1 is None)
         if (!hasRecVals) {
-          if (hasCube && selLut) {
+          if (hasCube && selLut && !keepExistingBaseLut) {
             if (sourceId && Array.from(selLut.options).some(o => o.value === sourceId)) {
               selLut.value = sourceId;
             } else {
@@ -4285,10 +4338,12 @@
         }
 
         // Case 2: .cvgrade has full slider/wheel/curve/HSL/FX recipe
-        if (rec.baseLut && rec.baseLut !== 'none' && selLut) {
+        if (!keepExistingBaseLut && rec.baseLut && rec.baseLut !== 'none' && selLut) {
           const hasOpt = Array.from(selLut.options).some(o => o.value === rec.baseLut);
-          selLut.value = hasOpt ? rec.baseLut : 'none';
-          lutCache.clear();
+          if (hasOpt) {
+            selLut.value = rec.baseLut;
+            lutCache.clear();
+          }
         }
         const sliderMap = {};
         ALL_SLIDERS.forEach(sl => { sliderMap[sl.k] = sl; });
@@ -4300,7 +4355,7 @@
           if (sliderMap[k]) {
             vals[k] = Math.max(sliderMap[k].min, Math.min(sliderMap[k].max, num));
           } else if (k === 'lutMix') {
-            vals[k] = Math.max(0, Math.min(1, num));
+            if (!keepExistingBaseLut) vals[k] = Math.max(0, Math.min(1, num));
           } else if (k === 'liftY' || k === 'gammaY' || k === 'gainY') {
             vals[k] = Math.max(-0.5, Math.min(0.5, num));
           }
@@ -4514,8 +4569,9 @@
             if (id === '__none__') {
               activeBringAdjId = '';
               activeBringAdjName = '';
-              if (selLut) { selLut.value = 'none'; lutCache.clear(); }
+              const keepLutMix = vals.lutMix;
               resetAllGrade();
+              if (selLut && selLut.value && selLut.value !== 'none') vals.lutMix = keepLutMix;
               syncBaseLutPickerLabel();
               syncBringAdjPickerLabel();
               if (typeof commitGradeHistory === 'function') commitGradeHistory();
