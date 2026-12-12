@@ -537,7 +537,7 @@ class ConversionForegroundService : Service() {
                 .replace(Regex("-cv_vidstab_d=[a-zA-Z0-9=:._-]+"), "")
                 .replace(Regex("-cv_vidstab_t=[a-zA-Z0-9=:._-]+"), "")
                 .replace("-cv_vidstab_sharp=1", "")
-                .replace(Regex("\s+"), " ").trim()
+                .replace(Regex("\\s+"), " ").trim()
         }
 
         var vidStabTransformFilter: String? = null
@@ -548,12 +548,12 @@ class ConversionForegroundService : Service() {
                 .replace("\\", "\\\\")
                 .replace(":", "\\:")
                 .replace("'", "\\'")
-            val ssMatch = Regex("(?<!\S)-ss\s+\S+").find(ffmpegArgs)?.value ?: ""
-            val toMatch = Regex("(?<!\S)-to\s+\S+").find(ffmpegArgs)?.value ?: ""
+            val ssMatch = Regex("(?<!\\S)-ss\\s+\\S+").find(ffmpegArgs)?.value ?: ""
+            val toMatch = Regex("(?<!\\S)-to\\s+\\S+").find(ffmpegArgs)?.value ?: ""
             val trimPart = listOf(ssMatch, toMatch).filter { it.isNotBlank() }.joinToString(" ")
             val escapedInPass1 = job.inputPath.replace("\"", "\\\"")
             val pass1Cmd = "-nostdin -y $trimPart -i \"$escapedInPass1\" -vf \"vidstabdetect=$stabDetectOpts:result='$escapedTrf'\" -an -sn -dn -f null -"
-                .replace(Regex("\s+"), " ").trim()
+                .replace(Regex("\\s+"), " ").trim()
             try {
                 val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                 nm.notify(
