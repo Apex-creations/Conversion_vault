@@ -1,7 +1,7 @@
 # Conversion Vault
 
 <p>
-  <img src="https://img.shields.io/badge/Version-v2.3.07-DB0A40?style=for-the-badge" alt="Version v2.3.07" />
+  <img src="https://img.shields.io/badge/Version-v2.3.08-DB0A40?style=for-the-badge" alt="Version v2.3.08" />
   <img src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android 8.0+" />
   <img src="https://img.shields.io/badge/FFmpeg-8.1%20Full--GPL-007808?style=for-the-badge&logo=ffmpeg&logoColor=white" alt="FFmpeg 8.1 Full-GPL" />
   <img src="https://img.shields.io/badge/Kotlin-Room%20%2B%20WorkManager-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white" alt="Kotlin Room + WorkManager" />

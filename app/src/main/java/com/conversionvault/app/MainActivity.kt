@@ -55,6 +55,7 @@ class MainActivity : AppCompatActivity() {
     private var webFileChooserCallback: ValueCallback<Array<Uri>>? = null
     @Volatile
     private var isOledImmersive: Boolean = false
+    private var currentKeepAwake: Boolean = false
     @Volatile
     var isViewingPluginPage: Boolean = false
         private set
@@ -114,8 +115,18 @@ class MainActivity : AppCompatActivity() {
 
     private var permissionPromptShown = false
 
-    private val notificationPermLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ ->
+    private val notificationPermLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) ensureSessionNotificationRunning()
         scheduleAllFilesPromptIfNeeded()
+    }
+
+    private fun ensureSessionNotificationRunning() {
+        try {
+            val svcIntent = Intent(this, ConversionForegroundService::class.java).apply {
+                action = ConversionForegroundService.ACTION_START_SESSION
+            }
+            ContextCompat.startForegroundService(this, svcIntent)
+        } catch (_: Throwable) {}
     }
 
     private val storagePermLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { _ -> }
@@ -248,9 +259,13 @@ class MainActivity : AppCompatActivity() {
         if (intent?.getBooleanExtra(ConversionForegroundService.EXTRA_OPEN_ENGINE, false) == true) {
             intent.removeExtra(ConversionForegroundService.EXTRA_OPEN_ENGINE)
             openActiveConversionEngine()
+        } else if (intent?.getBooleanExtra(ConversionForegroundService.EXTRA_OPEN_HISTORY, false) == true) {
+            intent.removeExtra(ConversionForegroundService.EXTRA_OPEN_HISTORY)
+            loadUiPage("conversion_vault_p5_queue_history.html")
         } else if (!handleIncomingShareIntent(intent)) {
             loadUiPage("conversion_vault_p1_home.html")
         }
+        ensureSessionNotificationRunning()
         rootContainer.postDelayed({ requestRequiredPermissions() }, 650L)
 
         val needsInitialHwScan = !com.conversionvault.app.hardware.HardwareProfiler.hasSavedTelemetry(applicationContext) ||
@@ -424,6 +439,11 @@ class MainActivity : AppCompatActivity() {
             openActiveConversionEngine()
             return
         }
+        if (intent.getBooleanExtra(ConversionForegroundService.EXTRA_OPEN_HISTORY, false)) {
+            intent.removeExtra(ConversionForegroundService.EXTRA_OPEN_HISTORY)
+            runOnUiThread { loadUiPage("conversion_vault_p5_queue_history.html") }
+            return
+        }
         handleIncomingShareIntent(intent)
     }
 
@@ -544,6 +564,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     fun applyKeepScreenAwake(enabled: Boolean) {
+        if (currentKeepAwake == enabled) return
+        currentKeepAwake = enabled
         if (enabled) {
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         } else {
