@@ -363,7 +363,7 @@ class ConversionForegroundService : Service() {
                                 } catch (_: Throwable) {}
                                 try {
                                     val nid = COMPLETE_NOTIFICATION_BASE_ID + 1 + (completedNotifSeq.getAndIncrement() % 900)
-                                    val outName = File(job.outputPath).name.ifBlank { job.displayName }
+                                    val outName = File(job.outputPath).name.ifBlank { File(job.inputPath).name.ifBlank { "Saved file" } }
                                     nm.notify(nid, buildCompletedNotification(completedConvTitle(), outName, nid))
                                 } catch (_: Throwable) {}
                             }
@@ -1037,7 +1037,7 @@ class ConversionForegroundService : Service() {
                     } else if (!normalizedArgs.contains("rc-lookahead=")) {
                         normalizedArgs = normalizedArgs.replaceFirst(
                             Regex("-x264-params\\s+(\\S+)"),
-                            "-x264-params $1:rc-lookahead=$lookaheadVal:sync-lookahead=0"
+                            "-x264-params \$1:rc-lookahead=$lookaheadVal:sync-lookahead=0"
                         )
                     }
                 } else if (normalizedArgs.contains("-c:v libx265")) {
@@ -1049,7 +1049,7 @@ class ConversionForegroundService : Service() {
                     } else if (!normalizedArgs.contains("rc-lookahead=")) {
                         normalizedArgs = normalizedArgs.replaceFirst(
                             Regex("-x265-params\\s+(\\S+)"),
-                            "-x265-params $1:rc-lookahead=$lookaheadVal:frame-threads=2"
+                            "-x265-params \$1:rc-lookahead=$lookaheadVal:frame-threads=2"
                         )
                     }
                 }
