@@ -510,7 +510,28 @@
         </div>
       </section>
 
-      <!-- 2. OUTPUT DESTINATION & RESULT -->
+      <!-- 2. BATCH QUEUE (MOVED UPWARD FOR IMMEDIATE VISIBILITY) -->
+      <section class="sec-card hidden" id="batch-queue-card" aria-label="Batch Conversion Queue">
+        <div style="display:flex; justify-content:space-between; align-items:center; padding:11px 14px; border-bottom:1px solid var(--border);">
+          <span style="font-size:12.5px; font-weight:800; color:var(--text);">Batch Queue</span>
+          <span id="batch-queue-summary" style="font-family:var(--mono); font-size:11px; font-weight:700; color:var(--gold-text);">—</span>
+        </div>
+        <div id="batch-queue-list" style="display:flex; flex-direction:column; gap:6px; padding:10px 12px; max-height:340px; overflow-y:auto;"></div>
+      </section>
+
+      <!-- 2b. RESTART OPTIONS (BELOW BATCH QUEUE) -->
+      <section class="sec-card hidden" id="batch-restart-card" aria-label="Restart Options">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:10px 14px; border-bottom:1px solid var(--border);">
+          <span style="font-size:12px; font-weight:800; color:var(--text);">Restart Options</span>
+          <span id="batch-restart-sub" style="font-family:var(--mono); font-size:10.5px; font-weight:700; color:var(--gold-text);">—</span>
+        </div>
+        <div style="display:flex; gap:8px; padding:10px 12px;">
+          <button type="button" id="btn-card-restart-same" class="btn-primary" style="flex:1; min-height:42px; font-size:12.5px;">↻ Restart</button>
+          <button type="button" id="btn-card-restart-new-preset" class="btn-secondary" style="flex:1.15; min-height:42px; font-size:12.5px; border-color:rgba(252,209,22,0.55); color:var(--gold-text);">Restart w/ New Preset</button>
+        </div>
+      </section>
+
+      <!-- 3. OUTPUT DESTINATION & RESULT -->
       <section class="dest-card" aria-label="Output File Path">
         <span class="dest-k">Target Output Path</span>
         <span class="dest-path">—</span>
@@ -556,14 +577,6 @@
         <div id="batch-failed-list" style="display:flex; flex-direction:column; gap:8px; padding:10px 12px;"></div>
       </section>
 
-      <!-- 5. BATCH QUEUE (STRICTLY SCOPED TO THIS BATCH) -->
-      <section class="sec-card hidden" id="batch-queue-card" aria-label="Batch Conversion Queue">
-        <div style="display:flex; justify-content:space-between; align-items:center; padding:11px 14px; border-bottom:1px solid var(--border);">
-          <span style="font-size:12.5px; font-weight:800; color:var(--text);">Batch Queue</span>
-          <span id="batch-queue-summary" style="font-family:var(--mono); font-size:11px; font-weight:700; color:var(--gold-text);">—</span>
-        </div>
-        <div id="batch-queue-list" style="display:flex; flex-direction:column; gap:6px; padding:10px 12px; max-height:340px; overflow-y:auto;"></div>
-      </section>
 
     </main>
 
@@ -579,9 +592,10 @@
     </footer>
 
     <footer class="bottom-bar hidden" id="footer-failed" style="gap:8px;">
-      <button type="button" id="btn-retry-batch" class="btn-primary" style="flex:1.2;">↻ Retry Failed</button>
-      <button type="button" id="btn-copy-err" class="btn-secondary" style="flex:1;">Copy Error</button>
-      <button type="button" id="btn-failed-queue" class="btn-secondary" style="flex:0.9;">Queue ↗</button>
+      <button type="button" id="btn-retry-batch" class="btn-primary" style="flex:1.05;">↻ Restart</button>
+      <button type="button" id="btn-retry-batch-new-preset" class="btn-secondary" style="flex:1.15; border-color:rgba(252,209,22,0.55); color:var(--gold-text);">New Preset</button>
+      <button type="button" id="btn-copy-err" class="btn-secondary" style="flex:0.85;">Copy Error</button>
+      <button type="button" id="btn-failed-queue" class="btn-secondary" style="flex:0.8;">Queue ↗</button>
     </footer>
   </div>
 
@@ -1375,7 +1389,7 @@
         const showResumeFooter = allDone && (allFailedOrStopped || hasCancelled);
         if (fDone) fDone.classList.toggle('hidden', !(allDone && !showResumeFooter));
         if (fFail) fFail.classList.toggle('hidden', !showResumeFooter);
-        if (bRetryBatch) bRetryBatch.textContent = (onlyStopped || hasCancelled) ? '▶ Resume Batch' : '↻ Retry Failed';
+        if (bRetryBatch) bRetryBatch.textContent = '↻ Restart';
         if (bCopyErr) bCopyErr.classList.toggle('hidden', onlyStopped || hasCancelled);
         if (allDone && pollTimer) {
           clearInterval(pollTimer);
@@ -1392,6 +1406,15 @@
         window.__cvBatchJobsMap = {};
         batchJobs.forEach(j => { window.__cvBatchJobsMap[String(j.id)] = j; });
 
+        const restartCard = document.getElementById('batch-restart-card');
+        const restartSub = document.getElementById('batch-restart-sub');
+        if (restartCard) {
+          const showRestartCard = allDone && failedJobs.length > 0;
+          restartCard.classList.toggle('hidden', !showRestartCard);
+          if (showRestartCard && restartSub) {
+            restartSub.textContent = failedJobs.length + ' file' + (failedJobs.length === 1 ? '' : 's') + ' incomplete';
+          }
+        }
         const failCard = document.getElementById('batch-failed-card');
         const failListEl = document.getElementById('batch-failed-list');
         const failCntEl = document.getElementById('batch-failed-count');
@@ -1408,7 +1431,7 @@
               failCard.style.background = 'linear-gradient(145deg, rgba(252,209,22,0.09) 0%, var(--surface) 65%)';
               if (cardTitleEl) { cardTitleEl.textContent = '■ Stopped Conversions'; cardTitleEl.style.color = 'var(--gold-text)'; }
               if (failCntEl) { failCntEl.textContent = failedJobs.length + ' Stopped'; failCntEl.style.background = 'var(--gold-soft)'; failCntEl.style.color = 'var(--gold-text)'; }
-              if (retryAllBtn) { retryAllBtn.textContent = '▶ Start All Again'; retryAllBtn.style.borderColor = 'rgba(252,209,22,0.55)'; retryAllBtn.style.color = 'var(--gold-text)'; }
+              if (retryAllBtn) { retryAllBtn.textContent = '↻ Restart All'; retryAllBtn.style.borderColor = 'rgba(252,209,22,0.55)'; retryAllBtn.style.color = 'var(--gold-text)'; }
             } else {
               failCard.style.borderColor = 'rgba(219,10,64,0.55)';
               failCard.style.background = 'linear-gradient(145deg, rgba(219,10,64,0.10) 0%, var(--surface) 65%)';
@@ -1646,12 +1669,58 @@
       batchStartAt = Date.now();
       activeJobId = ids[0];
       try { if (window.AndroidBridge.setAppState) window.AndroidBridge.setAppState('cv_active_job_id', activeJobId); } catch (_) {}
-      showToast('Resuming ' + ids.length + ' incomplete file' + (ids.length === 1 ? '' : 's') + ' ▶');
+      showToast('Restarting ' + ids.length + ' incomplete file' + (ids.length === 1 ? '' : 's') + ' ↻');
       if (!pollTimer) pollTimer = setInterval(() => { if (!document.hidden) pollJob(); }, 1000);
       setTimeout(pollJob, 200);
     }
 
+    function restartBatchWithNewPreset() {
+      const ids = Array.isArray(window.__cvLastBatchFailedIds) ? window.__cvLastBatchFailedIds : [];
+      if (!ids.length) { showToast('No incomplete files to restart'); return; }
+      const map = window.__cvBatchJobsMap || {};
+      const seen = new Set();
+      const files = [];
+      let missing = 0;
+      ids.forEach(id => {
+        const job = map[String(id)];
+        const p = String((job && job.inputPath) || '').trim();
+        if (!p || seen.has(p)) return;
+        seen.add(p);
+        let exists = true;
+        if (window.AndroidBridge && typeof window.AndroidBridge.checkFileExists === 'function') {
+          try { exists = !!JSON.parse(window.AndroidBridge.checkFileExists(p) || '{}').exists; } catch (_) {}
+        }
+        if (!exists) { missing++; return; }
+        const name = p.split('/').pop() || 'file';
+        const ext = name.includes('.') ? name.split('.').pop().toLowerCase() : '';
+        const mime = (job && job.mediaType === 'Audio') ? ('audio/' + (ext || 'mpeg'))
+          : ((job && job.mediaType === 'Image') ? ('image/' + (ext || 'jpeg')) : ('video/' + (ext || 'mp4')));
+        files.push({ name, path: p, sizeBytes: 0, mime });
+      });
+      if (!files.length) {
+        showToast(missing > 0 ? 'Original source file(s) no longer exist on device' : 'Source file(s) unavailable');
+        return;
+      }
+      try {
+        const detachPayload = JSON.stringify({ ids: ids.map(String), fromBatch: true });
+        if (window.AndroidBridge && window.AndroidBridge.setAppState) {
+          window.AndroidBridge.setAppState('cv_detach_on_reconvert_ids', detachPayload);
+          window.AndroidBridge.setAppState('cv_active_files', JSON.stringify(files));
+          window.AndroidBridge.setAppState('cv_reconvert_from_qh', '1');
+        }
+        localStorage.setItem('cv_detach_on_reconvert_ids', detachPayload);
+        localStorage.setItem('cv_active_files', JSON.stringify(files));
+        localStorage.setItem('cv_reconvert_from_qh', '1');
+      } catch (_) {}
+      const dest = files.length === 1 ? 'conversion_vault_p2a_single.html' : 'conversion_vault_p3_batch.html';
+      if (window.VaultBridge && window.VaultBridge.navigateTo) window.VaultBridge.navigateTo(dest);
+      else window.location.href = dest;
+    }
+
     document.getElementById('btn-retry-batch')?.addEventListener('click', retryFailedBatchJobs);
+    document.getElementById('btn-retry-batch-new-preset')?.addEventListener('click', restartBatchWithNewPreset);
+    document.getElementById('btn-card-restart-same')?.addEventListener('click', retryFailedBatchJobs);
+    document.getElementById('btn-card-restart-new-preset')?.addEventListener('click', restartBatchWithNewPreset);
     document.getElementById('btn-failed-retry-all')?.addEventListener('click', retryFailedBatchJobs);
     document.getElementById('batch-failed-list')?.addEventListener('click', (e) => {
       const btn = e.target.closest('button[data-bf-act]');

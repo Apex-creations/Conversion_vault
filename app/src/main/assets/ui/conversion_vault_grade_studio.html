@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5">
-  <meta name="description" content="DaVinci-style offline 3D LUT Color Studio: Primaries, 3-Way Color Wheels, RGB Curves, 8-Color HSL, Film Density, Live RGB Scopes, and built-in ? guide — bakes 33x33x33 .cube LUTs.">
-  <meta name="cv-badge" content="Color Studio">
-  <title>CV Grade Studio — Conversion Vault</title>
+  <meta name="description" content="Color Lab offline 3D LUT color grading: Primaries, 3-Way Color Wheels, RGB Curves, 8-Color HSL, Film Density, Live RGB Scopes, and built-in ? guide — bakes 33x33x33 .cube LUTs.">
+  <meta name="cv-badge" content="Color Lab">
+  <title>Color Lab — Conversion Vault</title>
   <style>
     :root, [data-theme="dark"] {
       --bg: #090d16; --surface: #0f1624; --card: #131c2e; --card-elev: #172236; --input: #0a0f1a;
@@ -104,6 +104,7 @@
     .btn-sm.active-pill {
       border-color: var(--gold); background: var(--gold-soft); color: var(--gold);
     }
+    body.hide-hints .q-btn, body.hide-hints #btn-guide-all { display: none !important; }
     .btn-help-hdr {
       border-color: rgba(252,209,22,0.5); background: var(--gold-soft); color: var(--gold);
     }
@@ -771,12 +772,12 @@
     <header class="hdr">
       <button type="button" id="btn-back" class="icon-btn" aria-label="Back">←</button>
       <div class="hdr-mid">
-        <div class="hdr-title">CV Grade Studio</div>
+        <div class="hdr-title">Color Lab</div>
         <div class="hdr-sub"><span class="hdr-brand">CONVERSION VAULT</span> · COLOR + FX</div>
       </div>
       <div class="hdr-actions">
         <button type="button" id="btn-change-file" class="hdr-pill hdr-pill-file hidden" title="Change File"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-6l-2-2H5a2 2 0 0 0-2 2z"/></svg><span>File</span></button>
-        <button type="button" id="btn-guide-all" class="hdr-pill hdr-pill-guide" title="Color Studio Guide">? Guide</button>
+        <button type="button" id="btn-guide-all" class="hdr-pill hdr-pill-guide" title="Color Lab Guide">? Guide</button>
         <button type="button" id="btn-reset" class="hdr-pill hdr-pill-reset locked-ui" disabled>Reset</button>
       </div>
     </header>
@@ -838,7 +839,7 @@
         <!-- Step 1: Module Overview & File Picker (Shown Initially, Hidden Once File Is Picked) -->
         <section class="card accent-top" id="pick-card" style="gap:12px; padding:16px;">
           <div class="card-hd">
-            <span class="card-k">Step 1 · About CV Grade Studio</span>
+            <span class="card-k">Step 1 · About Color Lab</span>
             <button type="button" class="q-btn" data-help="video" aria-label="Help">?</button>
           </div>
           <div style="font-size:15px; font-weight:800; color:var(--text); line-height:1.3;">Single-File Color Grading &amp; Spatial FX</div>
@@ -905,7 +906,7 @@
           <button type="button" class="q-btn" data-help="looks" aria-label="Help">?</button>
         </div>
 
-        <!-- 3. DaVinci Color Studio Adjusters (Violet Box) -->
+        <!-- 3. Color Lab Adjusters (Violet Box) -->
         <section class="card card-studio locked-ui" id="studio-card">
           <div class="card-hd" style="margin-bottom:2px;">
             <span class="card-k"><span class="box-tag box-tag-studio">Adjusters</span>Color &amp; FX Studio Controls</span>
@@ -1084,7 +1085,7 @@
       <div class="help-hd">
         <div>
           <div class="help-title" id="help-title">Color Grading Guide</div>
-          <div class="help-tag" id="help-tag">DAVINCI COLOR STUDIO</div>
+          <div class="help-tag" id="help-tag">COLOR LAB</div>
         </div>
         <button type="button" id="btn-help-close" class="btn-sm">Close</button>
       </div>
@@ -1702,7 +1703,7 @@
       function openHelp(key) {
         haptic('tap');
         if (key === '__ALL__') {
-          helpTitle.textContent = 'DaVinci Color Studio Guide';
+          helpTitle.textContent = 'Color Lab Guide';
           helpTag.textContent = 'COMPLETE REFERENCE · EVERY CONTROL';
           helpBody.innerHTML = Object.keys(HELP).map(k => {
             const it = HELP[k];
@@ -4820,6 +4821,29 @@
         if (hb && !hb.classList.contains('hidden')) { hb.classList.add('hidden'); return true; }
         return false;
       };
+    })();
+  </script>
+  <script>
+    (function syncGradeStudioHints() {
+      function applyHints() {
+        let v = '1';
+        try {
+          if (window.AndroidBridge && typeof window.AndroidBridge.getAppState === 'function') {
+            const b = window.AndroidBridge.getAppState('cv_show_hints');
+            if (b === '0' || b === '1') v = b;
+            else {
+              const lv = localStorage.getItem('cv_show_hints');
+              if (lv === '0' || lv === '1') v = lv;
+            }
+          } else {
+            const lv = localStorage.getItem('cv_show_hints');
+            if (lv === '0' || lv === '1') v = lv;
+          }
+        } catch (_) {}
+        if (document.body) document.body.classList.toggle('hide-hints', v === '0');
+      }
+      applyHints();
+      window.addEventListener('pageshow', applyHints);
     })();
   </script>
 </body>

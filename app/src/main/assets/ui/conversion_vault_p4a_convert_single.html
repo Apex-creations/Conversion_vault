@@ -479,9 +479,10 @@
     </footer>
 
     <footer class="bottom-bar hidden" id="footer-failed" style="gap:8px;">
-      <button type="button" id="btn-retry-job" class="btn-primary" style="flex:1.2;">↻ Retry</button>
-      <button type="button" id="btn-copy-err" class="btn-secondary" style="flex:1;">Copy Error</button>
-      <button type="button" id="btn-failed-queue" class="btn-secondary" style="flex:0.9;">Queue ↗</button>
+      <button type="button" id="btn-retry-job" class="btn-primary" style="flex:1.05;">↻ Restart</button>
+      <button type="button" id="btn-retry-new-preset" class="btn-secondary" style="flex:1.15; border-color:rgba(252,209,22,0.55); color:var(--gold-text);">New Preset</button>
+      <button type="button" id="btn-copy-err" class="btn-secondary" style="flex:0.85;">Copy Error</button>
+      <button type="button" id="btn-failed-queue" class="btn-secondary" style="flex:0.8;">Queue ↗</button>
     </footer>
   </div>
 
@@ -962,7 +963,7 @@
       if (fFail) fFail.classList.toggle('hidden', !(isFailed || isStopped));
       const bRetry = document.getElementById('btn-retry-job');
       const bCopyErr = document.getElementById('btn-copy-err');
-      if (bRetry) bRetry.textContent = isStopped ? '▶ Start Again' : '↻ Retry';
+      if (bRetry) bRetry.textContent = '↻ Restart';
       if (bCopyErr) bCopyErr.classList.toggle('hidden', isStopped);
 
       if (!isActive) {
@@ -1089,10 +1090,40 @@
       if (!activeJobId || !window.AndroidBridge || !window.AndroidBridge.resumeJob) return;
       try {
         window.AndroidBridge.resumeJob(activeJobId);
-        showToast('Retrying conversion...');
+        showToast('Restarting conversion ↻');
         if (!pollTimer) pollTimer = setInterval(() => { if (!document.hidden) pollJob(); }, 1000);
         setTimeout(pollJob, 200);
       } catch (_) {}
+    });
+
+    document.getElementById('btn-retry-new-preset')?.addEventListener('click', () => {
+      const p = String((lastJob && lastJob.inputPath) || '').trim();
+      if (!p) { showToast('Original source file unavailable'); return; }
+      if (window.AndroidBridge && typeof window.AndroidBridge.checkFileExists === 'function') {
+        try {
+          const chk = JSON.parse(window.AndroidBridge.checkFileExists(p) || '{}');
+          if (!chk.exists) { showToast('Original source file no longer exists on device'); return; }
+        } catch (_) {}
+      }
+      const name = p.split('/').pop() || 'file';
+      const ext = name.includes('.') ? name.split('.').pop().toLowerCase() : '';
+      const mime = (lastJob && lastJob.mediaType === 'Audio') ? ('audio/' + (ext || 'mpeg'))
+        : ((lastJob && lastJob.mediaType === 'Image') ? ('image/' + (ext || 'jpeg')) : ('video/' + (ext || 'mp4')));
+      const files = [{ name, path: p, sizeBytes: 0, mime }];
+      const jid = String(activeJobId || (lastJob && lastJob.id) || '');
+      try {
+        const detachPayload = JSON.stringify({ ids: jid ? [jid] : [], fromBatch: false });
+        if (window.AndroidBridge && window.AndroidBridge.setAppState) {
+          window.AndroidBridge.setAppState('cv_detach_on_reconvert_ids', detachPayload);
+          window.AndroidBridge.setAppState('cv_active_files', JSON.stringify(files));
+          window.AndroidBridge.setAppState('cv_reconvert_from_qh', '1');
+        }
+        localStorage.setItem('cv_detach_on_reconvert_ids', detachPayload);
+        localStorage.setItem('cv_active_files', JSON.stringify(files));
+        localStorage.setItem('cv_reconvert_from_qh', '1');
+      } catch (_) {}
+      if (window.VaultBridge && window.VaultBridge.navigateTo) window.VaultBridge.navigateTo('conversion_vault_p2a_single.html');
+      else window.location.href = 'conversion_vault_p2a_single.html';
     });
 
     document.getElementById('btn-copy-err')?.addEventListener('click', () => {

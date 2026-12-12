@@ -22,8 +22,12 @@ import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
+import android.view.Gravity
+import android.widget.TextView
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebSettings
 import android.webkit.WebView
+import androidx.appcompat.app.AlertDialog
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -51,6 +55,9 @@ class MainActivity : AppCompatActivity() {
     private var webFileChooserCallback: ValueCallback<Array<Uri>>? = null
     @Volatile
     private var isOledImmersive: Boolean = false
+    @Volatile
+    var isViewingPluginPage: Boolean = false
+        private set
 
     private val webChooserLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val uris = WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data)
@@ -105,7 +112,13 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private val notificationPermLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ -> }
+    private var permissionPromptShown = false
+
+    private val notificationPermLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ ->
+        scheduleAllFilesPromptIfNeeded()
+    }
+
+    private val storagePermLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { _ -> }
 
     private val progressReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -140,14 +153,14 @@ class MainActivity : AppCompatActivity() {
             .remove("cv_pending_preset")
             .remove("cv_pending_workflow")
             .apply()
-        VaultStorageManager.ensureVaultFolders(this)
-        val sampleRetDays = getSharedPreferences("vault_settings", Context.MODE_PRIVATE).getInt("sample_retention_days", 15)
-        VaultStorageManager.cleanupExpiredSamples(this, sampleRetDays)
-        VaultStorageManager.scheduleSampleCleanup(this)
         val vPrefs = getSharedPreferences("vault_settings", Context.MODE_PRIVATE)
+        val sampleRetDays = vPrefs.getInt("sample_retention_days", 15)
         val presetRetDays = vPrefs.getInt("preset_retention_days", 30)
         val historyRetDays = vPrefs.getInt("history_retention_days", 15)
         Thread {
+            try { VaultStorageManager.ensureVaultFolders(applicationContext) } catch (_: Throwable) {}
+            try { VaultStorageManager.cleanupExpiredSamples(applicationContext, sampleRetDays) } catch (_: Throwable) {}
+            try { VaultStorageManager.scheduleSampleCleanup(applicationContext) } catch (_: Throwable) {}
             try {
                 val db = com.conversionvault.app.data.VaultDatabase.getInstance(applicationContext)
                 val now = System.currentTimeMillis()
@@ -158,66 +171,17 @@ class MainActivity : AppCompatActivity() {
             } catch (_: Throwable) {}
         }.start()
 
-        requestRequiredPermissions()
-
         val htmlPluginDir = File(filesDir, "html_plugins").apply { if (!exists()) mkdirs() }
         assetLoader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
             .addPathHandler("/plugins/", WebViewAssetLoader.InternalStoragePathHandler(this, htmlPluginDir))
             .build()
 
-        webView = WebView(this).apply {
-            isVerticalScrollBarEnabled = false
-            isHorizontalScrollBarEnabled = false
-            overScrollMode = View.OVER_SCROLL_NEVER
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            settings.allowFileAccess = false
-            settings.allowContentAccess = false
-            settings.cacheMode = WebSettings.LOAD_DEFAULT
-            val initTheme = getSharedPreferences("vault_settings", Context.MODE_PRIVATE).getString("theme", "dark") ?: "dark"
-            setBackgroundColor(if (initTheme == "amoled" || initTheme == "light") Color.parseColor("#000000") else Color.parseColor("#090d16"))
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                try { setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false) } catch (_: Throwable) {}
-            }
-            webViewClient = object : WebViewClientCompat() {
-                override fun shouldOverrideUrlLoading(
-                    view: WebView,
-                    request: WebResourceRequest
-                ): Boolean {
-                    val host = request.url?.host ?: ""
-                    return host != "appassets.androidplatform.net"
-                }
-
-                override fun shouldInterceptRequest(
-                    view: WebView,
-                    request: WebResourceRequest
-                ): WebResourceResponse? {
-                    return assetLoader.shouldInterceptRequest(request.url)
-                }
-            }
-            webChromeClient = object : WebChromeClient() {
-                override fun onShowFileChooser(
-                    webView: WebView?,
-                    filePathCallback: ValueCallback<Array<Uri>>?,
-                    fileChooserParams: FileChooserParams?
-                ): Boolean {
-                    webFileChooserCallback?.onReceiveValue(null)
-                    webFileChooserCallback = filePathCallback
-                    return try {
-                        val intent = fileChooserParams?.createIntent() ?: Intent(Intent.ACTION_GET_CONTENT).apply {
-                            addCategory(Intent.CATEGORY_OPENABLE)
-                            type = "*/*"
-                        }
-                        webChooserLauncher.launch(intent)
-                        true
-                    } catch (_: Exception) {
-                        webFileChooserCallback = null
-                        false
-                    }
-                }
-            }
-            addJavascriptInterface(AndroidBridge(this@MainActivity), "AndroidBridge")
+        try {
+            webView = createConfiguredWebView()
+        } catch (wvErr: Throwable) {
+            showWebViewUnavailableFallback(wvErr)
+            return
         }
 
         rootContainer = FrameLayout(this).apply {
@@ -253,7 +217,10 @@ class MainActivity : AppCompatActivity() {
             .getString("theme", "dark") ?: "dark"
         applySystemBarTheme(savedTheme)
 
-        loadUiPage("conversion_vault_p1_home.html")
+        if (!handleIncomingShareIntent(intent)) {
+            loadUiPage("conversion_vault_p1_home.html")
+        }
+        rootContainer.postDelayed({ requestRequiredPermissions() }, 650L)
 
         val needsInitialHwScan = !com.conversionvault.app.hardware.HardwareProfiler.hasSavedTelemetry(applicationContext) ||
             vPrefs.getString("hw_test_json", "").isNullOrBlank() ||
@@ -400,14 +367,103 @@ class MainActivity : AppCompatActivity() {
     }
 
     fun loadUiPage(filename: String) {
+        if (!::webView.isInitialized) return
         if (filename.startsWith("plugin:")) {
+            isViewingPluginPage = true
             val cleanPlug = filename.removePrefix("plugin:").substringAfterLast('/')
                 .replace(Regex("[^a-zA-Z0-9._-]"), "_")
             webView.loadUrl("https://appassets.androidplatform.net/plugins/$cleanPlug")
             return
         }
+        isViewingPluginPage = false
         val clean = filename.substringAfterLast('/')
         webView.loadUrl("https://appassets.androidplatform.net/assets/ui/$clean")
+    }
+
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingShareIntent(intent)
+    }
+
+    private fun extractSharedUris(intent: Intent?): List<Uri> {
+        if (intent == null) return emptyList()
+        val action = intent.action ?: return emptyList()
+        if (action != Intent.ACTION_SEND && action != Intent.ACTION_SEND_MULTIPLE) return emptyList()
+        val uris = LinkedHashSet<Uri>()
+        if (action == Intent.ACTION_SEND) {
+            val single: Uri? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                intent.getParcelableExtra(Intent.EXTRA_STREAM)
+            }
+            if (single != null) uris.add(single)
+        } else {
+            val multi: ArrayList<Uri>? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM)
+            }
+            multi?.forEach { uris.add(it) }
+        }
+        val clip = intent.clipData
+        if (clip != null) {
+            for (i in 0 until clip.itemCount) {
+                clip.getItemAt(i)?.uri?.let { uris.add(it) }
+            }
+        }
+        return uris.toList()
+    }
+
+    private fun handleIncomingShareIntent(intent: Intent?): Boolean {
+        val uris = extractSharedUris(intent)
+        if (uris.isEmpty()) return false
+        val fallbackMime = intent?.type ?: ""
+        Thread {
+            try {
+                val arr = JSONArray()
+                uris.forEach { uri ->
+                    val resolved = VaultStorageManager.resolveInputPath(this@MainActivity, uri.toString())
+                    if (resolved.isNotBlank()) {
+                        val f = File(resolved)
+                        val name = VaultStorageManager.getFileNameFromUri(this@MainActivity, uri)
+                        val mime = try { contentResolver.getType(uri) } catch (_: Exception) { null } ?: fallbackMime
+                        arr.put(JSONObject().apply {
+                            put("uri", uri.toString())
+                            put("name", name)
+                            put("path", resolved)
+                            put("folder", f.parentFile?.name ?: "Shared")
+                            put("sizeBytes", if (f.exists()) f.length() else 0L)
+                            if (mime.isNotBlank()) put("mime", mime)
+                        })
+                    }
+                }
+                if (arr.length() == 0) {
+                    runOnUiThread { loadUiPage("conversion_vault_p1_home.html") }
+                    return@Thread
+                }
+                val mode = if (arr.length() == 1) "single" else "multi"
+                getSharedPreferences("vault_app_state", Context.MODE_PRIVATE).edit()
+                    .putString("cv_active_files", arr.toString())
+                    .putString("cv_active_mode", mode)
+                    .remove("cv_last_probe")
+                    .remove("cv_pending_convert_cfg")
+                    .remove("cv_reconvert_from_qh")
+                    .apply()
+                val targetPage = if (arr.length() == 1) {
+                    "conversion_vault_p2a_single.html"
+                } else {
+                    "conversion_vault_p3_batch.html"
+                }
+                runOnUiThread { loadUiPage(targetPage) }
+            } catch (_: Throwable) {
+                runOnUiThread { loadUiPage("conversion_vault_p1_home.html") }
+            }
+        }.start()
+        return true
     }
 
     fun launchPicker(mode: String, mimeFilter: String) {
@@ -475,23 +531,191 @@ class MainActivity : AppCompatActivity() {
 
     fun evalJsFromBridge(script: String) { evalJs(script) }
 
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun createConfiguredWebView(): WebView {
+        return WebView(this).apply {
+            isVerticalScrollBarEnabled = false
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            settings.cacheMode = WebSettings.LOAD_DEFAULT
+            val initTheme = getSharedPreferences("vault_settings", Context.MODE_PRIVATE).getString("theme", "dark") ?: "dark"
+            setBackgroundColor(if (initTheme == "amoled" || initTheme == "light") Color.parseColor("#000000") else Color.parseColor("#090d16"))
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                try { setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false) } catch (_: Throwable) {}
+            }
+            webViewClient = object : WebViewClientCompat() {
+                override fun shouldOverrideUrlLoading(
+                    view: WebView,
+                    request: WebResourceRequest
+                ): Boolean {
+                    val host = request.url?.host ?: ""
+                    return host != "appassets.androidplatform.net"
+                }
+
+                override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                    super.onPageStarted(view, url, favicon)
+                    isViewingPluginPage = url?.contains("/plugins/") == true
+                }
+
+                override fun shouldInterceptRequest(
+                    view: WebView,
+                    request: WebResourceRequest
+                ): WebResourceResponse? {
+                    val p = request.url?.path ?: ""
+                    if (request.isForMainFrame) {
+                        isViewingPluginPage = p.startsWith("/plugins/")
+                    }
+                    return assetLoader.shouldInterceptRequest(request.url)
+                }
+
+                override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+                    runOnUiThread {
+                        try {
+                            val lastUrl = try { view?.url } catch (_: Throwable) { null }
+                            if (::rootContainer.isInitialized && view != null) {
+                                rootContainer.removeView(view)
+                            }
+                            try { view?.destroy() } catch (_: Throwable) {}
+                            webView = createConfiguredWebView()
+                            if (::rootContainer.isInitialized) {
+                                rootContainer.addView(
+                                    webView,
+                                    FrameLayout.LayoutParams(
+                                        FrameLayout.LayoutParams.MATCH_PARENT,
+                                        FrameLayout.LayoutParams.MATCH_PARENT
+                                    )
+                                )
+                            }
+                            if (!lastUrl.isNullOrBlank() && lastUrl.startsWith("https://appassets.androidplatform.net/")) {
+                                webView.loadUrl(lastUrl)
+                            } else {
+                                loadUiPage("conversion_vault_p1_home.html")
+                            }
+                        } catch (_: Throwable) {}
+                    }
+                    return true
+                }
+            }
+            webChromeClient = object : WebChromeClient() {
+                override fun onShowFileChooser(
+                    webView: WebView?,
+                    filePathCallback: ValueCallback<Array<Uri>>?,
+                    fileChooserParams: FileChooserParams?
+                ): Boolean {
+                    webFileChooserCallback?.onReceiveValue(null)
+                    webFileChooserCallback = filePathCallback
+                    return try {
+                        val intent = fileChooserParams?.createIntent() ?: Intent(Intent.ACTION_GET_CONTENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "*/*"
+                        }
+                        webChooserLauncher.launch(intent)
+                        true
+                    } catch (_: Exception) {
+                        webFileChooserCallback = null
+                        false
+                    }
+                }
+            }
+            addJavascriptInterface(AndroidBridge(this@MainActivity), "AndroidBridge")
+        }
+    }
+
+    private fun showWebViewUnavailableFallback(err: Throwable) {
+        val tv = TextView(this).apply {
+            setBackgroundColor(Color.parseColor("#090d16"))
+            setTextColor(Color.WHITE)
+            textSize = 15f
+            gravity = Gravity.CENTER
+            val pad = (24 * resources.displayMetrics.density).toInt()
+            setPadding(pad, pad, pad, pad)
+            text = "Conversion Vault could not start Android System WebView on this device.\n\n" +
+                "Please update or enable 'Android System WebView' in Google Play Store / System Apps, then reopen the app.\n\n" +
+                "Details: ${err.javaClass.simpleName}: ${err.message ?: "WebView unavailable"}"
+        }
+        setContentView(tv)
+    }
+
     private fun evalJs(script: String) {
-        webView.post { webView.evaluateJavascript(script, null) }
+        if (!::webView.isInitialized) return
+        try {
+            webView.post {
+                try { webView.evaluateJavascript(script, null) } catch (_: Throwable) {}
+            }
+        } catch (_: Throwable) {}
     }
 
     private fun requestRequiredPermissions() {
+        if (isFinishing || isDestroyed) return
+        // Android 8.0 - 10 (API 26-29): request classic external storage permissions
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            val missing = mutableListOf<String>()
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+                missing.add(Manifest.permission.READ_EXTERNAL_STORAGE)
+            }
+            if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.Q &&
+                ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+                missing.add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            }
+            if (missing.isNotEmpty()) {
+                try { storagePermLauncher.launch(missing.toTypedArray()) } catch (_: Throwable) {}
+            }
+            return
+        }
+        // Android 13+ (API 33+): ask Notifications first, then gently offer All Files Access
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                notificationPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                try {
+                    notificationPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    return
+                } catch (_: Throwable) {}
             }
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()) {
+        scheduleAllFilesPromptIfNeeded()
+    }
+
+    private fun scheduleAllFilesPromptIfNeeded() {
+        if (permissionPromptShown || isFinishing || isDestroyed) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        val hasAllFiles = try { Environment.isExternalStorageManager() } catch (_: Throwable) { false }
+        if (hasAllFiles) return
+        permissionPromptShown = true
+        runOnUiThread {
+            if (isFinishing || isDestroyed) return@runOnUiThread
+            try {
+                AlertDialog.Builder(this)
+                    .setTitle("Allow Storage Access")
+                    .setMessage("To save exports directly to /ConversionVault/ and read local media folders, allow All Files Access. You can also tap Not Now and still pick files normally.")
+                    .setPositiveButton("Allow Access") { _, _ -> openAllFilesAccessSettingsSafely() }
+                    .setNegativeButton("Not Now", null)
+                    .show()
+            } catch (_: Throwable) {}
+        }
+    }
+
+    private fun openAllFilesAccessSettingsSafely() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             try {
                 val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
                     data = Uri.parse("package:$packageName")
                 }
                 startActivity(intent)
-            } catch (_: Exception) {}
+                return
+            } catch (_: Throwable) {}
+            try {
+                startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                return
+            } catch (_: Throwable) {}
         }
+        try {
+            val fallback = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = Uri.parse("package:$packageName")
+            }
+            startActivity(fallback)
+        } catch (_: Throwable) {}
     }
 }

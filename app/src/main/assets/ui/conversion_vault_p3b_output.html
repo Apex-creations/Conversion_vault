@@ -269,7 +269,7 @@
             </span>
             <div style="min-width:0;">
               <span class="loc-name">Vault Folder (Default)</span>
-              <span class="loc-path">/storage/emulated/0/ConversionVault/Vault_Core/</span>
+              <span class="loc-path">/storage/emulated/0/ConversionVault/Media Engine Conversion/</span>
             </div>
           </div>
           <span class="loc-check">✓</span>
@@ -350,6 +350,20 @@
           </label>
         </div>
 
+        <div class="field" style="padding-top:8px; border-top:1px solid var(--border);">
+          <label>Batch Filename Pattern <span style="font-weight:500; color:var(--muted);">(Optional)</span></label>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+            <input type="text" id="inp-name-prefix" placeholder="Prefix (e.g. Reel_)" autocomplete="off">
+            <input type="text" id="inp-name-suffix" placeholder="Suffix (e.g. _1080p)" autocomplete="off">
+          </div>
+          <select id="sel-name-num" style="margin-top:6px;">
+            <option value="none" selected>Numbering: None (Keep original name)</option>
+            <option value="suffix_num">Append Counter (_01, _02, …)</option>
+            <option value="prefix_num">Prepend Counter (01_, 02_, …)</option>
+            <option value="replace_num">Sequence Only (Prefix + 01, 02, …)</option>
+          </select>
+        </div>
+
         <div class="field" style="padding-top:0; border-top:none;">
           <label for="sel-conflict">If Same Filename Exists</label>
           <select id="sel-conflict">
@@ -385,7 +399,10 @@
       subMode: 'none',
       customSubName: 'Batch_Conversion',
       separate: true,
-      conflict: 'rename'
+      conflict: 'rename',
+      namePrefix: '',
+      nameSuffix: '',
+      nameNum: 'none'
     };
 
     function escHtml(v) {
@@ -400,7 +417,7 @@
     }
 
     function getBasePath() {
-      if (state.mode === 'vault') return (window.__cvVaultRoot || '/storage/emulated/0/ConversionVault') + '/Vault_Core/';
+      if (state.mode === 'vault') return (window.__cvVaultRoot || '/storage/emulated/0/ConversionVault') + '/Media Engine Conversion/';
       if (state.mode === 'source') return window.__cvSourceDir || 'Source Directory/';
       return state.customPath || 'Custom Folder (Not Selected)/';
     }
@@ -422,6 +439,24 @@
       const base = getBasePath();
       const sub = getSubfolderName();
       return sub ? (base + sub + '/') : base;
+    }
+
+    function formatBatchPreviewName(origName, idx, totalCount) {
+      const pre = String(state.namePrefix || '').trim().replace(/[\\/:*?"<>|]/g, '_');
+      const suf = String(state.nameSuffix || '').trim().replace(/[\\/:*?"<>|]/g, '_');
+      const mode = state.nameNum || 'none';
+      if (!pre && !suf && mode === 'none') return origName;
+      const dot = origName.lastIndexOf('.');
+      const base = dot > 0 ? origName.substring(0, dot) : origName;
+      const extPart = dot > 0 ? origName.substring(dot) : '';
+      const padW = totalCount >= 100 ? 3 : 2;
+      const num = String(idx + 1).padStart(padW, '0');
+      let outBase = base;
+      if (mode === 'replace_num') outBase = (pre || 'File_') + num + suf;
+      else if (mode === 'prefix_num') outBase = num + '_' + pre + base + suf;
+      else if (mode === 'suffix_num') outBase = pre + base + suf + '_' + num;
+      else outBase = pre + base + suf;
+      return outBase + extPart;
     }
 
     function render() {
@@ -465,7 +500,9 @@
           const fPad = sub ? 'padding-left:40px;' : 'padding-left:24px;';
           shown.forEach((it, fIdx) => {
             const isLastF = fIdx === shown.length - 1 && list.length <= 3;
-            bodyHtml += `<div class="tree-line" style="${fPad}">${isLastF ? '└──' : '├──'} <span>${escHtml(it.outName)}</span> <span class="ext-pill">.${escHtml(it.ext)}</span></div>`;
+            const globalIdx = items.indexOf(it);
+            const dispName = formatBatchPreviewName(it.outName, globalIdx >= 0 ? globalIdx : fIdx, items.length);
+            bodyHtml += `<div class="tree-line" style="${fPad}">${isLastF ? '└──' : '├──'} <span>${escHtml(dispName)}</span> <span class="ext-pill">.${escHtml(it.ext)}</span></div>`;
           });
           if (list.length > 3) {
             bodyHtml += `<div class="tree-line" style="${fPad}">└── +${list.length - 3} more file${list.length - 3 === 1 ? '' : 's'}</div>`;
@@ -475,7 +512,8 @@
         const shown = items.slice(0, 5);
         shown.forEach((it, idx) => {
           const isLast = idx === shown.length - 1 && items.length <= 5;
-          bodyHtml += `<div class="tree-line" style="${pad}">${isLast ? '└──' : '├──'} <span>${escHtml(it.outName)}</span> <span class="ext-pill">.${escHtml(it.ext)}</span></div>`;
+          const dispName = formatBatchPreviewName(it.outName, idx, items.length);
+          bodyHtml += `<div class="tree-line" style="${pad}">${isLast ? '└──' : '├──'} <span>${escHtml(dispName)}</span> <span class="ext-pill">.${escHtml(it.ext)}</span></div>`;
         });
         if (items.length > 5) {
           bodyHtml += `<div class="tree-line" style="${pad}">└── +${items.length - 5} more file${items.length - 5 === 1 ? '' : 's'}</div>`;
@@ -534,6 +572,21 @@
 
     document.getElementById('chk-separate').addEventListener('change', function() {
       state.separate = this.checked;
+      render();
+    });
+
+    document.getElementById('inp-name-prefix')?.addEventListener('input', function() {
+      state.namePrefix = this.value;
+      render();
+    });
+
+    document.getElementById('inp-name-suffix')?.addEventListener('input', function() {
+      state.nameSuffix = this.value;
+      render();
+    });
+
+    document.getElementById('sel-name-num')?.addEventListener('change', function() {
+      state.nameNum = this.value;
       render();
     });
 

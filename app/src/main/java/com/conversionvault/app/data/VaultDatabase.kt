@@ -6,7 +6,7 @@ import androidx.room.*
 @Entity(tableName = "jobs")
 data class JobEntity(
     @PrimaryKey val id: String,
-    val module: String,          // Vault_Core, Metadata_Modifier, Target_Compressor, Audio_Extract_Mute, Trim_GIF, Thumbnail_Capturer, Integrity_Check
+    val module: String,          // Media Engine Conversion, Metadata_Modifier, Target_Compressor, Audio_Extract_Mute, Trim_GIF, Thumbnail_Capturer, Integrity_Check
     val mediaType: String,       // Video, Audio, Image, Mixed
     val inputPath: String,
     val outputPath: String,

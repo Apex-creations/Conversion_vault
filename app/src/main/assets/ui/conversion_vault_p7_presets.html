@@ -631,7 +631,7 @@
     <div class="modal-sheet">
       <div class="modal-head">
         <div class="modal-title" id="m-title">Create New Preset</div>
-        <div style="display:flex; align-items:center; gap:6px;"><button type="button" class="btn-hint-toggle" data-toggle-hints="1">ⓘ Hints: ON</button><button type="button" id="btn-m-close" class="modal-close">×</button></div>
+        <div style="display:flex; align-items:center; gap:6px;"><button type="button" id="btn-m-close" class="modal-close">×</button></div>
       </div>
       <div class="modal-body">
         <div id="m-import-json-box" style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 10px; background:var(--card-elev); border:1px dashed var(--border-strong); border-radius:8px;">
@@ -950,7 +950,7 @@
           codec: validCodecs.includes(cfg.codec) ? cfg.codec : 'libx264',
           crf: (cfg.crf !== undefined && !isNaN(parseInt(cfg.crf, 10))) ? Math.max(0, Math.min(34, parseInt(cfg.crf, 10))) : 18,
           res: resolvedRes,
-          fps: validFps.includes(parsedFps) ? parsedFps : 60,
+          fps: validFps.includes(parsedFps) ? parsedFps : 30,
           pixfmt: validPix.includes(cfg.pixfmt) ? cfg.pixfmt : 'yuv420p',
           dur: 3,
           audio: validAud.includes(cfg.audioCodec) ? cfg.audioCodec : 'aac',
@@ -961,7 +961,7 @@
           gop: cfg.gop ? String(cfg.gop) : 'auto',
           bframes: (cfg.bframes !== undefined && cfg.bframes !== '') ? String(cfg.bframes) : 'auto',
           refs: (cfg.refs !== undefined && cfg.refs !== '') ? String(cfg.refs) : 'auto',
-          fpsMode: cfg.fpsMode || 'cfr',
+          fpsMode: cfg.fpsMode || 'auto',
           orient: cfg.orient || 'keep',
           colorSpace: cfg.colorSpace || 'auto',
           codecTag: cfg.codecTag || 'auto',
@@ -1001,16 +1001,16 @@
 
     const DEF_CFG = {
       video: {
-        container: 'mp4', codec: 'libx264', rcMode: 'crf_cap', crf: 18, maxrate: 12,
-        preset: 'slower', gop: 'auto', bframes: 2, fps: '60', fpsMode: 'cfr', scale: 'original', aspect: 'source', fitMode: 'crop', orient: 'keep', scaleRule: 'adaptive', resizePolicy: 'both', pixfmt: 'yuv420p',
+        container: 'mp4', codec: 'libx264', profile: 'auto', level: 'auto', rcMode: 'crf_only', crf: 22, maxrate: 12,
+        preset: 'fast', gop: 'auto', bframes: 2, fps: 'original', fpsMode: 'auto', scale: 'original', aspect: 'source', fitMode: 'crop', orient: 'keep', scaleRule: 'adaptive', resizePolicy: 'both', pixfmt: 'yuv420p',
         audioCodec: 'aac', audioBr: '192k', audioAr: '48000', audioCh: 'stereo', audioNorm: 'none',
-        subMode: 'strip', meta: 'deep', tune: 'none', vfilter: 'none', speed: '1.0', trimStart: '00:00:00', trimEnd: 'End', audioGain: '0dB', faststart: 'faststart'
+        subMode: 'strip', meta: 'wipe', tune: 'none', vfilter: 'none', speed: '1.0', trimStart: '00:00:00', trimEnd: 'End', audioGain: '0dB', faststart: 'faststart'
       },
       audio: {
-        fmt: 'opus', br: '192k', ar: '48000', bitDepth: 'auto', channels: 'stereo', af: 'none', meta: 'wipe'
+        fmt: 'm4a', br: '192k', ar: '48000', bitDepth: 'auto', channels: 'stereo', af: 'none', meta: 'wipe'
       },
       image: {
-        fmt: 'webp', qual: 85, scale: 'original', orient: 'auto', colorSpace: 'srgb_444', meta: 'wipe'
+        fmt: 'jpg', qual: 88, scale: 'original', orient: 'auto', colorSpace: 'srgb_444', meta: 'wipe'
       }
     };
 
@@ -1083,7 +1083,8 @@
           : (cfg.orient !== 'keep' ? ' · Rot:' + cfg.orient : '');
         const lutLbl = resolvePresetLutLabel(cfg.lut);
         const lutStr = lutLbl ? ((String(cfg.lut).endsWith('.cvgrade') ? ' · CV Grade:' : ' · LUT:') + lutLbl) : '';
-        return `.${cfg.container} · ${cfg.codec.replace('lib', '')} · ${fpsStr} · CRF ${cfg.crf} · ${audStr}${frameStr}${lutStr} · Sub:${cfg.subMode}`;
+        const stabStr = cfg.stabEnabled ? (cfg.stabTripod ? ' · Stab(Tripod)' : ' · Stab') : '';
+        return `.${cfg.container} · ${cfg.codec.replace('lib', '')} · ${fpsStr} · CRF ${cfg.crf} · ${audStr}${frameStr}${lutStr}${stabStr} · Sub:${cfg.subMode}`;
       }
       if (cat === 'audio') {
         const loss = ['flac', 'wav'].includes(cfg.fmt);
@@ -1199,8 +1200,8 @@
           </div>
         <div class="field"><label class="lbl-row"><span>Frame Timing (CFR/VFR)</span><button type="button" class="i-btn" data-info="Frame Timing (CFR/VFR)" aria-label="Info about Frame Timing">i</button></label>
           <select data-mc="fpsMode">
-            <option value="cfr" ${(draft.fpsMode || 'cfr') === 'cfr' ? 'selected' : ''}>CFR Constant (Default)</option>
-            <option value="auto" ${draft.fpsMode === 'auto' ? 'selected' : ''}>Auto (Keep Source)</option>
+            <option value="auto" ${(draft.fpsMode || 'auto') === 'auto' ? 'selected' : ''}>Auto · Keep Source (Default)</option>
+            <option value="cfr" ${draft.fpsMode === 'cfr' ? 'selected' : ''}>CFR Constant</option>
             <option value="vfr" ${draft.fpsMode === 'vfr' ? 'selected' : ''}>VFR Variable (Screen Recs)</option>
             <option value="passthrough" ${draft.fpsMode === 'passthrough' ? 'selected' : ''}>Passthrough (Original PTS)</option>
           </select>
@@ -1307,6 +1308,135 @@
           </div>
           </div>
         </details>
+
+        <div class="field full" style="margin-top:4px; padding:10px 12px; border-radius:11px; border:1px solid ${draft.stabEnabled ? 'rgba(16,185,129,0.55)' : 'var(--border)'}; background:${draft.stabEnabled ? 'rgba(16,185,129,0.06)' : 'var(--surface2, var(--surface))'};">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
+            <div style="display:flex; align-items:center; gap:6px; min-width:0;">
+              <span style="font-size:12px; font-weight:800; color:var(--text);">Video Stabilization (vid.stab)</span>
+              <button type="button" class="i-btn" data-info="Video Stabilization" aria-label="Info about Video Stabilization">i</button>
+            </div>
+            <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer; font-size:11px; font-weight:800; color:${draft.stabEnabled ? 'var(--emerald)' : 'var(--muted)'};">
+              <input type="checkbox" data-mc="stabEnabled" ${draft.stabEnabled ? 'checked' : ''} style="width:17px; height:17px; accent-color:var(--emerald); cursor:pointer;">
+              <span>${draft.stabEnabled ? 'ON (2-Pass)' : 'OFF'}</span>
+            </label>
+          </div>
+          ${draft.stabEnabled ? `
+          <div style="margin-top:10px; padding-top:10px; border-top:1px solid var(--border); display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+            <div class="field full" style="margin:0;">
+              <div style="font-size:10.5px; font-weight:800; text-transform:uppercase; letter-spacing:0.5px; color:var(--emerald);">Pass 1 &amp; Core Stabilization</div>
+            </div>
+            <div class="field" style="margin:0;">
+              <label class="lbl-row"><span>Shakiness</span><span class="lbl-right"><span class="field-val-pill">${draft.stabShakiness != null ? draft.stabShakiness : 5}/10</span><button type="button" class="i-btn" data-info="Stab Shakiness" aria-label="Info about Shakiness">i</button></span></label>
+              <input type="range" min="1" max="10" step="1" value="${draft.stabShakiness != null ? draft.stabShakiness : 5}" data-mc="stabShakiness">
+            </div>
+            <div class="field" style="margin:0;">
+              <label class="lbl-row"><span>Smoothing</span><span class="lbl-right"><span class="field-val-pill">${draft.stabSmoothing != null ? draft.stabSmoothing : 15} fr</span><button type="button" class="i-btn" data-info="Stab Smoothing" aria-label="Info about Smoothing">i</button></span></label>
+              <input type="range" min="0" max="60" step="1" value="${draft.stabSmoothing != null ? draft.stabSmoothing : 15}" data-mc="stabSmoothing">
+            </div>
+            <div class="field full" style="margin:0;">
+              <label class="lbl-row"><span>Auto Zoom Mode (optzoom)</span><button type="button" class="i-btn" data-info="Stab Auto Zoom" aria-label="Info about Auto Zoom Mode">i</button></label>
+              <select data-mc="stabOptZoom">
+                <option value="2" ${String(draft.stabOptZoom != null ? draft.stabOptZoom : '2') === '2' ? 'selected' : ''}>Adaptive Zoom (Dynamic per scene — Recommended)</option>
+                <option value="1" ${String(draft.stabOptZoom) === '1' ? 'selected' : ''}>Static Optimal Zoom (Fixed crop for whole clip)</option>
+                <option value="0" ${String(draft.stabOptZoom) === '0' ? 'selected' : ''}>Off (No Auto-Zoom)</option>
+              </select>
+            </div>
+            <div class="field" style="margin:0; display:flex; align-items:center; justify-content:space-between; gap:6px; padding:7px 9px; border-radius:8px; border:1px solid var(--border); background:var(--surface);">
+              <span style="display:inline-flex; align-items:center; gap:5px; font-size:11px; font-weight:700; color:var(--text);">Tripod Mode <button type="button" class="i-btn" data-info="Stab Tripod Mode" aria-label="Info about Tripod Mode">i</button></span>
+              <input type="checkbox" data-mc="stabTripod" ${draft.stabTripod ? 'checked' : ''} style="width:16px; height:16px; accent-color:var(--emerald); cursor:pointer;">
+            </div>
+            <div class="field" style="margin:0; display:flex; align-items:center; justify-content:space-between; gap:6px; padding:7px 9px; border-radius:8px; border:1px solid var(--border); background:var(--surface);">
+              <span style="display:inline-flex; align-items:center; gap:5px; font-size:11px; font-weight:700; color:var(--text);">Post Sharpen <button type="button" class="i-btn" data-info="Stab Post Sharpen" aria-label="Info about Post Sharpen">i</button></span>
+              <input type="checkbox" data-mc="stabSharpen" ${draft.stabSharpen !== false ? 'checked' : ''} style="width:16px; height:16px; accent-color:var(--emerald); cursor:pointer;">
+            </div>
+
+            <div class="field full" style="margin:2px 0 0 0;">
+              <details class="cv-adv-group" ${window._cvStabAdvOpen ? 'open' : ''} ontoggle="window._cvStabAdvOpen = this.open">
+                <summary>
+                  <span>Advanced Full Control (Pass 1 &amp; Pass 2)</span>
+                  <span style="font-size:10px; color:var(--muted);">Precision</span>
+                </summary>
+                <div class="cv-adv-grid">
+                  <div class="field">
+                    <label class="lbl-row"><span>Accuracy</span><span class="lbl-right"><span class="field-val-pill">${draft.stabAccuracy != null ? draft.stabAccuracy : 12}/15</span><button type="button" class="i-btn" data-info="Stab Accuracy" aria-label="Info about Accuracy">i</button></span></label>
+                    <input type="range" min="1" max="15" step="1" value="${draft.stabAccuracy != null ? draft.stabAccuracy : 12}" data-mc="stabAccuracy">
+                  </div>
+                  <div class="field">
+                    <label class="lbl-row"><span>Step Size</span><span class="lbl-right"><span class="field-val-pill">${draft.stabStepSize != null ? draft.stabStepSize : 6} px</span><button type="button" class="i-btn" data-info="Stab Step Size" aria-label="Info about Step Size">i</button></span></label>
+                    <input type="range" min="1" max="32" step="1" value="${draft.stabStepSize != null ? draft.stabStepSize : 6}" data-mc="stabStepSize">
+                  </div>
+                  <div class="field">
+                    <label class="lbl-row"><span>Min Contrast</span><button type="button" class="i-btn" data-info="Stab Min Contrast" aria-label="Info about Min Contrast">i</button></label>
+                    <select data-mc="stabMinContrast">
+                      <option value="0.1" ${String(draft.stabMinContrast) === '0.1' ? 'selected' : ''}>0.10 (Low-Light / Foggy)</option>
+                      <option value="0.2" ${String(draft.stabMinContrast) === '0.2' ? 'selected' : ''}>0.20 (Soft Scenes)</option>
+                      <option value="0.3" ${String(draft.stabMinContrast || '0.3') === '0.3' ? 'selected' : ''}>0.30 (Default Balanced)</option>
+                      <option value="0.5" ${String(draft.stabMinContrast) === '0.5' ? 'selected' : ''}>0.50 (High Contrast Only)</option>
+                      <option value="0.7" ${String(draft.stabMinContrast) === '0.7' ? 'selected' : ''}>0.70 (Strict Edges)</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label class="lbl-row"><span>Smoothing Algo</span><button type="button" class="i-btn" data-info="Stab Smoothing Algo" aria-label="Info about Smoothing Algorithm">i</button></label>
+                    <select data-mc="stabOptAlgo">
+                      <option value="gauss" ${(draft.stabOptAlgo || 'gauss') === 'gauss' ? 'selected' : ''}>Gaussian (Cinematic)</option>
+                      <option value="avg" ${draft.stabOptAlgo === 'avg' ? 'selected' : ''}>Moving Average</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label class="lbl-row"><span>Manual Zoom</span><span class="lbl-right"><span class="field-val-pill">${(draft.stabZoom || 0) > 0 ? '+' : ''}${draft.stabZoom || 0}%</span><button type="button" class="i-btn" data-info="Stab Manual Zoom" aria-label="Info about Manual Zoom">i</button></span></label>
+                    <input type="range" min="-10" max="20" step="1" value="${draft.stabZoom != null ? draft.stabZoom : 0}" data-mc="stabZoom">
+                  </div>
+                  <div class="field">
+                    <label class="lbl-row"><span>Zoom Speed</span><button type="button" class="i-btn" data-info="Stab Zoom Speed" aria-label="Info about Zoom Speed">i</button></label>
+                    <select data-mc="stabZoomSpeed">
+                      <option value="0.1" ${String(draft.stabZoomSpeed) === '0.1' ? 'selected' : ''}>0.10%/fr (Ultra Slow)</option>
+                      <option value="0.25" ${String(draft.stabZoomSpeed || '0.25') === '0.25' ? 'selected' : ''}>0.25%/fr (Natural Default)</option>
+                      <option value="0.5" ${String(draft.stabZoomSpeed) === '0.5' ? 'selected' : ''}>0.50%/fr (Responsive)</option>
+                      <option value="1.0" ${String(draft.stabZoomSpeed) === '1.0' ? 'selected' : ''}>1.00%/fr (Fast)</option>
+                      <option value="2.0" ${String(draft.stabZoomSpeed) === '2.0' ? 'selected' : ''}>2.00%/fr (Snappy)</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label class="lbl-row"><span>Border Fill (crop)</span><button type="button" class="i-btn" data-info="Stab Border Fill" aria-label="Info about Border Fill">i</button></label>
+                    <select data-mc="stabCrop">
+                      <option value="keep" ${(draft.stabCrop || 'keep') === 'keep' ? 'selected' : ''}>Keep Border Pixels</option>
+                      <option value="black" ${draft.stabCrop === 'black' ? 'selected' : ''}>Black Edge Fill</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label class="lbl-row"><span>Interpolation</span><button type="button" class="i-btn" data-info="Stab Interpolation" aria-label="Info about Interpolation">i</button></label>
+                    <select data-mc="stabInterpol">
+                      <option value="bicubic" ${draft.stabInterpol === 'bicubic' ? 'selected' : ''}>Bicubic (Sharpest)</option>
+                      <option value="bilinear" ${(draft.stabInterpol || 'bilinear') === 'bilinear' ? 'selected' : ''}>Bilinear (Balanced Default)</option>
+                      <option value="linear" ${draft.stabInterpol === 'linear' ? 'selected' : ''}>Linear (Fast)</option>
+                      <option value="no" ${draft.stabInterpol === 'no' ? 'selected' : ''}>Nearest / None (Fastest)</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label class="lbl-row"><span>Max Shift (px)</span><button type="button" class="i-btn" data-info="Stab Max Shift" aria-label="Info about Max Shift">i</button></label>
+                    <select data-mc="stabMaxShift">
+                      <option value="-1" ${String(draft.stabMaxShift || '-1') === '-1' ? 'selected' : ''}>Auto (Unlimited)</option>
+                      <option value="30" ${String(draft.stabMaxShift) === '30' ? 'selected' : ''}>30 px (Subtle)</option>
+                      <option value="60" ${String(draft.stabMaxShift) === '60' ? 'selected' : ''}>60 px (Moderate)</option>
+                      <option value="100" ${String(draft.stabMaxShift) === '100' ? 'selected' : ''}>100 px (Wide)</option>
+                      <option value="160" ${String(draft.stabMaxShift) === '160' ? 'selected' : ''}>160 px (Heavy Shake)</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label class="lbl-row"><span>Max Angle</span><button type="button" class="i-btn" data-info="Stab Max Angle" aria-label="Info about Max Angle">i</button></label>
+                    <select data-mc="stabMaxAngle">
+                      <option value="-1" ${String(draft.stabMaxAngle || '-1') === '-1' ? 'selected' : ''}>Auto (Unlimited)</option>
+                      <option value="0.05" ${String(draft.stabMaxAngle) === '0.05' ? 'selected' : ''}>~3° (0.05 rad)</option>
+                      <option value="0.10" ${String(draft.stabMaxAngle) === '0.10' ? 'selected' : ''}>~6° (0.10 rad)</option>
+                      <option value="0.20" ${String(draft.stabMaxAngle) === '0.20' ? 'selected' : ''}>~11° (0.20 rad)</option>
+                      <option value="0.35" ${String(draft.stabMaxAngle) === '0.35' ? 'selected' : ''}>~20° (0.35 rad)</option>
+                    </select>
+                  </div>
+                </div>
+              </details>
+            </div>
+          </div>` : ''}
+        </div>
 
         <div class="adv-sec-lbl sec-audio"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg><span>Audio Track Controls</span></div>
           <div class="field"><label class="lbl-row"><span>Audio Codec (-c:a)</span><button type="button" class="i-btn" data-info="Audio Codec (-c:a)" aria-label="Info about Audio Codec (-c:a)">i</button></label>
@@ -1640,7 +1770,7 @@
       const t = e.target;
       if (t.matches('[data-mc]')) {
         const k = t.getAttribute('data-mc');
-        const val = t.type === 'range' ? parseInt(t.value, 10) : t.value;
+        const val = (t.type === 'checkbox') ? !!t.checked : (t.type === 'range' ? parseInt(t.value, 10) : t.value);
         modalCfg.draft[k] = val;
         if (t.type === 'range') {
           const fld = t.closest('.field');
@@ -1650,6 +1780,11 @@
             else if (k === 'maxrate') fv.textContent = val + ' Mbps';
             else if (k === 'qual') fv.textContent = val + '%';
             else if (k === 'brightness') fv.textContent = (val > 0 ? '+' : '') + val + '%';
+            else if (k === 'stabShakiness') fv.textContent = val + '/10';
+            else if (k === 'stabSmoothing') fv.textContent = val + ' fr';
+            else if (k === 'stabAccuracy') fv.textContent = val + '/15';
+            else if (k === 'stabStepSize') fv.textContent = val + ' px';
+            else if (k === 'stabZoom') fv.textContent = (val > 0 ? '+' : '') + val + '%';
             else fv.textContent = String(val);
           }
           const barsEl = document.getElementById('m-status-bars');
@@ -2111,6 +2246,22 @@
       'B-Frames (-bf)': '• 0: Zero decode lag in video editors.\n• 2–3: Better compression efficiency.\n• 4: Maximum compression (slightly slower decode).\n★ Best choice: 2 for sharing; 0 for editing.',
       'Pixel Fmt & Color': '• yuv420p (8-bit): Plays on 99% of phones & apps.\n• yuv420p10le (10-bit): Keeps HDR/LOG gradients (use with HEVC, avoid with H.264 on MediaTek).\n• HDR -> SDR Tone Map: Fixes washed-out HDR colors for normal screens.\n★ Best choice: yuv420p for universal sharing.',
       'Encoder Tune (-tune)': '• Default: General purpose.\n• Film: Live-action video detail.\n• Grain: Preserves night/paint grain texture.\n• Animation: Clean flat gradients/CGI.\n• Fast Decode: Easier playback on weak phones.\n★ Best choice: Default or Film (Grain for night car clips).',
+      'Video Stabilization': '2-pass FFmpeg vid.stab stabilization (Video only).\n• Pass 1 analyzes camera motion vectors into a temporary cache file.\n• Pass 2 smooths shake and deletes the temporary file automatically.\n• Ignored if Video Codec is set to Stream Copy.',
+      'Stab Shakiness': 'Pass 1 shake sensitivity (1–10).\n• 1–3: Minor handheld jitter or tripod micro-shake.\n• 4–6: Normal walking/handheld footage (Default: 5).\n• 7–10: Heavy running, car mounts, or fast action.',
+      'Stab Smoothing': 'Pass 2 temporal smoothing window in frames (0–60).\n• 5–10: Snappy, preserves intentional pans.\n• 15–25: Balanced gimbal-like smoothness (Default: 15).\n• 30–60: Ultra-smooth cinematic glide (requires more zoom/crop).',
+      'Stab Auto Zoom': 'Controls how borders are cropped to hide shake edges.\n• Adaptive (2): Zooms in only during shaky moments, zooms back out on steady parts.\n• Static (1): Applies one fixed zoom level across the entire clip.\n• Off (0): No auto-zoom (use Manual Zoom or Border Fill).',
+      'Stab Tripod Mode': 'Locks the frame to the first reference frame so a handheld static shot looks like it was filmed on a tripod. Best for stationary subjects (avoid during walking pans).',
+      'Stab Post Sharpen': 'Applies a light unsharp filter (5:5:0.8:3:3:0.4) right after stabilization. Recommended by vid.stab authors to restore crispness after sub-pixel frame warping.',
+      'Stab Accuracy': 'Pass 1 tracking precision (1–15).\n• Higher values (12–15) track complex scenes much more accurately but take longer to analyze.\n• Lower values (6–9) analyze faster on long clips.',
+      'Stab Step Size': 'Pass 1 pixel search grid spacing (1–32 px).\n• Smaller (2–6 px): Detects finer motion detail (Default: 6).\n• Larger (10–20 px): Faster Pass 1 on 4K footage.',
+      'Stab Min Contrast': 'Pass 1 minimum local contrast threshold (0.1–0.7).\n• Ignores flat low-contrast areas (plain sky, dark walls) so tracking locks onto real edges instead of noise. Lower to 0.1–0.2 for dim night footage.',
+      'Stab Smoothing Algo': 'Pass 2 camera-path smoothing curve.\n• Gaussian: Natural, cinematic acceleration/deceleration (Recommended).\n• Moving Average: Simple uniform frame average.',
+      'Stab Manual Zoom': 'Extra manual zoom adjustment (-10% to +20%) applied on top of Auto Zoom. Positive values zoom in further to hide edges; negative zooms out.',
+      'Stab Zoom Speed': 'Controls how quickly Adaptive Zoom (optzoom=2) zooms in and out per frame. Lower values (0.1–0.25%/fr) feel invisible and natural.',
+      'Stab Border Fill': 'What happens if a frame shifts past the zoomed area.\n• Keep Border Pixels: Fills edges using border pixels from neighboring frames.\n• Black Edge Fill: Leaves clean black borders.',
+      'Stab Interpolation': 'Pixel resampling filter used during Pass 2 frame rotation/shifting.\n• Bicubic: Sharpest detail (slightly slower).\n• Bilinear: Best speed/quality balance (Default).\n• Linear / None: Fastest preview quality.',
+      'Stab Max Shift': 'Caps maximum horizontal/vertical shift in pixels per frame. Prevents extreme cropping during sudden whip-pans. Auto (-1) leaves it uncapped.',
+      'Stab Max Angle': 'Caps maximum rotational correction in radians (~3° to ~20°). Prevents Dutch-angle tilt artifacts on fast turns. Auto (-1) leaves it uncapped.',
       'Denoise / Sharpen': '• None: Untouched pixels.\n• HQDN3D Denoise: Cleans dark/night ISO noise.\n• Unsharp Crisp: Subtle edge sharpening.\n• Yadif: Fixes old interlaced TV lines.\n★ Best choice: None (or HQDN3D on grainy night footage).',
       'Playback Speed': '• 1.0x: Normal speed.\n• 0.5x: Smooth half-speed slow-mo.\n• 1.25x–2.0x: Speed-up / timelapse (adjusts audio pitch/tempo).\n★ Best choice: 1.0x unless making a speed-ramp.',
       'Audio Codec (-c:a)': '• AAC-LC: Universal across all phones & social apps.\n• Opus: Best quality at low bitrates (128k–192k).\n• FLAC: 100% lossless audio.\n• Copy: Keeps original audio untouched.\n• Mute (-an): Strips audio completely.\n★ Best choice: AAC-LC for MP4; Opus or FLAC for MKV.',
@@ -2160,16 +2311,7 @@
     document.getElementById('info-pop-modal').addEventListener('click', (e) => {
       if (e.target.id === 'info-pop-modal') document.getElementById('info-pop-modal').classList.add('hidden');
     });
-    document.addEventListener('click', (e) => {
-      const ht = e.target.closest('[data-toggle-hints]');
-      if (ht) {
-        const hiddenNow = document.body.classList.toggle('hide-hints');
-        document.querySelectorAll('[data-toggle-hints]').forEach(b => {
-          b.textContent = hiddenNow ? 'ⓘ Hints: OFF' : 'ⓘ Hints: ON';
-          b.classList.toggle('is-off', hiddenNow);
-        });
-      }
-    });
+
   </script>
   <script>
 
@@ -2245,7 +2387,7 @@
         </div>
       </div>
       <div class="modal-body" id="lut-lib-body" style="display:flex; flex-direction:column; gap:10px;">
-        <div style="font-size:11.5px; color:var(--muted);">Synced across Single File, Batch, Presets &amp; CV Grade Studio. Long-press any saved grade to select multiple.</div>
+        <div style="font-size:11.5px; color:var(--muted);">Synced across Single File, Batch, Presets &amp; Color Lab. Long-press any saved grade to select multiple.</div>
         <div id="lut-lp-bar" class="hidden" style="display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap; padding:7px 9px; background:var(--input); border:1px solid var(--emerald); border-radius:9px;">
           <div style="display:flex; align-items:center; gap:7px;">
             <button type="button" id="btn-lut-lp-all" class="lut-act-btn">Select All</button>
@@ -2434,7 +2576,7 @@
         renderGroup('Saved Color Grades', custom);
         renderGroup('Built-in Log → Rec.709', built);
         if (!custom.length) {
-          html = '<div style="font-size:11.5px; color:var(--muted); padding:8px 10px; border:1px dashed var(--border-strong); border-radius:8px;">No saved color grades yet. Tap <strong>+ Import</strong> above or create one in CV Grade Studio.</div>' + html;
+          html = '<div style="font-size:11.5px; color:var(--muted); padding:8px 10px; border:1px dashed var(--border-strong); border-radius:8px;">No saved color grades yet. Tap <strong>+ Import</strong> above or create one in Color Lab.</div>' + html;
         }
         listEl.innerHTML = html;
         syncLpBar(custom.length);

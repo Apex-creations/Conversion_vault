@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5">
-  <title>Conversion Vault · Vault Core — Step 1: Source Selection</title>
+  <title>Conversion Vault · Media Engine — Step 1: Source Selection</title>
   <style>
     :root {
       /* Red Bull Racing Dark Mode (shadcn/ui precision tokens) */
@@ -474,6 +474,73 @@
       font-size: 10px; font-weight: 700; cursor: pointer;
     }
 
+
+    /* Compact Active-Selection State: Selected files rise to top, source pickers shrink to a 3-button "+ Add More" bar */
+    @keyframes pickPulse {
+      0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.45); }
+      70% { box-shadow: 0 0 0 10px rgba(16, 185, 129, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+    }
+    .content.has-selection #intro-box,
+    .content.has-selection #support-note-wrap {
+      display: none !important;
+    }
+    .content.has-selection #picked-box {
+      border-color: rgba(16, 185, 129, 0.55);
+      background: linear-gradient(180deg, rgba(16, 185, 129, 0.08) 0%, var(--surface) 44%);
+    }
+    #picked-box.just-added {
+      animation: pickPulse 0.75s ease-out;
+    }
+    .content.has-selection .select-stack {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .content.has-selection .select-card {
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 10px 6px;
+      gap: 6px;
+      border-style: dashed;
+      border-radius: 10px;
+    }
+    .content.has-selection .select-left {
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+    .content.has-selection .select-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+    }
+    .content.has-selection .select-icon svg {
+      width: 16px;
+      height: 16px;
+    }
+    .content.has-selection .select-title {
+      font-size: 11.5px;
+      font-weight: 700;
+      margin-bottom: 0;
+      line-height: 1.2;
+    }
+    .content.has-selection .select-title::before {
+      content: '+ ';
+      color: var(--crimson);
+      font-weight: 800;
+    }
+    .content.has-selection .select-desc,
+    .content.has-selection .go-chip {
+      display: none;
+    }
+    .cta-status.is-ready {
+      color: var(--emerald);
+      font-weight: 700;
+    }
+
     .hidden { display: none !important; }
     .toast {
       position: fixed;
@@ -538,13 +605,13 @@
           </svg>
         </button>
         <div>
-          <div class="page-title">Vault Core</div>
+          <div class="page-title">Media Engine</div>
           <div class="page-step-sub">STEP 1 · SELECT MEDIA SOURCE</div>
         </div>
       </div>
     </header>
 
-    <main class="content">
+    <main class="content" id="p2-main">
       <!-- Active Workflow Banner (shown only in ?mode=workflow) -->
       <section class="wf-active-banner hidden" id="active-workflow-banner">
         <div class="wf-active-head">
@@ -562,8 +629,44 @@
         <button type="button" id="btn-clear-pending-preset" style="padding:5px 9px; border-radius:6px; border:1px solid var(--border-strong); background:var(--card); color:var(--text); font-family:var(--mono); font-size:10px; font-weight:700; cursor:pointer; flex-shrink:0;">✕ Clear</button>
       </div>
       <div id="pending-preset-warn" class="hidden" role="alert" style="background:rgba(219,10,64,0.14); border:1px solid rgba(219,10,64,0.6); border-radius:9px; padding:9px 12px; font-size:12px; font-weight:700; color:#fecdd3; line-height:1.4;"></div>
+      <!-- Live Selection Summary (Reveals immediately after picking) -->
+      <section class="picked-summary hidden" id="picked-box" aria-label="Selected Media Summary">
+        <div class="picked-head">
+          <span class="picked-badge" id="picked-badge">Ready</span>
+          <div style="display:flex; align-items:center; gap:8px;">
+            <button type="button" id="btn-pick-search-toggle" aria-label="Search queued files" title="Search queued files" style="width:28px; height:28px; border-radius:7px; border:1px solid var(--border); background:var(--surface); color:var(--text); display:inline-flex; align-items:center; justify-content:center; cursor:pointer;">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            </button>
+            <button type="button" id="btn-clear-pick" class="ghost-link" style="font-size:11px;">Clear</button>
+          </div>
+        </div>
+        <div class="picked-name" id="picked-name">—</div>
+        <div class="picked-meta" id="picked-meta">—</div>
+        <div class="bucket-pills hidden" id="picked-buckets">
+          <div class="bpill" id="bpill-video"><span class="bpill-k">Videos</span><span class="bpill-v c-blue" id="cnt-v">0</span></div>
+          <div class="bpill" id="bpill-audio"><span class="bpill-k">Audios</span><span class="bpill-v c-emerald" id="cnt-a">0</span></div>
+          <div class="bpill" id="bpill-image"><span class="bpill-k">Images</span><span class="bpill-v c-gold" id="cnt-i">0</span></div>
+        </div>
+        <div id="picked-sort-row" class="hidden" style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:10px; padding-top:8px; border-top:1px solid var(--border);">
+          <span style="font-size:10.5px; font-weight:700; color:var(--muted); text-transform:uppercase;">Sort Dropped Files</span>
+          <select id="sel-pick-sort" style="padding:5px 8px; border-radius:7px; background:var(--surface); color:var(--text); border:1px solid var(--border); font-size:11.5px; font-weight:600;">
+            <option value="added" selected>Added Order</option>
+            <option value="name_asc">Name (A → Z)</option>
+            <option value="name_desc">Name (Z → A)</option>
+            <option value="size_desc">Size (Largest)</option>
+            <option value="size_asc">Size (Smallest)</option>
+          </select>
+        </div>
+                <div id="picked-search-wrap" class="hidden" style="position:relative; display:flex; align-items:center; margin-top:8px;">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="position:absolute; left:10px; pointer-events:none;"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input type="search" id="inp-pick-search" placeholder="Search queued files..." autocomplete="off" style="width:100%; padding:7px 30px 7px 30px; border-radius:8px; border:1px solid var(--border); background:var(--surface); color:var(--text); font-size:12px; outline:none;">
+          <button type="button" id="btn-pick-search-clear" class="hidden" aria-label="Clear search" style="position:absolute; right:7px; border:none; background:var(--card); color:var(--muted); width:20px; height:20px; border-radius:50%; font-size:12px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; justify-content:center;">×</button>
+        </div>
+        <div id="picked-files-list" style="display:flex; flex-direction:column; gap:6px; margin-top:8px;"></div>
+      </section>
+
       <!-- Subtle, Optional Intro Note (Visually muted & dismissible so it never blocks the action) -->
-      <aside class="intro-note" id="intro-box" aria-label="About Vault Core">
+      <aside class="intro-note" id="intro-box" aria-label="About Media Engine">
         <div class="intro-text-wrap">
           <span class="intro-kicker">About this module</span>
           <p class="intro-body">Full-control offline transcoding for video, audio, and images. Convert one file directly, or drop a mixed folder to auto-split into organized buckets with zero quality guesswork.</p>
@@ -573,7 +676,7 @@
 
       <!-- Clear Visual Separator -->
       <div class="zone-divider">
-        <span class="zone-divider-lbl">Choose Input Source</span>
+        <span class="zone-divider-lbl" id="source-divider-lbl">Choose Input Source</span>
         <span class="zone-divider-line"></span>
       </div>
 
@@ -634,45 +737,10 @@
         <input type="file" id="inp-folder" class="hidden" webkitdirectory directory multiple>
       </section>
 
-      <div style="display:flex; justify-content:center; margin-top:-2px;">
+      <div id="support-note-wrap" style="display:flex; justify-content:center; margin-top:-2px;">
         <span class="folder-support-note" style="margin-top:0; text-align:center;">Supports multiple file types · Videos, Audios &amp; Photos · Combine picks from all 3 options above</span>
       </div>
 
-      <!-- Live Selection Summary (Reveals immediately after picking) -->
-      <section class="picked-summary hidden" id="picked-box" aria-label="Selected Media Summary">
-        <div class="picked-head">
-          <span class="picked-badge" id="picked-badge">Ready</span>
-          <div style="display:flex; align-items:center; gap:8px;">
-            <button type="button" id="btn-pick-search-toggle" aria-label="Search queued files" title="Search queued files" style="width:28px; height:28px; border-radius:7px; border:1px solid var(--border); background:var(--surface); color:var(--text); display:inline-flex; align-items:center; justify-content:center; cursor:pointer;">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-            </button>
-            <button type="button" id="btn-clear-pick" class="ghost-link" style="font-size:11px;">Clear</button>
-          </div>
-        </div>
-        <div class="picked-name" id="picked-name">—</div>
-        <div class="picked-meta" id="picked-meta">—</div>
-        <div class="bucket-pills hidden" id="picked-buckets">
-          <div class="bpill" id="bpill-video"><span class="bpill-k">Videos</span><span class="bpill-v c-blue" id="cnt-v">0</span></div>
-          <div class="bpill" id="bpill-audio"><span class="bpill-k">Audios</span><span class="bpill-v c-emerald" id="cnt-a">0</span></div>
-          <div class="bpill" id="bpill-image"><span class="bpill-k">Images</span><span class="bpill-v c-gold" id="cnt-i">0</span></div>
-        </div>
-        <div id="picked-sort-row" class="hidden" style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:10px; padding-top:8px; border-top:1px solid var(--border);">
-          <span style="font-size:10.5px; font-weight:700; color:var(--muted); text-transform:uppercase;">Sort Dropped Files</span>
-          <select id="sel-pick-sort" style="padding:5px 8px; border-radius:7px; background:var(--surface); color:var(--text); border:1px solid var(--border); font-size:11.5px; font-weight:600;">
-            <option value="added" selected>Added Order</option>
-            <option value="name_asc">Name (A → Z)</option>
-            <option value="name_desc">Name (Z → A)</option>
-            <option value="size_desc">Size (Largest)</option>
-            <option value="size_asc">Size (Smallest)</option>
-          </select>
-        </div>
-                <div id="picked-search-wrap" class="hidden" style="position:relative; display:flex; align-items:center; margin-top:8px;">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="position:absolute; left:10px; pointer-events:none;"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-          <input type="search" id="inp-pick-search" placeholder="Search queued files..." autocomplete="off" style="width:100%; padding:7px 30px 7px 30px; border-radius:8px; border:1px solid var(--border); background:var(--surface); color:var(--text); font-size:12px; outline:none;">
-          <button type="button" id="btn-pick-search-clear" class="hidden" aria-label="Clear search" style="position:absolute; right:7px; border:none; background:var(--card); color:var(--muted); width:20px; height:20px; border-radius:50%; font-size:12px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; justify-content:center;">×</button>
-        </div>
-        <div id="picked-files-list" style="display:flex; flex-direction:column; gap:6px; margin-top:8px;"></div>
-      </section>
           <!-- Automated Workflow Launcher (Visually Distinct from Normal File Selection) -->
       <div id="workflow-launcher-wrap">
         <div class="wf-divider">Automated Conversion Workflow</div>
@@ -733,12 +801,26 @@
       return null;
     }
 
+    function setSelectionLayout(active, count) {
+      const mainEl = document.getElementById('p2-main');
+      const divLbl = document.getElementById('source-divider-lbl');
+      const ctaEl = document.getElementById('cta-status');
+      const contSpan = document.querySelector('#btn-continue span');
+      if (mainEl) mainEl.classList.toggle('has-selection', !!active);
+      if (divLbl) divLbl.textContent = active ? 'Add More Files' : 'Choose Input Source';
+      if (ctaEl) ctaEl.classList.toggle('is-ready', !!active);
+      if (contSpan) contSpan.textContent = (active && count > 0) ? ('Continue (' + count + ')') : 'Continue';
+    }
+    window.setSelectionLayout = setSelectionLayout;
+
     function showSelection(mode, title, meta, counts) {
       document.getElementById('card-single').classList.toggle('is-picked', mode === 'single');
       document.getElementById('card-multi').classList.toggle('is-picked', mode === 'multi');
       document.getElementById('card-folder').classList.toggle('is-picked', mode === 'folder');
-      document.getElementById('picked-box').classList.remove('hidden');
-      document.getElementById('picked-badge').textContent = mode === 'single' ? 'Single File Ready' : (mode === 'multi' ? 'Multiple Files Split' : 'Folder Split Ready');
+      const box = document.getElementById('picked-box');
+      box.classList.remove('hidden');
+      const tot = counts ? (counts.v + counts.a + counts.i) : 1;
+      document.getElementById('picked-badge').textContent = '✓ ' + tot + (tot === 1 ? ' File Selected' : ' Files Selected');
       document.getElementById('picked-name').textContent = title;
       document.getElementById('picked-meta').textContent = meta;
 
@@ -748,12 +830,12 @@
         document.getElementById('cnt-v').textContent = String(counts.v);
         document.getElementById('cnt-a').textContent = String(counts.a);
         document.getElementById('cnt-i').textContent = String(counts.i);
-        const tot = counts.v + counts.a + counts.i;
-        document.getElementById('cta-status').textContent = tot + ' files queued';
+        document.getElementById('cta-status').textContent = tot + (tot === 1 ? ' file ready' : ' files ready');
       } else {
         bWrap.classList.add('hidden');
         document.getElementById('cta-status').textContent = '1 file ready';
       }
+      setSelectionLayout(true, tot);
       document.getElementById('btn-continue').disabled = false;
     }
 
@@ -832,6 +914,7 @@
       document.getElementById('card-multi').classList.remove('is-picked');
       document.getElementById('card-folder').classList.remove('is-picked');
       document.getElementById('cta-status').textContent = 'No source selected';
+      setSelectionLayout(false, 0);
       document.getElementById('btn-continue').disabled = true;
     });
 

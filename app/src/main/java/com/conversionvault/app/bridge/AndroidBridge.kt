@@ -44,6 +44,38 @@ class AndroidBridge(
     private val prefs get() = context.getSharedPreferences("vault_settings", Context.MODE_PRIVATE)
     private val jobPresetsPrefs get() = context.getSharedPreferences("vault_job_presets", Context.MODE_PRIVATE)
 
+    private fun isPluginContext(): Boolean = activity.isViewingPluginPage
+
+    private fun blockedInPluginJson(action: String = "this action"): String =
+        JSONObject().put("ok", false).put("error", "Security Guard: $action is blocked in custom HTML plugins").toString()
+
+    private fun escapeFfmpegQuotedPath(path: String): String =
+        path.replace("\\", "\\\\").replace("\"", "\\\"")
+
+    private fun sanitizeOutputBaseName(raw: String, fallback: String): String {
+        val clean = raw
+            .replace('\u0000', '_')
+            .replace(Regex("[/\\\\:*?\"<>|\\r\\n]+"), "_")
+            .replace("..", "_")
+            .trim()
+            .trim('.')
+        if (clean.isNotBlank()) return clean.take(180)
+        val fb = fallback
+            .replace('\u0000', '_')
+            .replace(Regex("[/\\\\:*?\"<>|\\r\\n]+"), "_")
+            .replace("..", "_")
+            .trim()
+            .trim('.')
+        return fb.ifBlank { "output" }.take(180)
+    }
+
+    private fun sanitizeOutputExt(raw: String, fallback: String): String {
+        val clean = raw.trim().trimStart('.').replace(Regex("[^a-zA-Z0-9]"), "").lowercase(Locale.US).take(8)
+        if (clean.isNotBlank()) return clean
+        val fb = fallback.trim().trimStart('.').replace(Regex("[^a-zA-Z0-9]"), "").lowercase(Locale.US).take(8)
+        return fb.ifBlank { "mp4" }
+    }
+
     @JavascriptInterface
     fun checkEngineHealth(): String {
         return try {
@@ -1126,7 +1158,7 @@ class AndroidBridge(
         return try {
         val req = JSONObject(jobJsonStr)
         val id = req.optString("id", UUID.randomUUID().toString())
-        val module = req.optString("module", "Vault_Core")
+        val module = req.optString("module", "Media Engine Conversion")
         val mediaType = req.optString("mediaType", "Video")
         val inputPath = VaultStorageManager.resolveInputPath(context, req.getString("inputPath"))
         val inFile = File(inputPath)
@@ -1148,8 +1180,8 @@ class AndroidBridge(
         val defSuffix = prefs.getString("default_suffix_rule", "_converted") ?: "none"
         val suffixStr = if (defSuffix == "_vault" || defSuffix == "_converted") defSuffix else ""
         val rawBase = req.optString("outputBaseName", "").trim()
-        val baseName = if (rawBase.isNotBlank()) rawBase else (inFile.nameWithoutExtension + suffixStr)
-        val ext = req.optString("outputExt", inFile.extension).ifBlank { "mp4" }
+        val baseName = sanitizeOutputBaseName(rawBase, inFile.nameWithoutExtension + suffixStr)
+        val ext = sanitizeOutputExt(req.optString("outputExt", ""), inFile.extension)
         val conflictPolicy = req.optString("conflictPolicy", "rename").lowercase(Locale.US)
         val directOut = File(outDir, "$baseName.$ext")
         if (conflictPolicy == "skip" && directOut.exists()) {
@@ -1159,11 +1191,9 @@ class AndroidBridge(
         else VaultStorageManager.resolveNonConflictingFile(outDir, baseName, ext)
 
         val templateArgs = req.optString("commandArgs", "-y -i {INPUT} -c copy {OUTPUT}")
-        if (module == "Custom_Modules") {
-            val blocked = checkUnsafeCustomCommand(templateArgs)
-            if (blocked != null) return JSONObject().put("ok", false).put("error", "Security Guard: $blocked").toString()
-        }
         val isNativePhotoCmd = templateArgs.trim().startsWith("NATIVE_PHOTO:")
+        val blocked = checkUnsafeCustomCommand(templateArgs, strictCustom = (module == "Custom_Modules" || isPluginContext()))
+        if (blocked != null) return JSONObject().put("ok", false).put("error", "Security Guard: $blocked").toString()
         val defThreads = prefs.getString("default_threads", "8") ?: "8"
         val logLvl = prefs.getString("log_level", "info") ?: "info"
         val logPrefix = if (!isNativePhotoCmd && !templateArgs.contains("-loglevel")) "-loglevel $logLvl -stats " else ""
@@ -1175,8 +1205,8 @@ class AndroidBridge(
             adjustedTemplate.trim()
         } else {
             (threadsPrefix + adjustedTemplate)
-                .replace("{INPUT}", "\"${inFile.absolutePath}\"")
-                .replace("{OUTPUT}", "\"${outFile.absolutePath}\"")
+                .replace("{INPUT}", "\"${escapeFfmpegQuotedPath(inFile.absolutePath)}\"")
+                .replace("{OUTPUT}", "\"${escapeFfmpegQuotedPath(outFile.absolutePath)}\"")
         }
 
         val policy = req.optString("originalPolicy", prefs.getString("original_source_policy", "keep") ?: "keep")
@@ -1228,12 +1258,18 @@ class AndroidBridge(
     }
 
 
-    private fun checkUnsafeCustomCommand(cmd: String): String? {
+    private fun checkUnsafeCustomCommand(cmd: String, strictCustom: Boolean = true): String? {
         if (cmd.isBlank()) return "Empty command"
-        if (cmd.length > 1600) return "Custom command too long"
         if (cmd.contains('\u0000')) return "Null byte blocked"
+        val trimmed = cmd.trim()
+        if (trimmed.startsWith("NATIVE_PHOTO:")) {
+            if (trimmed.length > 8192) return "Photo spec too long"
+            return null
+        }
+        val maxLen = if (strictCustom) 1600 else 6000
+        if (cmd.length > maxLen) return "Command too long"
         if (Regex("\\b(https?|ftps?|wss?|rtmps?|rtsp|tcp|udp|srt|smb|sftp|gopher|tls|ssl|mmsh?|rtmpt|hls\\+http|concat:http)://", RegexOption.IGNORE_CASE).containsMatchIn(cmd)) {
-            return "Network URLs are blocked in offline custom modules"
+            return "Network URLs are blocked in offline engine"
         }
         if (Regex("[;`$\\r\\n]|&&|\\|\\||\\$\\(|>>|<<").containsMatchIn(cmd)) {
             return "Shell chaining characters are blocked"
@@ -1242,16 +1278,18 @@ class AndroidBridge(
             return "Restricted FFmpeg flag blocked"
         }
         if (Regex("(^|[\\\\/])\\.\\.([\\\\/]|$)").containsMatchIn(cmd)) {
-            return "Path traversal is blocked in custom commands"
+            return "Path traversal is blocked in commands"
         }
-        val strippedLuts = cmd
-            .replace(File(context.filesDir, "luts").absolutePath, "")
-            .replace(File(context.cacheDir, "cvgrade_cubes").absolutePath, "")
-        if (Regex("(^|\\s|=)[\"']?/(storage|sdcard|data|system|proc|etc|mnt|dev|root|sys|vendor)/", RegexOption.IGNORE_CASE).containsMatchIn(strippedLuts)) {
-            return "Hardcoded system/storage paths are blocked (use {INPUT} and {OUTPUT})"
-        }
-        if (Regex("(<\\s*script\\b|javascript\\s*:|AndroidBridge\\.)", RegexOption.IGNORE_CASE).containsMatchIn(cmd)) {
-            return "Unsafe script pattern blocked"
+        if (strictCustom) {
+            val strippedLuts = cmd
+                .replace(File(context.filesDir, "luts").absolutePath, "")
+                .replace(File(context.cacheDir, "cvgrade_cubes").absolutePath, "")
+            if (Regex("(^|\\s|=)[\"']?/(storage|sdcard|data|system|proc|etc|mnt|dev|root|sys|vendor)/", RegexOption.IGNORE_CASE).containsMatchIn(strippedLuts)) {
+                return "Hardcoded system/storage paths are blocked (use {INPUT} and {OUTPUT})"
+            }
+            if (Regex("(<\\s*script\\b|javascript\\s*:|AndroidBridge\\.)", RegexOption.IGNORE_CASE).containsMatchIn(cmd)) {
+                return "Unsafe script pattern blocked"
+            }
         }
         return null
     }
@@ -1271,7 +1309,7 @@ class AndroidBridge(
             for (i in 0 until arr.length()) {
                 val req = arr.optJSONObject(i) ?: continue
                 val id = req.optString("id", "").ifBlank { UUID.randomUUID().toString() }
-                val module = req.optString("module", "Vault_Core")
+                val module = req.optString("module", "Media Engine Conversion")
                 val mediaType = req.optString("mediaType", "Video")
                 val inputPath = VaultStorageManager.resolveInputPath(context, req.getString("inputPath"))
                 val inFile = File(inputPath)
@@ -1294,8 +1332,8 @@ class AndroidBridge(
                 val defSuffix = prefs.getString("default_suffix_rule", "_converted") ?: "none"
                 val suffixStr = if (defSuffix == "_vault" || defSuffix == "_converted") defSuffix else ""
                 val rawBase = req.optString("outputBaseName", "").trim()
-                val baseName = if (rawBase.isNotBlank()) rawBase else (inFile.nameWithoutExtension + suffixStr)
-                val ext = req.optString("outputExt", inFile.extension).ifBlank { "mp4" }
+                val baseName = sanitizeOutputBaseName(rawBase, inFile.nameWithoutExtension + suffixStr)
+                val ext = sanitizeOutputExt(req.optString("outputExt", ""), inFile.extension)
                 val conflictPolicy = req.optString("conflictPolicy", "rename").lowercase(Locale.US)
                 val directOut = File(outDir, "$baseName.$ext")
                 if (conflictPolicy == "skip" && (directOut.exists() || directOut.absolutePath in reservedPaths)) {
@@ -1318,11 +1356,9 @@ class AndroidBridge(
                 reservedPaths.add(outFile.absolutePath)
 
                 val templateArgs = req.optString("commandArgs", "-y -i {INPUT} -c copy {OUTPUT}")
-                if (module == "Custom_Modules") {
-                    val blocked = checkUnsafeCustomCommand(templateArgs)
-                    if (blocked != null) return JSONObject().put("ok", false).put("error", "Security Guard: $blocked").toString()
-                }
                 val isNativePhotoCmd = templateArgs.trim().startsWith("NATIVE_PHOTO:")
+                val blocked = checkUnsafeCustomCommand(templateArgs, strictCustom = (module == "Custom_Modules" || isPluginContext()))
+                if (blocked != null) return JSONObject().put("ok", false).put("error", "Security Guard: $blocked").toString()
                 val logPrefix = if (!isNativePhotoCmd && !templateArgs.contains("-loglevel")) "-loglevel $logLvl -stats " else ""
                 val threadsPrefix = logPrefix + (if (!isNativePhotoCmd && defThreads.toIntOrNull() != null && !templateArgs.contains("-threads")) "-threads $defThreads " else "")
                 val adjustedTemplate = if (conflictPolicy == "skip" && !isNativePhotoCmd) {
@@ -1332,8 +1368,8 @@ class AndroidBridge(
                     adjustedTemplate.trim()
                 } else {
                     (threadsPrefix + adjustedTemplate)
-                        .replace("{INPUT}", "\"${inFile.absolutePath}\"")
-                        .replace("{OUTPUT}", "\"${outFile.absolutePath}\"")
+                        .replace("{INPUT}", "\"${escapeFfmpegQuotedPath(inFile.absolutePath)}\"")
+                        .replace("{OUTPUT}", "\"${escapeFfmpegQuotedPath(outFile.absolutePath)}\"")
                 }
 
                 val policy = req.optString("originalPolicy", defPolicy)
@@ -1500,6 +1536,7 @@ class AndroidBridge(
 
     @JavascriptInterface
     fun deleteJobsBatch(jobIdsJsonArrayStr: String, deleteFiles: Boolean): String {
+        if (isPluginContext()) return blockedInPluginJson("deleteJobsBatch")
         return try {
             val arr = JSONArray(jobIdsJsonArrayStr)
             var count = 0
@@ -1716,6 +1753,7 @@ class AndroidBridge(
 
     @JavascriptInterface
     fun deleteJob(jobId: String, deleteOutputFile: Boolean): String {
+        if (isPluginContext()) return blockedInPluginJson("deleteJob")
         runBlocking {
             val job = db.jobDao().getJobById(jobId)
             if (job != null && deleteOutputFile) {
@@ -1829,6 +1867,7 @@ class AndroidBridge(
 
     @JavascriptInterface
     fun clearHistory(deleteFiles: Boolean): String {
+        if (isPluginContext()) return blockedInPluginJson("clearHistory")
         runBlocking {
             val allJobs = db.jobDao().getAllJobs()
             val finishedJobs = allJobs.filter { it.status in listOf("DONE", "CANCELLED", "FAILED") }
@@ -2141,7 +2180,7 @@ class AndroidBridge(
             put("defaultSubfolderStyle", prefs.getString("default_subfolder_style", "none"))
             put("defaultSuffixRule", prefs.getString("default_suffix_rule", "_converted"))
             put("separateByType", prefs.getBoolean("separate_by_type", true))
-            val highestCoresStr = Runtime.getRuntime().availableProcessors().coerceAtLeast(8).toString()
+            val highestCoresStr = Runtime.getRuntime().availableProcessors().coerceAtLeast(2).toString()
             if (!prefs.getBoolean("default_threads_highest_migrated_v2", false)) {
                 prefs.edit()
                     .putString("default_threads", highestCoresStr)
@@ -2172,6 +2211,7 @@ class AndroidBridge(
 
     @JavascriptInterface
     fun saveSettings(settingsJsonStr: String): String {
+        if (isPluginContext()) return blockedInPluginJson("saveSettings")
         val o = JSONObject(settingsJsonStr)
         prefs.edit().apply {
             if (o.has("theme")) {
@@ -2245,8 +2285,24 @@ class AndroidBridge(
 
     @JavascriptInterface
     fun deleteSourceFile(path: String): String {
+        if (isPluginContext()) return blockedInPluginJson("deleteSourceFile")
         return try {
             val f = File(path)
+            val canon = f.canonicalPath
+            val internalDir = context.filesDir.canonicalPath
+            val cacheDirPath = context.cacheDir.canonicalPath
+            if (canon.startsWith(internalDir) || canon.startsWith(cacheDirPath) ||
+                canon.startsWith("/system") || canon.startsWith("/data/data")) {
+                return JSONObject().put("ok", false).put("deleted", false).put("error", "Security Guard: Protected path").toString()
+            }
+            val knownInput = runBlocking {
+                db.jobDao().getAllJobs().any { j ->
+                    try { File(j.inputPath).canonicalPath == canon } catch (_: Throwable) { j.inputPath == path }
+                }
+            }
+            if (!knownInput) {
+                return JSONObject().put("ok", false).put("deleted", false).put("error", "Security Guard: Only converted job source files can be deleted").toString()
+            }
             val deleted = if (f.exists() && f.isFile) f.delete() else false
             if (deleted) {
                 try {
@@ -2526,9 +2582,19 @@ class AndroidBridge(
 
     @JavascriptInterface
     fun deleteSample(path: String): String {
-        val f = File(path)
-        val ok = f.exists() && f.delete()
-        return JSONObject().put("ok", ok).toString()
+        if (isPluginContext()) return blockedInPluginJson("deleteSample")
+        return try {
+            val samplesDir = VaultStorageManager.getModuleDir(context, "Samples").canonicalPath
+            val f = File(path)
+            val canon = f.canonicalPath
+            if (!canon.startsWith(samplesDir + File.separator)) {
+                return JSONObject().put("ok", false).put("error", "Security Guard: Path outside Samples folder").toString()
+            }
+            val ok = f.exists() && f.isFile && f.delete()
+            JSONObject().put("ok", ok).toString()
+        } catch (t: Throwable) {
+            JSONObject().put("ok", false).put("error", t.message ?: "Delete failed").toString()
+        }
     }
 
     @JavascriptInterface
@@ -3770,7 +3836,7 @@ class AndroidBridge(
     fun exportHtmlPluginFile(baseName: String, content: String): String {
         return try {
             val safeBase = baseName.replace(Regex("[^a-zA-Z0-9_-]"), "_").ifBlank { "custom_module" }.take(48)
-            val dir = VaultStorageManager.getModuleDir(context, "CustomModules")
+            val dir = VaultStorageManager.getModuleDir(context, "Custom_Modules")
             val target = VaultStorageManager.resolveNonConflictingFile(dir, safeBase, "html")
             target.writeText(content)
             try { MediaScannerConnection.scanFile(context, arrayOf(target.absolutePath), null, null) } catch (_: Throwable) {}
@@ -3784,7 +3850,7 @@ class AndroidBridge(
     fun exportCustomModuleJsonFile(baseName: String, content: String): String {
         return try {
             val safeBase = baseName.replace(Regex("[^a-zA-Z0-9_-]"), "_").ifBlank { "custom_module" }.take(48)
-            val dir = VaultStorageManager.getModuleDir(context, "CustomModules")
+            val dir = VaultStorageManager.getModuleDir(context, "Custom_Modules")
             val target = VaultStorageManager.resolveNonConflictingFile(dir, safeBase, "json")
             target.writeText(content)
             try { MediaScannerConnection.scanFile(context, arrayOf(target.absolutePath), null, null) } catch (_: Throwable) {}
@@ -4054,6 +4120,7 @@ class AndroidBridge(
 
     @JavascriptInterface
     fun openExternalUrl(url: String): String {
+        if (isPluginContext()) return blockedInPluginJson("openExternalUrl")
         return try {
             val trimmed = url.trim()
             if (!trimmed.startsWith("https://")) {
@@ -4706,6 +4773,7 @@ class AndroidBridge(
 
     @JavascriptInterface
     fun saveHtmlPlugin(filename: String, htmlContent: String): String {
+        if (isPluginContext()) return blockedInPluginJson("saveHtmlPlugin")
         return try {
             val err = scanHtmlPluginSafety(htmlContent)
             if (err != null) return JSONObject().put("ok", false).put("error", "🛡️ Blocked unsafe HTML: $err").toString()
@@ -4718,9 +4786,7 @@ class AndroidBridge(
                 .take(44)
             val safeFile = "$rawBase.html"
             val cspTag = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'self' 'unsafe-inline' data: blob:; connect-src 'none';\">"
-            val hardened = if (htmlContent.contains("Content-Security-Policy", ignoreCase = true)) {
-                htmlContent
-            } else if (htmlContent.contains("<head>", ignoreCase = true)) {
+            val hardened = if (htmlContent.contains("<head>", ignoreCase = true)) {
                 htmlContent.replaceFirst(Regex("(?i)<head>"), "<head>\n  $cspTag")
             } else {
                 "$cspTag\n$htmlContent"
@@ -4756,6 +4822,7 @@ class AndroidBridge(
 
     @JavascriptInterface
     fun deleteHtmlPlugin(pluginFile: String): String {
+        if (isPluginContext()) return blockedInPluginJson("deleteHtmlPlugin")
         return try {
             val safe = File(pluginFile).name.replace(Regex("[^a-zA-Z0-9._-]"), "_")
             val f = File(File(context.filesDir, "html_plugins"), safe)

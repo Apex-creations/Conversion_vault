@@ -502,6 +502,13 @@
             </div>
           </button>
         </div>
+        <div class="toggle-row border-top">
+          <div>
+            <span class="toggle-title set-lbl-row"><span class="set-ico ic-blue" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span><span>Show Hints &amp; Help Icons</span></span>
+            <span class="toggle-sub">Show preset hints (ⓘ) &amp; Color Grading help icons (?)</span>
+          </div>
+          <label class="switch"><input type="checkbox" id="chk-show-hints" checked><span class="slider"></span></label>
+        </div>
       </section>
 
       <!-- 2. OUTPUT & STORAGE DEFAULTS -->
@@ -791,15 +798,15 @@
         </div>
       </section>
 
-      <!-- 6. CV GRADES MANAGER -->
+      <!-- 6. COLOR LAB MANAGER -->
       <div class="sec-lbl">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
-        <span>6. CV Grades</span>
+        <span>6. Color Lab</span>
       </div>
-      <section class="set-card" aria-label="CV Grades">
+      <section class="set-card" aria-label="Color Lab">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
           <div>
-            <span class="toggle-title set-lbl-row"><span class="set-ico ic-red" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l8 4.5v11L12 22l-8-4.5v-11L12 2z"/><path d="M12 22V11"/><path d="M20 6.5L12 11 4 6.5"/></svg></span><span>CV Grade Library</span></span>
+            <span class="toggle-title set-lbl-row"><span class="set-ico ic-red" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l8 4.5v11L12 22l-8-4.5v-11L12 2z"/><path d="M12 22V11"/><path d="M20 6.5L12 11 4 6.5"/></svg></span><span>Color Lab Library</span></span>
             <span class="toggle-sub" id="lbl-saved-grades-sub">Loading saved CV Grades &amp; LUTs...</span>
           </div>
           <span class="cap-badge cb-ok" id="badge-saved-grades">GRADES</span>
@@ -817,6 +824,32 @@
           <button type="button" id="btn-import-grades" class="btn-sm" style="flex:1; min-width:96px; justify-content:center;">Import Grade</button>
           <button type="button" id="btn-export-grades" class="btn-sm" style="flex:1; min-width:96px; justify-content:center;">Export All</button>
           <button type="button" id="btn-export-selected-grades" class="btn-sm hidden" style="flex:1 1 100%; justify-content:center;">Export Selected (0)</button>
+        </div>
+        <div class="field border-top" style="margin-top:4px;">
+          <label for="sel-cvg-handoff-mode" class="set-lbl-row"><span class="set-ico ic-emerald" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg></span><span>Default Preset on Convert from Color Lab</span></label>
+          <select id="sel-cvg-handoff-mode">
+            <option value="match_source">Match Source (Default — Original Format &amp; Scale)</option>
+            <option value="custom_preset">Preset of Your Choice (Video &amp; Photo)</option>
+            <option value="ask_every_time">No Preset Selected (Ask Every Time)</option>
+          </select>
+          <span class="toggle-sub" id="lbl-cvg-handoff-hint" style="margin-top:4px;">Controls what gets pre-selected when you tap Convert inside Color Lab. You can always change it before converting.</span>
+        </div>
+        <div id="cvg-custom-presets-box" class="hidden" style="display:flex; flex-direction:column; gap:10px; padding:11px 12px; border-radius:10px; background:var(--input); border:1px solid var(--border);">
+          <div class="field" style="gap:5px;">
+            <label for="sel-cvg-video-preset" style="font-size:11.5px; font-weight:700; color:var(--text);">Video Default Preset</label>
+            <select id="sel-cvg-video-preset">
+              <option value="">— Don't Choose (Uses Match Source) —</option>
+            </select>
+          </div>
+          <div class="field" style="gap:5px;">
+            <label for="sel-cvg-photo-preset" style="font-size:11.5px; font-weight:700; color:var(--text);">Photo Default Preset</label>
+            <select id="sel-cvg-photo-preset">
+              <option value="">— Don't Choose (Uses Match Source) —</option>
+            </select>
+          </div>
+          <div id="cvg-custom-fallback-note" style="padding:8px 10px; border-radius:8px; background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.4); font-size:11px; line-height:1.45; color:var(--gold);">
+            Note: Any media type left unchosen will automatically use Match Source (original format &amp; scale) as default.
+          </div>
         </div>
       </section>
 
@@ -1368,5 +1401,161 @@
     })();
   </script>
 
+  <script>
+    (function initCvGradeHandoffSetting() {
+      const modeEl = document.getElementById('sel-cvg-handoff-mode');
+      const boxEl = document.getElementById('cvg-custom-presets-box');
+      const vidEl = document.getElementById('sel-cvg-video-preset');
+      const phoEl = document.getElementById('sel-cvg-photo-preset');
+      const noteEl = document.getElementById('cvg-custom-fallback-note');
+      if (!modeEl || !boxEl || !vidEl || !phoEl) return;
+
+      const getPref = (k, def) => {
+        try {
+          if (window.AndroidBridge && typeof window.AndroidBridge.getAppState === 'function') {
+            const v = window.AndroidBridge.getAppState(k);
+            if (v !== null && v !== undefined && v !== '') return String(v);
+          }
+        } catch (_) {}
+        try {
+          const lv = localStorage.getItem(k);
+          if (lv !== null && lv !== undefined && lv !== '') return String(lv);
+        } catch (_) {}
+        return def;
+      };
+      const setPref = (k, v) => {
+        const val = String(v == null ? '' : v);
+        try {
+          if (window.AndroidBridge && typeof window.AndroidBridge.setAppState === 'function') {
+            window.AndroidBridge.setAppState(k, val);
+          }
+        } catch (_) {}
+        try { localStorage.setItem(k, val); } catch (_) {}
+      };
+
+      const populateDropdowns = () => {
+        const savedVid = getPref('cv_grade_video_preset', '');
+        const savedPho = getPref('cv_grade_photo_preset', '');
+
+        let vidList = [];
+        let phoList = [];
+        if (window.VaultPresets && typeof window.VaultPresets.listActive === 'function') {
+          try { vidList = window.VaultPresets.listActive('video') || []; } catch (_) {}
+          try { phoList = window.VaultPresets.listActive('image') || []; } catch (_) {}
+        }
+        if (vidList.length === 0) {
+          vidList = [
+            { name: '60fps Reels HQ', isBuiltIn: true },
+            { name: 'H.264 All-I Edit', isBuiltIn: true },
+            { name: 'HEVC 10-Bit Archive', isBuiltIn: true }
+          ];
+        }
+        if (!phoList.some(p => p && p.name === 'WebP Crisp 85%')) {
+          phoList = phoList.concat([{ name: 'WebP Crisp 85%', isBuiltIn: true }]);
+        }
+
+        const fillSel = (sel, items, selectedName) => {
+          const seen = new Set();
+          sel.innerHTML = '<option value="">— Don\'t Choose (Uses Match Source) —</option>';
+          items.forEach(p => {
+            if (!p || !p.name || seen.has(p.name)) return;
+            seen.add(p.name);
+            const opt = document.createElement('option');
+            opt.value = p.name;
+            opt.textContent = p.name + (p.isBuiltIn ? ' (Built-in)' : ' (Saved)');
+            sel.appendChild(opt);
+          });
+          if (selectedName && seen.has(selectedName)) {
+            sel.value = selectedName;
+          } else {
+            sel.value = '';
+          }
+        };
+
+        fillSel(vidEl, vidList, savedVid);
+        fillSel(phoEl, phoList, savedPho);
+      };
+
+      const syncVisibilityAndNote = () => {
+        const mode = modeEl.value || 'match_source';
+        const showCustom = mode === 'custom_preset';
+        boxEl.classList.toggle('hidden', !showCustom);
+        boxEl.style.display = showCustom ? 'flex' : 'none';
+        if (noteEl && showCustom) {
+          const hasV = !!vidEl.value;
+          const hasP = !!phoEl.value;
+          if (!hasV && !hasP) {
+            noteEl.style.display = 'block';
+            noteEl.textContent = 'Note: Neither a Video nor Photo preset is chosen — Match Source (original format & scale) will be used as default until you pick one.';
+          } else if (!hasV) {
+            noteEl.style.display = 'block';
+            noteEl.textContent = 'Note: No Video preset chosen — Match Source (original format & scale) will be used for graded videos.';
+          } else if (!hasP) {
+            noteEl.style.display = 'block';
+            noteEl.textContent = 'Note: No Photo preset chosen — Match Source (original format & scale) will be used for graded photos.';
+          } else {
+            noteEl.style.display = 'none';
+          }
+        }
+      };
+
+      modeEl.value = getPref('cv_grade_handoff_mode', 'match_source');
+      if (!['match_source', 'custom_preset', 'ask_every_time'].includes(modeEl.value)) {
+        modeEl.value = 'match_source';
+      }
+      populateDropdowns();
+      syncVisibilityAndNote();
+
+      modeEl.addEventListener('change', () => {
+        setPref('cv_grade_handoff_mode', modeEl.value);
+        if (modeEl.value === 'custom_preset') populateDropdowns();
+        syncVisibilityAndNote();
+        if (typeof showToast === 'function') showToast('Color Lab default preset updated ✓');
+      });
+      vidEl.addEventListener('change', () => {
+        setPref('cv_grade_video_preset', vidEl.value);
+        syncVisibilityAndNote();
+        if (typeof showToast === 'function') showToast(vidEl.value ? ('Video preset: ' + vidEl.value + ' ✓') : 'Video fallback: Match Source ✓');
+      });
+      phoEl.addEventListener('change', () => {
+        setPref('cv_grade_photo_preset', phoEl.value);
+        syncVisibilityAndNote();
+        if (typeof showToast === 'function') showToast(phoEl.value ? ('Photo preset: ' + phoEl.value + ' ✓') : 'Photo fallback: Match Source ✓');
+      });
+
+      if (window.VaultPresets && typeof window.VaultPresets.bindAutoSync === 'function') {
+        window.VaultPresets.bindAutoSync(() => {
+          populateDropdowns();
+          syncVisibilityAndNote();
+        });
+      }
+      window.addEventListener('pageshow', () => {
+        modeEl.value = getPref('cv_grade_handoff_mode', 'match_source');
+        if (!['match_source', 'custom_preset', 'ask_every_time'].includes(modeEl.value)) {
+          modeEl.value = 'match_source';
+        }
+        populateDropdowns();
+        syncVisibilityAndNote();
+      });
+
+      const chkHints = document.getElementById('chk-show-hints');
+      if (chkHints) {
+        const syncHintToggle = () => {
+          const v = getPref('cv_show_hints', '1');
+          chkHints.checked = (v !== '0');
+          if (document.body) document.body.classList.toggle('hide-hints', v === '0');
+        };
+        syncHintToggle();
+        chkHints.addEventListener('change', () => {
+          const val = chkHints.checked ? '1' : '0';
+          setPref('cv_show_hints', val);
+          if (document.body) document.body.classList.toggle('hide-hints', val === '0');
+          if (typeof window.applyCvHintsPreference === 'function') window.applyCvHintsPreference();
+          if (typeof showToast === 'function') showToast(chkHints.checked ? 'Hints & Help Icons: ON ✓' : 'Hints & Help Icons: OFF ✓');
+        });
+        window.addEventListener('pageshow', syncHintToggle);
+      }
+    })();
+  </script>
 </body>
 </html>

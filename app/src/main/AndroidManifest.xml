@@ -24,6 +24,11 @@
         <package android:name="com.android.documentsui" />
         <package android:name="com.google.android.apps.nbu.files" />
         <package android:name="com.mi.android.globalFileexplorer" />
+        <package android:name="com.android.filemanager" />
+        <package android:name="com.vivo.filemanager" />
+        <package android:name="com.sec.android.app.myfiles" />
+        <package android:name="com.coloros.filemanager" />
+        <package android:name="com.oneplus.filemanager" />
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:mimeType="vnd.android.document/directory" />
@@ -50,6 +55,20 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="video/*" />
+                <data android:mimeType="audio/*" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="video/*" />
+                <data android:mimeType="audio/*" />
+                <data android:mimeType="image/*" />
             </intent-filter>
         </activity>
 

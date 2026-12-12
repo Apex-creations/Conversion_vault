@@ -648,8 +648,8 @@
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
           <div class="filter-row" id="hist-filters" style="flex:1;">
             <button type="button" class="f-chip active" data-filter="all">All</button>
-            <button type="button" class="f-chip f-chip-red" data-filter="vault_core">Conversion Engine</button>
-            <button type="button" class="f-chip f-chip-red" data-filter="cv_grade">CV Grade</button>
+            <button type="button" class="f-chip f-chip-red" data-filter="vault_core">Media Engine</button>
+            <button type="button" class="f-chip f-chip-red" data-filter="cv_grade">Color Lab</button>
             <button type="button" class="f-chip f-chip-gold" data-filter="metadata">Metadata Modifier</button>
             <button type="button" class="f-chip f-chip-gold" data-filter="compressor">Target Compressor</button>
             <button type="button" class="f-chip f-chip-gold" data-filter="samples">Sample Tester</button>
@@ -764,6 +764,70 @@
       history: []
     };
 
+
+    function getDetachedJobsMap() {
+      try {
+        const raw = (window.AndroidBridge && window.AndroidBridge.getAppState && window.AndroidBridge.getAppState('cv_detached_jobs')) || localStorage.getItem('cv_detached_jobs') || '{}';
+        const parsed = JSON.parse(raw || '{}');
+        return (parsed && typeof parsed === 'object') ? parsed : {};
+      } catch (_) { return {}; }
+    }
+
+    function markJobDetached(jobId, label) {
+      if (!jobId) return;
+      try {
+        const map = getDetachedJobsMap();
+        map[String(jobId)] = label || 'Converted Separately';
+        const keys = Object.keys(map);
+        if (keys.length > 200) {
+          keys.slice(0, keys.length - 200).forEach(k => delete map[k]);
+        }
+        const s = JSON.stringify(map);
+        if (window.AndroidBridge && window.AndroidBridge.setAppState) window.AndroidBridge.setAppState('cv_detached_jobs', s);
+        localStorage.setItem('cv_detached_jobs', s);
+      } catch (_) {}
+    }
+
+    function detachJobFromBatches(jobId) {
+      if (!jobId) return false;
+      const target = String(jobId);
+      let changed = false;
+      try {
+        const raw = (window.AndroidBridge && window.AndroidBridge.getAppState && window.AndroidBridge.getAppState('cv_batches_meta')) || localStorage.getItem('cv_batches_meta') || '[]';
+        const reg = JSON.parse(raw || '[]');
+        const nextReg = [];
+        (Array.isArray(reg) ? reg : []).forEach(b => {
+          if (!b || !Array.isArray(b.jobIds)) return;
+          const had = b.jobIds.some(x => String(x) === target);
+          if (had) {
+            changed = true;
+            const filtered = b.jobIds.filter(x => String(x) !== target);
+            if (filtered.length > 0) {
+              nextReg.push(Object.assign({}, b, { jobIds: filtered, total: filtered.length }));
+            }
+          } else {
+            nextReg.push(b);
+          }
+        });
+        if (changed) {
+          const outStr = JSON.stringify(nextReg);
+          if (window.AndroidBridge && window.AndroidBridge.setAppState) window.AndroidBridge.setAppState('cv_batches_meta', outStr);
+          localStorage.setItem('cv_batches_meta', outStr);
+          state.batchesMeta = nextReg;
+          markJobDetached(target, 'Converted Separately');
+        }
+      } catch (_) {}
+      return changed;
+    }
+
+    function savePendingDetachOnReconvert(jobIds, fromBatch) {
+      try {
+        const payload = JSON.stringify({ ids: (jobIds || []).map(String).filter(Boolean), fromBatch: !!fromBatch });
+        if (window.AndroidBridge && window.AndroidBridge.setAppState) window.AndroidBridge.setAppState('cv_detach_on_reconvert_ids', payload);
+        localStorage.setItem('cv_detach_on_reconvert_ids', payload);
+      } catch (_) {}
+    }
+
     function showToast(msg) {
       const t = document.getElementById('toast');
       if (!t) return;
@@ -784,20 +848,20 @@
 
     function mapModuleKey(mod) {
       const m = String(mod || '').toLowerCase();
-      if (m.includes('grade') || m.includes('lut')) return ['cv_grade', 'CV Grade'];
+      if (m.includes('grade') || m.includes('lut') || m.includes('color lab')) return ['cv_grade', 'Color Lab'];
       if (m.includes('metadata')) return ['metadata', 'Metadata Modifier'];
       if (m.includes('compress')) return ['compressor', 'Target Compressor'];
       if (m.includes('audio')) return ['audio_tool', 'Audio Extract & Mute'];
       if (m.includes('trim') || m.includes('gif')) return ['trim_gif', 'Trim & GIF'];
       if (m.includes('thumb')) return ['thumb', 'Thumbnail Capturer'];
       if (m.includes('sample')) return ['samples', 'Sample Tester'];
-      return ['vault_core', 'Conversion Engine'];
+      return ['vault_core', 'Media Engine'];
     }
 
     function modTagClass(modKey, modLabel) {
       const k = String(modKey || '').toLowerCase();
       const l = String(modLabel || '').toLowerCase();
-      if (k === 'vault_core' || k === 'cv_grade' || l.includes('conversion engine') || l.includes('master vault') || l.includes('cv grade')) {
+      if (k === 'vault_core' || k === 'cv_grade' || l.includes('media engine') || l.includes('color lab') || l.includes('conversion engine') || l.includes('master vault') || l.includes('cv grade')) {
         return 'mod-tag mod-tag-red';
       }
       return 'mod-tag mod-tag-gold';
@@ -867,7 +931,7 @@
               outSizeBytes: histOutBytes,
               createdAt: createdAt,
               speed: st === 'RUNNING' ? ((j.fps ? Math.round(j.fps) + ' fps · ' : '') + (j.speed || 'Encoding...'))
-                   : (!inputExists ? 'Source file missing on storage' : (st === 'PAUSED' ? 'Paused — tap Resume' : 'Waiting in queue'))
+                   : (!inputExists ? 'Source file missing on storage' : (st === 'PAUSED' ? 'Paused — tap Restart' : 'Waiting in queue'))
             });
           } else {
             h.push({
@@ -1166,7 +1230,7 @@
                           </div>
                         </div>
                         <div style="display:flex; gap:6px; flex-shrink:0;">
-                          ${q.status === 'paused' ? `<button type="button" class="btn-sm primary" data-qact="resume" data-id="${esc(q.id)}">▶ Resume</button>` : ''}
+                          ${q.status === 'paused' ? `<button type="button" class="btn-sm primary" data-qact="resume" data-id="${esc(q.id)}">↻ Restart</button>` : ''}
                           <button type="button" class="btn-sm btn-reconvert" data-qact="reconvert" data-id="${esc(q.id)}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg><span>New Preset</span></button>
                           <button type="button" class="btn-sm" data-qact="cancel" data-id="${esc(q.id)}">■ Stop</button>
                         </div>
@@ -1265,7 +1329,7 @@
                   <div style="min-width:0;">
                     <div style="display:flex; align-items:center; flex-wrap:wrap; gap:4px; margin-bottom:2px;">
                       <span class="kind-chip kind-single">${singleIcon}<span>Single</span></span>
-                      <span class="${modTagClass(h.mod, h.modLabel)}">${esc(h.modLabel)}</span>${isCvGradeJob(h) && h.mod !== 'cv_grade' ? ' <span class="mod-tag mod-tag-red">CV Grade</span>' : ''}
+                      <span class="${modTagClass(h.mod, h.modLabel)}">${esc(h.modLabel)}</span>${isCvGradeJob(h) && h.mod !== 'cv_grade' ? ' <span class="mod-tag mod-tag-red">Color Lab</span>' : ''}
                     </div>
                     <div class="job-title">${esc(h.title)}</div>
                     <div class="job-sub">${esc(h.preset)} · ${esc(h.when)}</div>
@@ -1281,7 +1345,8 @@
                 ${(h.status === 'done' && !fileMissing) ? `<button type="button" class="btn-sm primary" data-hact="open" data-id="${esc(h.id)}"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg><span>Open</span></button>` : ''}
                 ${(h.status === 'done' && !fileMissing) ? `<button type="button" class="btn-sm" data-hact="share" data-id="${esc(h.id)}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg><span>Share</span></button>` : ''}
                 ${(fileMissing && h.inputExists) ? `<button type="button" class="btn-sm primary" data-qact="resume" data-id="${esc(h.id)}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg><span>Convert Again</span></button>` : ''}
-                ${(h.status !== 'done' && h.inputExists !== false) ? `<button type="button" class="btn-sm primary" data-qact="resume" data-id="${esc(h.id)}"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg><span>Resume</span></button>` : ''}
+                ${(h.status !== 'done' && h.inputExists !== false) ? `<button type="button" class="btn-sm primary" data-qact="resume" data-id="${esc(h.id)}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg><span>Restart</span></button>` : ''}
+                ${(h.status !== 'done' && h.inputExists !== false) ? `<button type="button" class="btn-sm btn-reconvert" data-hact="reconvert" data-id="${esc(h.id)}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg><span>Restart w/ New Preset</span></button>` : ''}
                 ${(fileMissing || h.status !== 'done') ? `<button type="button" class="btn-sm" style="background:rgba(168,85,247,0.12); border-color:rgba(168,85,247,0.42); color:#c084fc;" data-hact="check-preset" data-id="${esc(h.id)}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg><span>Preset</span></button>` : ''}
                 ${(fileMissing || h.status !== 'done') ? `<button type="button" class="btn-sm" style="background:var(--crimson-soft); border-color:rgba(219,10,64,0.45); color:var(--crimson);" data-hact="delete" data-id="${esc(h.id)}"><span>${fileMissing ? 'Remove Log' : 'Delete'}</span></button>` : ''}
                 <button type="button" class="btn-sm qh-more-btn ${h.open ? 'is-open' : ''}" data-hact="toggle" data-id="${esc(h.id)}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg><span>${h.open ? 'Less ▴' : 'More ▾'}</span></button>
@@ -1315,37 +1380,53 @@
       const historyBatches = [];
       const totalMetaBatches = (state.batchesMeta || []).length;
 
+      const pushBatchGroup = (b, batchNum, subset, splitKind) => {
+        if (!subset || !subset.length) return;
+        subset.forEach(m => groupedIds.add(m.id));
+        const doneCnt = subset.filter(m => m.status === 'done').length;
+        const missingCnt = subset.filter(m => m.status === 'done' && m.outputExists === false).length;
+        const failCnt = subset.filter(m => m.status === 'failed').length;
+        const cancelCnt = subset.filter(m => m.status === 'cancelled').length;
+        const modName = (subset[0] && subset[0].modLabel) || 'Conversion Engine';
+        const uniquePresets = Array.from(new Set(subset.map(m => m.presetName).filter(Boolean)));
+        const batchPresetLabel = uniquePresets.length === 1 ? uniquePresets[0]
+          : (uniquePresets.length === 2 ? (uniquePresets[0] + ' · ' + uniquePresets[1])
+          : (uniquePresets.length > 2 ? (uniquePresets[0] + ' +' + (uniquePresets.length - 1) + ' presets') : ''));
+        const totIn = subset.reduce((acc, m) => acc + (m.inSizeBytes || 0), 0);
+        const totOut = subset.reduce((acc, m) => acc + (m.outSizeBytes || m.sizeBytes || 0), 0);
+        historyBatches.push({
+          batchId: b.batchId + (splitKind ? ('__' + splitKind) : ''),
+          rawBatchId: b.batchId,
+          splitKind: splitKind || 'all',
+          batchNum: batchNum,
+          modName: modName,
+          presetLabel: batchPresetLabel,
+          createdAt: b.createdAt || (subset[0] && subset[0].createdAt) || 0,
+          doneCnt: doneCnt,
+          missingCnt: missingCnt,
+          failCnt: failCnt,
+          cancelCnt: cancelCnt,
+          totIn: totIn,
+          totOut: totOut,
+          members: sortItems(subset)
+        });
+      };
+
       (state.batchesMeta || []).forEach((b, bIdx) => {
         if (!b || !Array.isArray(b.jobIds) || b.jobIds.length < 2) return;
         const members = b.jobIds.map(id => histById[String(id)]).filter(Boolean);
-        if (members.length >= 2) {
-          members.forEach(m => groupedIds.add(m.id));
-          const batchNum = Math.max(1, totalMetaBatches - bIdx);
-          const doneCnt = members.filter(m => m.status === 'done').length;
-          const missingCnt = members.filter(m => m.status === 'done' && m.outputExists === false).length;
-          const failCnt = members.filter(m => m.status === 'failed').length;
-          const cancelCnt = members.filter(m => m.status === 'cancelled').length;
-          const modName = (members[0] && members[0].modLabel) || 'Conversion Engine';
-          const uniquePresets = Array.from(new Set(members.map(m => m.presetName).filter(Boolean)));
-          const batchPresetLabel = uniquePresets.length === 1 ? uniquePresets[0]
-            : (uniquePresets.length === 2 ? (uniquePresets[0] + ' · ' + uniquePresets[1])
-            : (uniquePresets.length > 2 ? (uniquePresets[0] + ' +' + (uniquePresets.length - 1) + ' presets') : ''));
-          const totIn = members.reduce((acc, m) => acc + (m.inSizeBytes || 0), 0);
-          const totOut = members.reduce((acc, m) => acc + (m.outSizeBytes || m.sizeBytes || 0), 0);
-          historyBatches.push({
-            batchId: b.batchId,
-            batchNum: batchNum,
-            modName: modName,
-            presetLabel: batchPresetLabel,
-            createdAt: b.createdAt || (members[0] && members[0].createdAt) || 0,
-            doneCnt: doneCnt,
-            missingCnt: missingCnt,
-            failCnt: failCnt,
-            cancelCnt: cancelCnt,
-            totIn: totIn,
-            totOut: totOut,
-            members: sortItems(members)
-          });
+        if (members.length < 2) return;
+        const batchNum = Math.max(1, totalMetaBatches - bIdx);
+        const doneMembers = members.filter(m => m.status === 'done');
+        const cancelledMembers = members.filter(m => m.status !== 'done');
+        if (doneMembers.length > 0 && cancelledMembers.length > 0) {
+          // Split partially cancelled batch into TWO separate cards with the SAME batch number
+          pushBatchGroup(b, batchNum, doneMembers, 'done');
+          pushBatchGroup(b, batchNum, cancelledMembers, 'cancelled');
+        } else if (cancelledMembers.length > 0) {
+          pushBatchGroup(b, batchNum, cancelledMembers, 'cancelled');
+        } else {
+          pushBatchGroup(b, batchNum, doneMembers, 'done');
         }
       });
 
@@ -1369,12 +1450,13 @@
                 </div>
                 <div style="margin-top:4px;">
                   <div style="display:flex; align-items:center; flex-wrap:wrap; gap:4px; margin-bottom:2px;"><span class="${modTagClass(null, openedBatch.modName)}">${esc(openedBatch.modName)} · BATCH #${openedBatch.batchNum}</span></div>
-                  <div class="job-title">Batch Conversion #${openedBatch.batchNum} · ${openedBatch.members.length} Files</div>
+                  <div class="job-title">${openedBatch.splitKind === 'cancelled' ? ('Batch Conversion #' + openedBatch.batchNum + ' (Cancelled)') : ('Batch Conversion #' + openedBatch.batchNum)} · ${openedBatch.members.length} ${openedBatch.members.length === 1 ? 'File' : 'Files'}</div>
                   <div class="job-sub">${fmtWhen(openedBatch.createdAt)}${openedBatch.missingCnt ? (' · ' + openedBatch.missingCnt + ' deleted from storage') : ''}${openedBatch.failCnt ? (' · ' + openedBatch.failCnt + ' failed') : ''}${openedBatch.cancelCnt ? (' · ' + openedBatch.cancelCnt + ' cancelled') : ''}</div>
                 </div>
-                <div class="job-metrics"><span class="c-emerald">${esc(savingsLine)}</span></div>
+                <div class="job-metrics"><span class="${openedBatch.splitKind === 'cancelled' ? 'c-gold' : 'c-emerald'}">${esc(savingsLine)}</span></div>
                 <div class="job-actions">
-                  <button type="button" class="btn-sm btn-reconvert" data-hact="reconvert-batch" data-ids="${esc(JSON.stringify(openedBatch.members.map(m => m.id)))}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg><span>New Preset</span></button>
+                  ${openedBatch.splitKind === 'cancelled' ? `<button type="button" class="btn-sm primary" data-qact="resume-cancelled-batch" data-ids="${esc(JSON.stringify(openedBatch.members.map(m => m.id)))}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg><span>Restart Batch</span></button>` : ''}
+                  <button type="button" class="btn-sm btn-reconvert" data-hact="reconvert-batch" data-ids="${esc(JSON.stringify(openedBatch.members.map(m => m.id)))}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg><span>${openedBatch.splitKind === 'cancelled' ? 'Restart w/ New Preset' : 'New Preset'}</span></button>
                   <button type="button" class="btn-sm" style="border-color:rgba(168,85,247,0.48); color:#c084fc;" data-hact="check-batch-presets" data-bid="${esc(openedBatch.batchId)}">Check Batch Presets ✦</button>
                 </div>
               </div>
@@ -1414,7 +1496,7 @@
                       <span class="kind-chip ${batchChipCls}">${batchIcon}<span>Batch · ${b.members.length} Files</span></span>
                       <span class="${modTagClass(null, b.modName)}">${esc(b.modName)}</span>
                     </div>
-                    <div class="job-title">${allCancelled ? ('Cancelled Batch #' + b.batchNum) : ('Batch Conversion #' + b.batchNum)}</div>
+                    <div class="job-title">${b.splitKind === 'cancelled' ? ('Batch Conversion #' + b.batchNum + ' (Cancelled)') : ('Batch Conversion #' + b.batchNum)}</div>
                     <div class="job-sub">${fmtWhen(b.createdAt)}${b.totOut > 0 ? (' · ' + fmtSize(b.totOut)) : ''}${b.missingCnt ? (' · ' + b.missingCnt + ' deleted') : ''}</div>
                   </div>
                 </div>
@@ -1426,7 +1508,8 @@
               <div class="job-actions qh-primary-row">
                 <button type="button" class="btn-sm primary" data-hact="open-hist-batch" data-bid="${esc(b.batchId)}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg><span>Open Batch (${b.members.length})</span></button>
                 <button type="button" class="btn-sm" style="background:rgba(168,85,247,0.12); border-color:rgba(168,85,247,0.42); color:#c084fc;" data-hact="check-batch-presets" data-bid="${esc(b.batchId)}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg><span>Presets</span></button>
-                ${(allCancelled || b.cancelCnt > 0 || b.failCnt > 0) ? `<button type="button" class="btn-sm" data-qact="resume-cancelled-batch" data-ids="${idsAttr}"><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg><span>Resume</span></button>` : ''}
+                ${(b.splitKind === 'cancelled' || allCancelled || b.cancelCnt > 0 || b.failCnt > 0) ? `<button type="button" class="btn-sm" data-qact="resume-cancelled-batch" data-ids="${idsAttr}"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg><span>Restart</span></button>` : ''}
+                ${(b.splitKind === 'cancelled' || allCancelled || b.cancelCnt > 0 || b.failCnt > 0) ? `<button type="button" class="btn-sm btn-reconvert" data-hact="reconvert-batch" data-ids="${idsAttr}"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg><span>Restart w/ New Preset</span></button>` : ''}
                 ${allCancelled ? `<button type="button" class="btn-sm" style="background:var(--crimson-soft); border-color:rgba(219,10,64,0.45); color:var(--crimson);" data-hact="delete-batch" data-ids="${idsAttr}"><span>Delete</span></button>` : (b.cancelCnt > 0 ? `<button type="button" class="btn-sm" style="background:var(--crimson-soft); border-color:rgba(219,10,64,0.45); color:var(--crimson);" data-hact="delete-batch" data-ids="${esc(JSON.stringify(b.members.filter(m => m.status === 'cancelled').map(m => m.id)))}"><span>Clear Cancelled (${b.cancelCnt})</span></button>` : '')}
               </div>
             </div>
@@ -1451,6 +1534,16 @@
       const allById = {};
       (state.queue || []).forEach(q => { allById[String(q.id)] = q; });
       (state.history || []).forEach(h => { allById[String(h.id)] = h; });
+      const cancelledDetachIds = ids.filter(cid => {
+        const j = allById[cid];
+        return j && (j.status === 'cancelled' || j.status === 'failed');
+      });
+      const cameFromBatch = !isBatchContext && cancelledDetachIds.length === 1 && (state.batchesMeta || []).some(
+        b => b && Array.isArray(b.jobIds) && b.jobIds.some(x => String(x) === cancelledDetachIds[0])
+      );
+      if (cancelledDetachIds.length > 0) {
+        savePendingDetachOnReconvert(cancelledDetachIds, cameFromBatch);
+      }
 
       const seenPaths = new Set();
       const availableFiles = [];
@@ -2053,7 +2146,7 @@
         }
         if (act === 'resume-batch' && window.AndroidBridge && window.AndroidBridge.resumeQueue) {
           window.AndroidBridge.resumeQueue();
-          showToast('Resuming batch ▶');
+          showToast('Restarting batch ↻');
           setTimeout(loadJobsFromNative, 250);
           return;
         }
@@ -2068,8 +2161,9 @@
           return;
         }
         if (act === 'resume' && window.AndroidBridge && window.AndroidBridge.resumeJob) {
+          const wasInBatch = detachJobFromBatches(id);
           window.AndroidBridge.resumeJob(id);
-          showToast('Resumed job ▶');
+          showToast(wasInBatch ? 'Detached & restarting as single file ↻' : 'Restarting job ↻');
           setTimeout(loadJobsFromNative, 250);
           return;
         }
@@ -2083,7 +2177,7 @@
         if (act === 'resume-cancelled-batch' && window.AndroidBridge && window.AndroidBridge.resumeBatchJobs) {
           const idsStr = qa.getAttribute('data-ids') || '[]';
           window.AndroidBridge.resumeBatchJobs(idsStr);
-          showToast('Resumed cancelled batch ▶');
+          showToast('Restarting cancelled batch ↻');
           state.view = 'queue';
           state.userPickedTab = true;
           setTimeout(() => {
@@ -2879,7 +2973,19 @@
       const titleEl = document.getElementById('cmp-title');
       if (!modal || !body || !batchId) return;
 
-      const meta = (state.batchesMeta || []).find(b => b && b.batchId === batchId);
+      const splitMatch = String(batchId).match(/^(.*)__(done|cancelled)$/);
+      const rawBid = splitMatch ? splitMatch[1] : batchId;
+      const splitMode = splitMatch ? splitMatch[2] : null;
+      const rawMeta = (state.batchesMeta || []).find(b => b && b.batchId === rawBid);
+      const meta = rawMeta ? Object.assign({}, rawMeta, {
+        jobIds: splitMode
+          ? rawMeta.jobIds.filter(jid => {
+              const h = (state.history || []).find(x => String(x.id) === String(jid));
+              if (!h) return false;
+              return splitMode === 'done' ? h.status === 'done' : h.status !== 'done';
+            })
+          : rawMeta.jobIds
+      }) : null;
       if (!meta || !Array.isArray(meta.jobIds)) {
         showToast('Batch details not found');
         return;

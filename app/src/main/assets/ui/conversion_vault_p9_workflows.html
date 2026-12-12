@@ -504,7 +504,7 @@
           <div class="field" id="m-vid-dir-wrap">
             <label>Video Output Folder</label>
             <div class="folder-pick-row">
-              <div class="folder-path-inp" id="m-vid-dir-lbl">Default (ConversionVault/Vault_Core/Videos)</div>
+              <div class="folder-path-inp" id="m-vid-dir-lbl">Default (ConversionVault/Media Engine Conversion/Videos)</div>
               <button type="button" class="btn-folder" data-pick-dir="video">Browse</button>
               <button type="button" class="btn-folder" data-reset-dir="video">Reset</button>
             </div>
@@ -521,7 +521,7 @@
           <div class="field" id="m-aud-dir-wrap">
             <label>Audio Output Folder</label>
             <div class="folder-pick-row">
-              <div class="folder-path-inp" id="m-aud-dir-lbl">Default (ConversionVault/Vault_Core/Audios)</div>
+              <div class="folder-path-inp" id="m-aud-dir-lbl">Default (ConversionVault/Media Engine Conversion/Audios)</div>
               <button type="button" class="btn-folder" data-pick-dir="audio">Browse</button>
               <button type="button" class="btn-folder" data-reset-dir="audio">Reset</button>
             </div>
@@ -538,7 +538,7 @@
           <div class="field" id="m-img-dir-wrap">
             <label>Image Output Folder</label>
             <div class="folder-pick-row">
-              <div class="folder-path-inp" id="m-img-dir-lbl">Default (ConversionVault/Vault_Core/Images)</div>
+              <div class="folder-path-inp" id="m-img-dir-lbl">Default (ConversionVault/Media Engine Conversion/Images)</div>
               <button type="button" class="btn-folder" data-pick-dir="image">Browse</button>
               <button type="button" class="btn-folder" data-reset-dir="image">Reset</button>
             </div>
@@ -846,9 +846,9 @@
       }
 
       function updateDirLabels() {
-        const vEl = document.getElementById('m-vid-dir-lbl'); vEl.textContent = draftDirs.video || 'Default (ConversionVault/Vault_Core/Videos)'; vEl.style.color = draftDirs.video ? 'var(--gold-text)' : 'var(--muted)';
-        const aEl = document.getElementById('m-aud-dir-lbl'); aEl.textContent = draftDirs.audio || 'Default (ConversionVault/Vault_Core/Audios)'; aEl.style.color = draftDirs.audio ? 'var(--gold-text)' : 'var(--muted)';
-        const iEl = document.getElementById('m-img-dir-lbl'); iEl.textContent = draftDirs.image || 'Default (ConversionVault/Vault_Core/Images)'; iEl.style.color = draftDirs.image ? 'var(--gold-text)' : 'var(--muted)';
+        const vEl = document.getElementById('m-vid-dir-lbl'); vEl.textContent = draftDirs.video || 'Default (ConversionVault/Media Engine Conversion/Videos)'; vEl.style.color = draftDirs.video ? 'var(--gold-text)' : 'var(--muted)';
+        const aEl = document.getElementById('m-aud-dir-lbl'); aEl.textContent = draftDirs.audio || 'Default (ConversionVault/Media Engine Conversion/Audios)'; aEl.style.color = draftDirs.audio ? 'var(--gold-text)' : 'var(--muted)';
+        const iEl = document.getElementById('m-img-dir-lbl'); iEl.textContent = draftDirs.image || 'Default (ConversionVault/Media Engine Conversion/Images)'; iEl.style.color = draftDirs.image ? 'var(--gold-text)' : 'var(--muted)';
       }
 
       function updateInputDirLabels() {
@@ -912,7 +912,7 @@
           return;
         }
         wrap.innerHTML = draftExtras.map((eo, idx) => {
-          const defDir = eo.cat === 'audio' ? 'Default (ConversionVault/Vault_Core/Audios)' : (eo.cat === 'image' ? 'Default (ConversionVault/Vault_Core/Images)' : 'Default (ConversionVault/Vault_Core/Videos)');
+          const defDir = eo.cat === 'audio' ? 'Default (ConversionVault/Media Engine Conversion/Audios)' : (eo.cat === 'image' ? 'Default (ConversionVault/Media Engine Conversion/Images)' : 'Default (ConversionVault/Media Engine Conversion/Videos)');
           const dirTxt = eo.outputDir || defDir;
           const dirCol = eo.outputDir ? 'var(--gold-text)' : 'var(--muted)';
           return '<div class="route-box" data-extra-idx="' + idx + '" style="border-left:3px solid var(--crimson);">' +
@@ -1317,9 +1317,9 @@
           const vName = getPresetName('video', w.video && w.video.presetId);
           const aName = getPresetName('audio', w.audio && w.audio.presetId);
           const iName = getPresetName('image', w.image && w.image.presetId);
-          const vDir = shortDir(w.video && w.video.outputDir, 'Vault_Core/Videos');
-          const aDir = shortDir(w.audio && w.audio.outputDir, 'Vault_Core/Audios');
-          const iDir = shortDir(w.image && w.image.outputDir, 'Vault_Core/Images');
+          const vDir = shortDir(w.video && w.video.outputDir, 'Media Engine Conversion/Videos');
+          const aDir = shortDir(w.audio && w.audio.outputDir, 'Media Engine Conversion/Audios');
+          const iDir = shortDir(w.image && w.image.outputDir, 'Media Engine Conversion/Images');
           const rules = w.rules || {};
           const rulePills = [];
           if (rules.filenameRule && rules.filenameRule !== 'keep') {
@@ -1372,7 +1372,7 @@
               ((Array.isArray(w.extraOutputs) && w.extraOutputs.length)
                 ? w.extraOutputs.map((eo, eIdx) => {
                     const eoNm = getPresetName(eo.cat, eo.presetId);
-                    const eoDir = shortDir(eo.outputDir, eo.cat === 'audio' ? 'Vault_Core/Audios' : (eo.cat === 'image' ? 'Vault_Core/Images' : 'Vault_Core/Videos'));
+                    const eoDir = shortDir(eo.outputDir, eo.cat === 'audio' ? 'Media Engine Conversion/Audios' : (eo.cat === 'image' ? 'Media Engine Conversion/Images' : 'Media Engine Conversion/Videos'));
                     const sufTag = eo.suffix ? (' [' + escHtml(eo.suffix) + ']') : '';
                     return '<div class="wf-route-row"><span class="cat-pill cp-' + eo.cat + '">+' + eo.cat.toUpperCase() + '</span><span class="wf-route-txt">' + escHtml(eoNm) + sufTag + ' <span class="wf-route-dir">→ ' + escHtml(eoDir) + '</span></span></div>';
                   }).join('')

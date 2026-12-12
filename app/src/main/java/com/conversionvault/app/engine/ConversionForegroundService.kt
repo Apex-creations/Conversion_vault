@@ -14,7 +14,9 @@ import android.media.MediaMetadataRetriever
 import android.media.MediaScannerConnection
 import android.os.Build
 import android.os.IBinder
+import android.os.Environment
 import android.os.PowerManager
+import android.os.StatFs
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import com.arthenica.ffmpegkit.FFmpegKit
@@ -244,7 +246,12 @@ class ConversionForegroundService : Service() {
                         activeLastFps = 0f
                         activeLastSpeed = ""
                         val jobStartWallMs = System.currentTimeMillis()
-                        val result = executeJobBlocking(running)
+                        val storageErr = checkPreFlightStorage(running)
+                        val result = try {
+                            if (storageErr != null) Pair(false, storageErr) else executeJobBlocking(running)
+                        } finally {
+                            try { File(cacheDir, "vidstab_${job.id}.trf").delete() } catch (_: Throwable) {}
+                        }
                         val jobElapsedWallMs = (System.currentTimeMillis() - jobStartWallMs).coerceAtLeast(1L)
                         val finished = dao.getJobById(job.id) ?: running
                         val outFile = File(job.outputPath)
@@ -372,6 +379,46 @@ class ConversionForegroundService : Service() {
         }
     }
 
+    private fun checkPreFlightStorage(job: JobEntity): String? {
+        return try {
+            val outFile = File(job.outputPath)
+            var checkDir: File? = outFile.parentFile
+            while (checkDir != null && !checkDir.exists()) {
+                checkDir = checkDir.parentFile
+            }
+            if (checkDir == null || !checkDir.exists()) {
+                checkDir = try { Environment.getExternalStorageDirectory() } catch (_: Throwable) { filesDir }
+            }
+            val availBytes = try {
+                StatFs(checkDir!!.absolutePath).availableBytes
+            } catch (_: Throwable) {
+                checkDir?.usableSpace ?: -1L
+            }
+            if (availBytes <= 0L) return null
+
+            val minHeadroomBytes = 50L * 1024L * 1024L
+            val inFile = File(job.inputPath)
+            val inBytes = if (inFile.exists() && inFile.isFile) inFile.length() else 0L
+            val isCopyOrLossless = job.commandArgs.contains("-c copy") ||
+                job.commandArgs.contains("-c:v copy") ||
+                job.commandArgs.contains("lossless")
+            val requiredBytes = when {
+                inBytes <= 0L -> minHeadroomBytes
+                isCopyOrLossless -> inBytes + (32L * 1024L * 1024L)
+                else -> maxOf(minHeadroomBytes, minOf((inBytes * 0.30).toLong() + (32L * 1024L * 1024L), inBytes + (32L * 1024L * 1024L)))
+            }
+            if (availBytes < requiredBytes) {
+                val availMb = (availBytes / (1024L * 1024L)).coerceAtLeast(0L)
+                val needMb = ((requiredBytes + (1024L * 1024L) - 1L) / (1024L * 1024L)).coerceAtLeast(1L)
+                "Insufficient storage space: ${availMb} MB free, need at least ~${needMb} MB to safely write ${outFile.name}. Free up space and tap Restart."
+            } else {
+                null
+            }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
     private suspend fun executeJobBlocking(job: JobEntity): Pair<Boolean, String> {
         val inExt = File(job.inputPath).extension
         val outExt = File(job.outputPath).extension
@@ -479,6 +526,61 @@ class ConversionForegroundService : Service() {
                 .replace(Regex("\\s+"), " ").trim()
         }
 
+        // Video Stabilization (2-pass vid.stab) markers: strip before Pass 2, run Pass 1 detect -> inject Pass 2 transform
+        val stabDetectMatch = Regex("-cv_vidstab_d=([a-zA-Z0-9=:._-]+)").find(ffmpegArgs)
+        val stabTransformMatch = Regex("-cv_vidstab_t=([a-zA-Z0-9=:._-]+)").find(ffmpegArgs)
+        val stabSharpen = ffmpegArgs.contains("-cv_vidstab_sharp=1")
+        val stabDetectOpts = stabDetectMatch?.groupValues?.getOrNull(1)
+        val stabTransformOpts = stabTransformMatch?.groupValues?.getOrNull(1)
+        if (stabDetectMatch != null || stabTransformMatch != null || stabSharpen) {
+            ffmpegArgs = ffmpegArgs
+                .replace(Regex("-cv_vidstab_d=[a-zA-Z0-9=:._-]+"), "")
+                .replace(Regex("-cv_vidstab_t=[a-zA-Z0-9=:._-]+"), "")
+                .replace("-cv_vidstab_sharp=1", "")
+                .replace(Regex("\s+"), " ").trim()
+        }
+
+        var vidStabTransformFilter: String? = null
+        if (isVideoReencode && !stabDetectOpts.isNullOrBlank() && !stabTransformOpts.isNullOrBlank()) {
+            val trfFile = File(cacheDir, "vidstab_${job.id}.trf")
+            try { if (trfFile.exists()) trfFile.delete() } catch (_: Throwable) {}
+            val escapedTrf = trfFile.absolutePath
+                .replace("\\", "\\\\")
+                .replace(":", "\\:")
+                .replace("'", "\\'")
+            val ssMatch = Regex("(?<!\S)-ss\s+\S+").find(ffmpegArgs)?.value ?: ""
+            val toMatch = Regex("(?<!\S)-to\s+\S+").find(ffmpegArgs)?.value ?: ""
+            val trimPart = listOf(ssMatch, toMatch).filter { it.isNotBlank() }.joinToString(" ")
+            val escapedInPass1 = job.inputPath.replace("\"", "\\\"")
+            val pass1Cmd = "-nostdin -y $trimPart -i \"$escapedInPass1\" -vf \"vidstabdetect=$stabDetectOpts:result='$escapedTrf'\" -an -sn -dn -f null -"
+                .replace(Regex("\s+"), " ").trim()
+            try {
+                val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                nm.notify(
+                    JOB_NOTIFICATION_ID,
+                    buildJobNotification("Pass 1/2 · ${File(job.outputPath).name}", "Analyzing camera motion (vid.stab)...", 0, true)
+                )
+            } catch (_: Throwable) {}
+            val pass1Res = executeFfmpegBlocking(job, pass1Cmd)
+            if (isJobCancelledDirect(job.id) || queuePaused.get()) {
+                try { trfFile.delete() } catch (_: Throwable) {}
+                return Pair(false, "Stopped during stabilization analysis")
+            }
+            if (!pass1Res.first || !trfFile.exists() || trfFile.length() == 0L) {
+                try { trfFile.delete() } catch (_: Throwable) {}
+                return Pair(false, "Video Stabilization Pass 1 failed: ${pass1Res.second.takeLast(180)}")
+            }
+            vidStabTransformFilter = "vidstabtransform=input='$escapedTrf':$stabTransformOpts" +
+                (if (stabSharpen) ",unsharp=5:5:0.8:3:3:0.4" else "")
+            try {
+                val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                nm.notify(
+                    JOB_NOTIFICATION_ID,
+                    buildJobNotification("Pass 2/2 · ${File(job.outputPath).name}", "Stabilizing & encoding...", 0, false)
+                )
+            } catch (_: Throwable) {}
+        }
+
         // Universal VFR -> CFR, timestamp regeneration, odd-dimension & BT.709 color safety
         var normalizedArgs = ffmpegArgs
         if (!normalizedArgs.contains("-nostdin")) {
@@ -492,6 +594,15 @@ class ConversionForegroundService : Service() {
             // Enforce strict CFR pacing whenever an explicit output frame rate (-r) is set
             if (Regex("(?<!\\S)-r\\s+\\d").containsMatchIn(normalizedArgs) && !normalizedArgs.contains("-fps_mode") && !normalizedArgs.contains("-vsync")) {
                 normalizedArgs = normalizedArgs.replaceFirst(Regex("(?<!\\S)(-r\\s+\\d+(?:\\.\\d+)?)"), "-fps_mode cfr $1")
+            }
+            if (!vidStabTransformFilter.isNullOrBlank()) {
+                if (normalizedArgs.contains("-vf \"")) {
+                    normalizedArgs = normalizedArgs.replaceFirst("-vf \"", "-vf \"$vidStabTransformFilter,")
+                } else if (normalizedArgs.contains("-vf ")) {
+                    normalizedArgs = normalizedArgs.replaceFirst("-vf ", "-vf $vidStabTransformFilter,")
+                } else if (normalizedArgs.contains("-c:v ")) {
+                    normalizedArgs = normalizedArgs.replaceFirst("-c:v ", "-vf \"$vidStabTransformFilter\" -c:v ")
+                }
             }
             // Guard against odd-dimension video (e.g. 1079x1920) which causes green diagonal shear or encoder crash in 4:2:0
             if (srcWidth > 0 && srcHeight > 0 && (srcWidth % 2 != 0 || srcHeight % 2 != 0) && !normalizedArgs.contains("trunc(iw/2)*2")) {
@@ -1066,6 +1177,13 @@ class ConversionForegroundService : Service() {
                 NotificationChannel(CHANNEL_JOB_ID, "Conversion Progress", NotificationManager.IMPORTANCE_LOW)
             )
         }
+    }
+
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        try { activeSession?.let { FFmpegKit.cancel(it.sessionId) } } catch (_: Throwable) {}
+        try { if (wakeLock?.isHeld == true) wakeLock?.release() } catch (_: Throwable) {}
+        try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Throwable) {}
+        stopSelf()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null

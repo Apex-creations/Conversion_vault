@@ -23,7 +23,7 @@ object VaultStorageManager {
     const val DEFAULT_ROOT_NAME = "ConversionVault"
 
     val MODULE_SUBFOLDERS = listOf(
-        "Vault_Core",
+        "Media Engine Conversion",
         "Metadata_Modifier",
         "Target_Compressor",
         "Samples",
@@ -40,7 +40,9 @@ object VaultStorageManager {
     private val LEGACY_UNUSED_FOLDERS = listOf(
         "Audio_Extract_Mute",
         "Trim_GIF",
-        "Thumbnail_Capturer"
+        "Thumbnail_Capturer",
+        "Vault_Core",
+        "Master Vault Conversion"
     )
 
     fun getRootDir(context: Context, customRootPath: String? = null): File {
@@ -78,7 +80,8 @@ object VaultStorageManager {
 
     fun getModuleDir(context: Context, moduleName: String, subBucket: String? = null): File {
         val root = ensureVaultFolders(context)
-        val safeModule = if (MODULE_SUBFOLDERS.contains(moduleName)) moduleName else "Vault_Core"
+        val normalized = if (moduleName == "Vault_Core" || moduleName == "Master Vault Conversion") "Media Engine Conversion" else moduleName
+        val safeModule = if (MODULE_SUBFOLDERS.contains(normalized)) normalized else "Media Engine Conversion"
         val modDir = File(root, safeModule)
         val target = if (!subBucket.isNullOrBlank()) File(modDir, subBucket) else modDir
         if (!target.exists()) target.mkdirs()

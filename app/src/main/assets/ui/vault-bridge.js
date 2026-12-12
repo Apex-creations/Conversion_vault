@@ -415,6 +415,75 @@
     safeSet('cv_active_files', JSON.stringify(files || []));
   }
 
+  function buildVidStabMarker(vCfg, vCodec) {
+    if (!vCfg || !vCfg.stabEnabled || vCodec === 'copy') return '';
+    const clampInt = (v, lo, hi, def) => {
+      const n = parseInt(v, 10);
+      return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : def;
+    };
+    const shakiness = clampInt(vCfg.stabShakiness, 1, 10, 5);
+    const accuracy = clampInt(vCfg.stabAccuracy, 1, 15, 12);
+    const stepsize = clampInt(vCfg.stabStepSize, 1, 32, 6);
+    const minc = ['0.1','0.2','0.3','0.5','0.7'].includes(String(vCfg.stabMinContrast)) ? String(vCfg.stabMinContrast) : '0.3';
+    const tripod = !!vCfg.stabTripod;
+    const smoothing = clampInt(vCfg.stabSmoothing, 0, 60, 15);
+    const optalgo = vCfg.stabOptAlgo === 'avg' ? 'avg' : 'gauss';
+    const optzoom = ['0','1','2'].includes(String(vCfg.stabOptZoom)) ? String(vCfg.stabOptZoom) : '2';
+    const zoom = clampInt(vCfg.stabZoom, -10, 20, 0);
+    const zoomspeed = ['0.1','0.25','0.5','1.0','2.0'].includes(String(vCfg.stabZoomSpeed)) ? String(vCfg.stabZoomSpeed) : '0.25';
+    const crop = vCfg.stabCrop === 'black' ? 'black' : 'keep';
+    const interpol = ['bicubic','bilinear','linear','no'].includes(String(vCfg.stabInterpol)) ? String(vCfg.stabInterpol) : 'bilinear';
+    const maxshift = ['-1','30','60','100','160'].includes(String(vCfg.stabMaxShift)) ? String(vCfg.stabMaxShift) : '-1';
+    const maxangle = ['-1','0.05','0.10','0.20','0.35'].includes(String(vCfg.stabMaxAngle)) ? String(vCfg.stabMaxAngle) : '-1';
+    const sharpen = vCfg.stabSharpen !== false;
+    const dOpts = 'shakiness=' + shakiness + ':accuracy=' + accuracy + ':stepsize=' + stepsize + ':mincontrast=' + minc + (tripod ? ':tripod=1' : '');
+    const tOpts = 'smoothing=' + smoothing + ':optalgo=' + optalgo + ':optzoom=' + optzoom + ':zoom=' + zoom + ':zoomspeed=' + zoomspeed + ':crop=' + crop + ':interpol=' + interpol + ':maxshift=' + maxshift + ':maxangle=' + maxangle + (tripod ? ':tripod=1' : '');
+    return '-cv_vidstab_d=' + dOpts + ' -cv_vidstab_t=' + tOpts + (sharpen ? ' -cv_vidstab_sharp=1 ' : ' ');
+  }
+
+  function consumePendingDetachOnReconvert(newSingleJobId) {
+    try {
+      const raw = safeGet('cv_detach_on_reconvert_ids', '') || localStorage.getItem('cv_detach_on_reconvert_ids') || '';
+      if (!raw) return;
+      safeSet('cv_detach_on_reconvert_ids', '');
+      try { localStorage.removeItem('cv_detach_on_reconvert_ids'); } catch (_) {}
+      const parsed = JSON.parse(raw);
+      const ids = Array.isArray(parsed && parsed.ids) ? parsed.ids.map(String).filter(Boolean) : [];
+      if (!ids.length) return;
+      const idSet = new Set(ids);
+      // 1. Remove detached job IDs from any existing batch metadata
+      try {
+        const reg = JSON.parse(safeGet('cv_batches_meta', '[]') || '[]');
+        if (Array.isArray(reg) && reg.length) {
+          const updated = reg.map(b => {
+            const kept = (b && Array.isArray(b.jobIds)) ? b.jobIds.map(String).filter(x => !idSet.has(x)) : [];
+            return Object.assign({}, b, { jobIds: kept, total: kept.length });
+          }).filter(b => b.jobIds && b.jobIds.length > 0);
+          safeSet('cv_batches_meta', JSON.stringify(updated.slice(0, 30)));
+        }
+      } catch (_) {}
+      // 2. Delete old cancelled/failed Room DB entries so they don't duplicate
+      if (hasBridge) {
+        if (typeof window.AndroidBridge.deleteJobsBatch === 'function') {
+          try { window.AndroidBridge.deleteJobsBatch(JSON.stringify(ids)); } catch (_) {}
+        } else if (typeof window.AndroidBridge.deleteJob === 'function') {
+          ids.forEach(id => { try { window.AndroidBridge.deleteJob(id); } catch (_) {} });
+        }
+      }
+      // 3. Tag newly created standalone single job as "Converted Separately" if detached from a batch
+      if (parsed && parsed.fromBatch && newSingleJobId) {
+        try {
+          const detRaw = safeGet('cv_detached_jobs', '{}') || localStorage.getItem('cv_detached_jobs') || '{}';
+          const detMap = JSON.parse(detRaw || '{}') || {};
+          detMap[String(newSingleJobId)] = 'Converted Separately';
+          const serialized = JSON.stringify(detMap);
+          safeSet('cv_detached_jobs', serialized);
+          try { localStorage.setItem('cv_detached_jobs', serialized); } catch (_) {}
+        } catch (_) {}
+      }
+    } catch (_) {}
+  }
+
   function clearActiveSelection() {
     safeSet('cv_active_mode', 'single');
     safeSet('cv_active_files', '[]');
@@ -699,7 +768,7 @@
           .file-drawer, .deep-probe-box, .compat-note, .verdict-box {
             animation: cvLiquidRise 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
           }
-          /* Thumb-only hold & drag range sliders (matches CV Grade Studio adjusters) */
+          /* Thumb-only hold & drag range sliders (matches Color Lab adjusters) */
           input[type="range"] {
             -webkit-appearance: none !important;
             appearance: none !important;
@@ -754,7 +823,7 @@
           } catch (_) {}
         };
         window.cvHaptic = doHaptic;
-        // Global Thumb-Only Tap & Hold/Drag for all <input type="range"> sliders (same UX as CV Grade Studio)
+        // Global Thumb-Only Tap & Hold/Drag for all <input type="range"> sliders (same UX as Color Lab)
         (function wireThumbOnlyRangeSliders() {
           let activeSlider = null, activePtrId = -1, startX = 0, startVal = 0, dragW = 1, dragMin = 0, dragMax = 1, dragStep = 1, lastSent = NaN;
           const stopActive = (dispatchChg) => {
@@ -1529,6 +1598,17 @@
       if (typeof window.renderUnifiedPickBasket === 'function') {
         window.renderUnifiedPickBasket();
       }
+      if (merged.length > 0) {
+        try {
+          const boxEl = document.getElementById('picked-box');
+          if (boxEl) {
+            boxEl.classList.remove('just-added');
+            void boxEl.offsetWidth;
+            boxEl.classList.add('just-added');
+          }
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        } catch (_) {}
+      }
 
       const warnEl = document.getElementById('pending-preset-warn');
       if (rejectedCount > 0 && reqCode) {
@@ -1598,6 +1678,7 @@
       commandArgs: commandArgs
     })));
     if (res && res.ok) {
+      consumePendingDetachOnReconvert(res.jobId || '');
       safeSet('cv_batch_job_ids', '[]');
       if (res.jobId) safeSet('cv_active_job_id', res.jobId);
       clearActiveSelection();
@@ -1706,13 +1787,13 @@
             window.__cvDirectGradeId = ho.gradeId;
             window.__cvDirectGradeName = ho.gradeName || String(ho.gradeId).replace(/^(generated|custom):/, '').replace(/\.(cvgrade|cube)$/i, '').replace(/_/g, ' ');
             if (typeof window.applyDirectGradeToSingle === 'function') {
-              window.applyDirectGradeToSingle(window.__cvDirectGradeId);
+              window.applyDirectGradeToSingle(window.__cvDirectGradeId, ho.file || null);
             }
           }
           localStorage.setItem('cv_single_back_to_grade_studio', '1');
           setTimeout(() => {
             const secBody = document.querySelector('.s-format .sec-body');
-            if (secBody && window.__cvDirectGradeId && !document.getElementById('cv-direct-grade-banner')) {
+            if (secBody && window.__cvDirectGradeId && !document.getElementById('cv-direct-grade-banner') && !document.getElementById('sp-direct-grade-box')) {
               const b = document.createElement('div');
               b.id = 'cv-direct-grade-banner';
               b.style.cssText = 'padding:11px 13px; border-radius:11px; border:1.5px solid rgba(16,185,129,0.65); background:linear-gradient(135deg, rgba(16,185,129,0.16), rgba(16,185,129,0.06)); display:flex; flex-direction:column; gap:3px; margin-bottom:2px;';
@@ -1720,10 +1801,10 @@
               b.innerHTML =
                 '<div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">' +
                   '<span style="font-size:12px; font-weight:800; color:var(--emerald);">✓ Active Color Grade Locked In</span>' +
-                  '<span style="font-family:var(--mono); font-size:9.5px; font-weight:800; padding:2px 7px; border-radius:999px; background:var(--emerald-soft); border:1px solid rgba(16,185,129,0.5); color:var(--emerald);">CV GRADE STUDIO</span>' +
+                  '<span style="font-family:var(--mono); font-size:9.5px; font-weight:800; padding:2px 7px; border-radius:999px; background:var(--emerald-soft); border:1px solid rgba(16,185,129,0.5); color:var(--emerald);">COLOR LAB</span>' +
                 '</div>' +
                 '<div style="font-size:11px; color:var(--text); font-family:var(--mono); font-weight:700;">' + gNameEsc + ' · Color + Spatial FX</div>' +
-                '<div style="font-size:10.5px; color:var(--muted); line-height:1.4;">Already attached from CV Grade Studio — choose your output format or preset below.</div>';
+                '<div id="cv-direct-grade-banner-sub" style="font-size:10.5px; color:var(--muted); line-height:1.4;">' + String(window.__cvDirectGradeBannerSub || 'Match Source (original format & scale) is pre-selected as default — tap Move to Convert or change any setting below.').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') + '</div>';
               secBody.insertBefore(b, secBody.firstChild);
             }
             toast('Loaded file & CV Grade ✓');
@@ -1734,7 +1815,7 @@
     if (page === 'conversion_vault_p1_home.html' || page === 'conversion_vault_p2_select.html') {
       try { localStorage.removeItem('cv_single_back_to_grade_studio'); localStorage.removeItem('cv_grade_studio_resume'); } catch (_) {}
     }
-    if (page === 'conversion_vault_p1_home.html' || page === 'conversion_vault_p2_select.html') safeSet('cv_reconvert_from_qh', '');
+    if (page === 'conversion_vault_p1_home.html' || page === 'conversion_vault_p2_select.html') { safeSet('cv_reconvert_from_qh', ''); safeSet('cv_detach_on_reconvert_ids', ''); try { localStorage.removeItem('cv_detach_on_reconvert_ids'); } catch (_) {} }
     wireBackButtons(page);
     syncEmptyFileState(page);
 
@@ -1771,6 +1852,11 @@
           if (listEl) listEl.innerHTML = '';
           if (btnCont) btnCont.disabled = true;
           if (ctaStatus) ctaStatus.textContent = 'No source selected';
+          ['card-single', 'card-multi', 'card-folder'].forEach(id => {
+            const cEl = document.getElementById(id);
+            if (cEl) cEl.classList.remove('is-picked');
+          });
+          if (typeof window.setSelectionLayout === 'function') window.setSelectionLayout(false, 0);
           return;
         }
 
@@ -1786,9 +1872,9 @@
           if (sorted.length === 1) {
             const f = sorted[0];
             const ext = (f.name.split('.').pop() || 'FILE').toUpperCase();
-            window.showSelection('single', f.name, ext + ' · ' + mb + ' MB · Tap cards above to add more files', counts);
+            window.showSelection('single', f.name, ext + ' · ' + mb + ' MB · Add more below or tap Continue', counts);
           } else {
-            window.showSelection('multi', sorted.length + ' Collected Files Ready', 'Total Size: ' + mb + ' MB · Tap cards above to add more', counts);
+            window.showSelection('multi', sorted.length + ' Files Selected', 'Total Size: ' + mb + ' MB · Add more below or tap Continue', counts);
           }
         }
         if (sortRow) sortRow.classList.toggle('hidden', sorted.length <= 1);
@@ -2000,9 +2086,9 @@
         const br = document.getElementById('wf-banner-routes');
         if (bt) bt.textContent = 'Workflow: ' + activeWf.name;
         if (br) {
-          const vDir = (activeWf.video && activeWf.video.outputDir) || 'Vault_Core/Videos';
-          const aDir = (activeWf.audio && activeWf.audio.outputDir) || 'Vault_Core/Audios';
-          const iDir = (activeWf.image && activeWf.image.outputDir) || 'Vault_Core/Images';
+          const vDir = (activeWf.video && activeWf.video.outputDir) || 'Media Engine Conversion/Videos';
+          const aDir = (activeWf.audio && activeWf.audio.outputDir) || 'Media Engine Conversion/Audios';
+          const iDir = (activeWf.image && activeWf.image.outputDir) || 'Media Engine Conversion/Images';
           br.textContent = 'Video → ' + vDir + ' · Audio → ' + aDir + ' · Image → ' + iDir + ' (Select files below, then press Continue)';
         }
         if (new URLSearchParams(window.location.search).get('wf_quickdrop') === '1') {
@@ -2141,8 +2227,9 @@
             '</div>' +
             (window.__cvDirectGradeId ? (
               '<div id="sp-direct-grade-box" style="padding:9px 11px; border-radius:9px; border:1.5px solid rgba(16,185,129,0.6); background:rgba(16,185,129,0.12); display:flex; flex-direction:column; gap:2px;">' +
-                '<div style="font-size:11px; font-weight:800; color:var(--emerald);">✓ Color Grade Pre-Applied from CV Grade Studio</div>' +
+                '<div style="font-size:11px; font-weight:800; color:var(--emerald);">✓ Color Grade Pre-Applied from Color Lab</div>' +
                 '<div style="font-size:10.5px; font-family:var(--mono); color:var(--text); font-weight:700;">' + String(window.__cvDirectGradeName || window.__cvDirectGradeId).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') + ' · Color + Spatial FX</div>' +
+                '<div id="sp-direct-grade-sub" style="font-size:10px; color:var(--muted); line-height:1.35;">Match Source (original format &amp; scale) pre-selected — editable below.</div>' +
               '</div>'
             ) : '') +
             '<button type="button" id="btn-sp-toggle-presets" style="width:100%; display:flex; justify-content:space-between; align-items:center; padding:8px 10px; border-radius:8px; border:1px solid var(--border); background:var(--surface); color:var(--muted); font-size:12px; font-weight:700; cursor:pointer;"><span id="lbl-sp-presets-cnt">Presets</span><span id="lbl-sp-presets-arrow">▾</span></button>' +
@@ -2220,7 +2307,9 @@
               resetUntouchedMainUI();
               return;
             }
+            const photoWasUntouched = !!(perfSec && perfSec.classList.contains('is-untouched'));
             if (perfSec) perfSec.classList.remove('is-untouched');
+            if (photoWasUntouched && typeof window.revealPerfSectionAndScroll === 'function') window.revealPerfSectionAndScroll();
             let pInfo = {};
             try { pInfo = JSON.parse(safeGet('cv_last_probe', '{}') || '{}'); } catch (_) {}
             const bytes = pInfo.sizeBytes || (firstFile && firstFile.sizeBytes) || 0;
@@ -2324,7 +2413,13 @@
             const merged = (window.VaultPresets && window.VaultPresets.hasBridge())
               ? window.VaultPresets.listActive('image')
               : getRoomPresetsForCat('image');
-            if (cntEl) cntEl.textContent = 'Presets (' + merged.length + ')';
+            if (cntEl) {
+              const selNm = window.__cvSelectedPhotoPresetName || '';
+              cntEl.textContent = selNm
+                ? ('✓ ' + selNm + ' · Selected')
+                : (merged.length > 0 ? 'Select preset from saved presets' : 'No saved presets yet');
+              cntEl.style.color = selNm ? 'var(--emerald)' : '';
+            }
             if (arrEl) arrEl.textContent = spPresetsOpen ? '▴' : '▾';
             wrap.style.display = spPresetsOpen ? 'flex' : 'none';
             wrap.innerHTML = merged.map((s, i) =>
@@ -2345,6 +2440,7 @@
                 if (typeof c.brightness !== 'undefined') document.getElementById('sp-bright').value = String(c.brightness);
                 const q = parseInt(c.qual || c.quality || s.raw.crfOrBitrate, 10);
                 if (q >= 15 && q <= 100) document.getElementById('sp-qual').value = String(q);
+                window.__cvSelectedPhotoPresetName = s.raw.name;
                 spPresetsOpen = false;
                 renderSavedImagePresets();
                 syncPhotoSummary(true);
@@ -2417,7 +2513,94 @@
               toast('✓ Pre-applied preset: ' + p.name);
             }
           }
-          if (!appliedPendingPhoto) syncPhotoSummary(false);
+          if (!appliedPendingPhoto && window.__cvDirectGradeId) {
+            const readCvgPref = (k, def) => {
+              try {
+                if (hasBridge && typeof window.AndroidBridge.getAppState === 'function') {
+                  const v = window.AndroidBridge.getAppState(k);
+                  if (v !== null && v !== undefined && v !== '') return String(v);
+                }
+              } catch (_) {}
+              try {
+                const lv = localStorage.getItem(k);
+                if (lv !== null && lv !== undefined && lv !== '') return String(lv);
+              } catch (_) {}
+              return def;
+            };
+            const handoffMode = readCvgPref('cv_grade_handoff_mode', 'match_source');
+            const customPhoName = readCvgPref('cv_grade_photo_preset', '');
+            const spSubEl = document.getElementById('sp-direct-grade-sub');
+            const fmtEl = document.getElementById('sp-fmt');
+            const scaleEl = document.getElementById('sp-scale');
+            const cropEl = document.getElementById('sp-crop');
+            const orientEl = document.getElementById('sp-orient');
+            const metaEl = document.getElementById('sp-meta');
+            const filterEl = document.getElementById('sp-filter');
+            const brightEl = document.getElementById('sp-bright');
+            const qualEl = document.getElementById('sp-qual');
+
+            if (handoffMode === 'ask_every_time') {
+              if (spSubEl) spSubEl.textContent = 'Color grade attached — choose your output format or preset below.';
+              window.__cvDirectGradeBannerSub = 'Already attached from Color Lab — choose your output format or preset below.';
+              syncPhotoSummary(false);
+            } else {
+              let appliedCustomPhoto = false;
+              if (handoffMode === 'custom_preset' && customPhoName) {
+                let candidates = [];
+                if (window.VaultPresets && typeof window.VaultPresets.listActive === 'function') {
+                  try {
+                    (window.VaultPresets.listActive('image') || []).forEach(p => {
+                      candidates.push({ name: p.name, cfg: p.cfg || {}, container: p.container, crfOrBitrate: p.crfOrBitrate });
+                    });
+                  } catch (_) {}
+                }
+                BUILTIN_IMG_PRESETS.forEach(bp => {
+                  if (bp && bp.raw && !candidates.some(c => c.name === bp.raw.name)) {
+                    candidates.push({ name: bp.raw.name, cfg: (bp.parsed && bp.parsed.cfg) || {}, container: bp.raw.container, crfOrBitrate: bp.raw.crfOrBitrate });
+                  }
+                });
+                const hit = candidates.find(c => c.name === customPhoName) || candidates.find(c => c.name && c.name.toLowerCase() === customPhoName.toLowerCase());
+                if (hit) {
+                  const c = hit.cfg || {};
+                  const pFmt = String(c.fmt || c.format || hit.container || 'webp').replace(/^\./, '').toLowerCase();
+                  if (fmtEl && Array.from(fmtEl.options).some(o => o.value === pFmt)) fmtEl.value = pFmt;
+                  if (scaleEl && c.scale) scaleEl.value = String(c.scale);
+                  if (orientEl && c.orient) orientEl.value = String(c.orient);
+                  if (metaEl && c.meta) metaEl.value = String(c.meta);
+                  if (cropEl && c.crop) cropEl.value = String(c.crop);
+                  if (filterEl && c.filter) filterEl.value = String(c.filter);
+                  if (brightEl && typeof c.brightness !== 'undefined') brightEl.value = String(c.brightness);
+                  const pq = parseInt(c.qual || c.quality || hit.crfOrBitrate, 10);
+                  if (qualEl && pq >= 15 && pq <= 100) qualEl.value = String(pq);
+                  photoTouched = true;
+                  appliedCustomPhoto = true;
+                  if (spSubEl) spSubEl.textContent = 'Preset "' + hit.name + '" pre-selected as default — editable below.';
+                  window.__cvDirectGradeBannerSub = 'Preset "' + hit.name + '" is pre-selected as default — tap Move to Convert or change any setting below.';
+                  syncPhotoSummary(false);
+                }
+              }
+              if (!appliedCustomPhoto) {
+                const srcName = (firstFile && (firstFile.name || firstFile.path)) || '';
+                const rawExt = (srcName.split('.').pop() || '').toLowerCase();
+                const extMap = { jpeg: 'jpg', jpg: 'jpg', png: 'png', webp: 'webp', heic: 'heic', heif: 'heic', avif: 'avif' };
+                const matchedFmt = extMap[rawExt] || 'jpg';
+                if (fmtEl && Array.from(fmtEl.options).some(o => o.value === matchedFmt)) fmtEl.value = matchedFmt;
+                if (scaleEl) scaleEl.value = 'original';
+                if (cropEl) cropEl.value = 'original';
+                if (orientEl) orientEl.value = 'auto';
+                if (qualEl) qualEl.value = matchedFmt === 'png' ? '100' : '95';
+                photoTouched = true;
+                const fallbackMsg = handoffMode === 'custom_preset'
+                  ? 'No Photo preset chosen — Match Source (original format & scale) pre-selected as fallback.'
+                  : 'Match Source (original format & scale) pre-selected — editable below.';
+                if (spSubEl) spSubEl.textContent = fallbackMsg;
+                window.__cvDirectGradeBannerSub = fallbackMsg;
+                syncPhotoSummary(false);
+              }
+            }
+          } else if (!appliedPendingPhoto) {
+            syncPhotoSummary(false);
+          }
         }
       } else if (fileCat === 'a') {
         // AUDIO MODE: start in neutral dark untouched state until user chooses a format or preset
@@ -2531,7 +2714,9 @@
               resetUntouchedMainUI();
               return;
             }
+            const audioWasUntouched = !!(perfSec && perfSec.classList.contains('is-untouched'));
             if (perfSec) perfSec.classList.remove('is-untouched');
+            if (audioWasUntouched && typeof window.revealPerfSectionAndScroll === 'function') window.revealPerfSectionAndScroll();
             let pInfo = {};
             try { pInfo = JSON.parse(safeGet('cv_last_probe', '{}') || '{}'); } catch (_) {}
             const bytes = pInfo.sizeBytes || (firstFile && firstFile.sizeBytes) || 0;
@@ -2639,7 +2824,13 @@
             const merged = (window.VaultPresets && window.VaultPresets.hasBridge())
               ? window.VaultPresets.listActive('audio')
               : getRoomPresetsForCat('audio');
-            if (cntEl) cntEl.textContent = 'Presets (' + merged.length + ')';
+            if (cntEl) {
+              const selNm = window.__cvSelectedAudioPresetName || '';
+              cntEl.textContent = selNm
+                ? ('✓ ' + selNm + ' · Selected')
+                : (merged.length > 0 ? 'Select preset from saved presets' : 'No saved presets yet');
+              cntEl.style.color = selNm ? 'var(--emerald)' : '';
+            }
             if (arrEl) arrEl.textContent = saPresetsOpen ? '▴' : '▾';
             wrap.style.display = saPresetsOpen ? 'flex' : 'none';
             wrap.innerHTML = merged.map((s, i) =>
@@ -2663,6 +2854,7 @@
                 if (c.trimStart) document.getElementById('sa-trim-start').value = String(c.trimStart);
                 if (c.trimEnd) document.getElementById('sa-trim-end').value = String(c.trimEnd);
                 if (c.meta && Array.from(document.getElementById('sa-meta').options).some(o => o.value === String(c.meta))) document.getElementById('sa-meta').value = String(c.meta);
+                window.__cvSelectedAudioPresetName = s.raw.name;
                 saPresetsOpen = false;
                 renderSavedAudioPresets();
                 syncAudioSummary(true);
@@ -2990,7 +3182,7 @@
                   wfPipeMarker = (pp[0] === 'sw' ? '-cv_dec_sw ' : '-cv_dec_hw ') + (pp[1] === 'sw' ? '-cv_enc_sw ' : '-cv_enc_hw ');
                 }
               }
-              const swOnlyMarker = (vCfg.forceSoftware ? '-cv_sw_only ' : '') + wfPipeMarker;
+              const swOnlyMarker = (vCfg.forceSoftware ? '-cv_sw_only ' : '') + wfPipeMarker + buildVidStabMarker(vCfg, vCodec);
               args = vCodec === 'copy'
                 ? ('-y -i {INPUT} -c:v copy ' + aPart + afFlag + subFlag + metaFlag + fastPart + ' {OUTPUT}')
                 : (swOnlyMarker + '-y -i {INPUT} -c:v ' + vCodec + profileFlag + levelFlag + ' -pix_fmt ' + pixFmtFinal + rcFlagW + ' -preset ' + preset + tuneFlag + gopFlag + bfFlagSafe + refsFlag + vfFlag + fpsFlag + fpsModeFlag + colorFlag + tagFlag + ' ' + aPart + afFlag + subFlag + metaFlag + fastPart + ' {OUTPUT}');
@@ -3008,7 +3200,7 @@
             usedOutKeys.add((outDir || bucket) + '|' + baseOutName.toLowerCase() + '.' + ext);
             const isLastPass = (passIdx === passes.length - 1);
             jobSpecs.push({
-              module: 'Vault_Core',
+              module: 'Media Engine Conversion',
               presetName: wfPresetName,
               presetCfg: wfPresetCfgStr,
               outputDir: outDir,
@@ -3033,6 +3225,7 @@
               if (res.firstJobId) safeSet('cv_active_job_id', res.firstJobId);
               const jIds = res.jobIds || [];
               safeSet('cv_batch_job_ids', JSON.stringify(jIds));
+              consumePendingDetachOnReconvert(jIds.length === 1 ? jIds[0] : '');
               if (jIds.length > 1) {
                 try {
                   const reg = JSON.parse(safeGet('cv_batches_meta', '[]') || '[]');
@@ -3098,7 +3291,7 @@
         const cleanRoot = savedSettings.defaultVaultFolder.replace(/\/$/, '');
         window.__cvVaultRoot = cleanRoot;
         document.querySelectorAll('[data-mode="vault"] .loc-path, [data-loc="vault"] .loc-path').forEach(el => {
-          el.textContent = cleanRoot + '/Vault_Core/';
+          el.textContent = cleanRoot + '/Media Engine Conversion/';
         });
       }
       // Update Date pill label to today's actual date
@@ -3345,7 +3538,7 @@
             const fastPart = (ext === 'mp4' && vCfg.faststart !== 'standard') ? ' -movflags +faststart' : '';
             const thNum = parseInt(vCfg.threads || (pendingCfg.batch && pendingCfg.batch.threads) || '', 10);
             const thFlag = (thNum >= 1 && thNum <= 16) ? (' -threads ' + thNum) : '';
-            const swOnlyMarker = vCfg.forceSoftware ? '-cv_sw_only ' : '';
+            const swOnlyMarker = (vCfg.forceSoftware ? '-cv_sw_only ' : '') + buildVidStabMarker(vCfg, vCodec);
             args = vCodec === 'copy'
               ? ('-y' + thFlag + ssFlag + toFlag + ' -i {INPUT} -c:v copy ' + aPart + afFlag + subFlag + metaFlag + fastPart + ' {OUTPUT}')
               : (swOnlyMarker + '-y' + thFlag + ssFlag + toFlag + ' -i {INPUT} -c:v ' + vCodec + profileFlag + levelFlag + ' -pix_fmt ' + pixFmtFinal + rcFlagS + ' -preset ' + preset + tuneFlag + gopFlag + bfFlagSafe + refsFlag + vfFlag + fpsFlag + fpsModeFlag + colorFlag + tagFlag + ' ' + aPart + afFlag + subFlag + metaFlag + fastPart + ' {OUTPUT}');
@@ -3394,7 +3587,7 @@
           const conflictPolicy = (conflictSel && conflictSel.value) || 'rename';
 
           jobSpecs.push({
-            module: 'Vault_Core',
+            module: 'Media Engine Conversion',
             presetName: usedPresetName,
             presetCfg: (usedPresetCfg && typeof usedPresetCfg === 'object') ? JSON.stringify(usedPresetCfg) : '',
             outputDir: customOutDir,
@@ -3402,7 +3595,25 @@
             conflictPolicy: conflictPolicy,
             mediaType: mType,
             inputPath: f.path,
-            outputBaseName: (files.length === 1 && outNameEl) ? outNameEl.value : '',
+            outputBaseName: (() => {
+              if (files.length === 1 && outNameEl) return outNameEl.value;
+              const preEl = document.getElementById('inp-name-prefix');
+              const sufEl = document.getElementById('inp-name-suffix');
+              const numEl = document.getElementById('sel-name-num');
+              const pre = String((preEl && preEl.value) || '').trim().replace(/[\\/:*?"<>|]/g, '_');
+              const suf = String((sufEl && sufEl.value) || '').trim().replace(/[\\/:*?"<>|]/g, '_');
+              const numMode = (numEl && numEl.value) || 'none';
+              if (!pre && !suf && numMode === 'none') return '';
+              const rawName = String(f.name || 'file');
+              const dotIdx = rawName.lastIndexOf('.');
+              const origBase = dotIdx > 0 ? rawName.substring(0, dotIdx) : rawName;
+              const padW = files.length >= 100 ? 3 : 2;
+              const numStr = String(idx + 1).padStart(padW, '0');
+              if (numMode === 'replace_num') return (pre || 'File_') + numStr + suf;
+              if (numMode === 'prefix_num') return numStr + '_' + pre + origBase + suf;
+              if (numMode === 'suffix_num') return pre + origBase + suf + '_' + numStr;
+              return pre + origBase + suf;
+            })(),
             outputExt: ext,
             durationMs: (files.length === 1) ? Math.round((probe.durationSec || 0) * 1000) : 0,
             commandArgs: args
@@ -3418,6 +3629,7 @@
             if (res.firstJobId) safeSet('cv_active_job_id', res.firstJobId);
             const jIds = res.jobIds || [];
             safeSet('cv_batch_job_ids', JSON.stringify(jIds));
+            consumePendingDetachOnReconvert(jIds.length === 1 ? jIds[0] : '');
             if (jIds.length > 1) {
               try {
                 const reg = JSON.parse(safeGet('cv_batches_meta', '[]') || '[]');
@@ -3446,6 +3658,7 @@
             }
           });
           safeSet('cv_batch_job_ids', JSON.stringify(fallbackIds));
+          if (fallbackIds.length > 0) consumePendingDetachOnReconvert(fallbackIds.length === 1 ? fallbackIds[0] : '');
         }
         if (queuedCount > 0) {
           clearActiveSelection();
@@ -4275,7 +4488,7 @@
       refreshBackupCmCount();
       updateBackupSelectionBadge();
 
-      // 6. CV Grades Library Manager in Settings
+      // 6. Color Lab Library Manager in Settings
       let cachedSettingsGrades = [];
       const selectedGradeIds = new Set();
 
@@ -4318,13 +4531,13 @@
 
         const count = customItems.length;
         if (subEl) subEl.textContent = count === 0
-          ? 'No saved CV Grades yet · Create one in CV Grade Studio or tap Import Grade'
+          ? 'No saved CV Grades yet · Create one in Color Lab or tap Import Grade'
           : (count + ' saved color grade' + (count === 1 ? '' : 's') + ' · Select to export or delete');
         if (badgeEl) badgeEl.textContent = count + ' GRADES';
 
         const esc = (str) => String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
         listEl.innerHTML = count === 0
-          ? '<div class="cap-row"><div class="cap-l"><span class="cap-name">No saved CV Grades</span><span class="cap-sub">Import a .cvgrade or .cube file below, or create one in CV Grade Studio.</span></div></div>'
+          ? '<div class="cap-row"><div class="cap-l"><span class="cap-name">No saved CV Grades</span><span class="cap-sub">Import a .cvgrade or .cube file below, or create one in Color Lab.</span></div></div>'
           : customItems.map(it => {
               const gid = String(it.id || '');
               const checked = selectedGradeIds.has(gid);
@@ -5378,8 +5591,8 @@
         'conversion_vault_t4_inspector.html': 'Reports',
         'conversion_vault_t5_trim_gif.html': 'Trim_GIF',
         'conversion_vault_t6_thumbnail.html': 'Thumbnail_Capturer',
-        'conversion_vault_t7_suggestor.html': 'Vault_Core',
-        'conversion_vault_t8_integrity.html': 'Vault_Core'
+        'conversion_vault_t7_suggestor.html': 'Media Engine Conversion',
+        'conversion_vault_t8_integrity.html': 'Media Engine Conversion'
       };
       const bFm = document.getElementById('btn-fm');
       if (bFm) bFm.addEventListener('click', (e) => {
@@ -5884,4 +6097,29 @@
     copyText,
     raw: hasBridge ? window.AndroidBridge : null
   };
+
+  function applyCvHintsPreference() {
+    let v = '1';
+    try {
+      if (window.AndroidBridge && typeof window.AndroidBridge.getAppState === 'function') {
+        const b = window.AndroidBridge.getAppState('cv_show_hints');
+        if (b === '0' || b === '1') v = b;
+        else {
+          const lv = localStorage.getItem('cv_show_hints');
+          if (lv === '0' || lv === '1') v = lv;
+        }
+      } else {
+        const lv = localStorage.getItem('cv_show_hints');
+        if (lv === '0' || lv === '1') v = lv;
+      }
+    } catch (_) {}
+    if (document.body) document.body.classList.toggle('hide-hints', v === '0');
+  }
+  window.applyCvHintsPreference = applyCvHintsPreference;
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', applyCvHintsPreference);
+  } else {
+    applyCvHintsPreference();
+  }
+  window.addEventListener('pageshow', applyCvHintsPreference);
 })();

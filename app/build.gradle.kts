@@ -10,13 +10,13 @@ android {
 
     defaultConfig {
         applicationId = "com.conversionvault.app"
-        minSdk = 29
+        minSdk = 26
         targetSdk = 35
-        versionCode = 289
-        versionName = "2.2.69"
+        versionCode = 304
+        versionName = "2.2.84"
 
         ndk {
-            abiFilters += listOf("arm64-v8a")
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
         }
     }
 

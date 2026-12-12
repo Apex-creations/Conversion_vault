@@ -530,3 +530,10 @@ input[type="search"]:focus {
 .btn-lut-import:active {
   transform: scale(0.97);
 }
+
+/* Global Hints & Help Icons Toggle */
+body.hide-hints .i-btn,
+body.hide-hints .q-btn,
+body.hide-hints #btn-guide-all {
+  display: none !important;
+}

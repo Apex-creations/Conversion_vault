@@ -95,13 +95,15 @@ object NativePhotoEngine {
 
             // Verify AndroidX ExifInterface & HeifWriter classes resolve cleanly
             val exifOk = ExifInterface::class.java.name.isNotEmpty()
-            val heifOk = HeifWriter::class.java.name.isNotEmpty()
+            val heifOk = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                try { HeifWriter::class.java.name.isNotEmpty() } catch (_: Throwable) { false }
+            } else true
 
             val ok = skiaOk && exifOk && heifOk
             JSONObject().apply {
                 put("ok", ok)
                 put("engine", "Native Photo Engine")
-                put("version", "Skia + ExifInterface + HeifWriter")
+                put("version", if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) "Skia + ExifInterface + HeifWriter" else "Skia + ExifInterface")
                 put("codecs", JSONArray(listOf("jpg", "png", "webp", "heic", "avif")))
                 put("error", if (ok) "" else "Native photo self-test failed (skia=$skiaOk, exif=$exifOk, heif=$heifOk)")
             }
@@ -380,6 +382,9 @@ object NativePhotoEngine {
     }
 
     private fun encodeHeif(bitmap: Bitmap, outputPath: String, quality: Int) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+            throw UnsupportedOperationException("HeifWriter requires Android 9+ (API 28)")
+        }
         // HeifWriter requires even dimensions on many hardware encoders
         val evenW = (bitmap.width / 2) * 2
         val evenH = (bitmap.height / 2) * 2
