@@ -135,9 +135,9 @@ class MainActivity : AppCompatActivity() {
             val batchRaw = sp.getString("cv_batch_job_ids", "[]") ?: "[]"
             val isBatch = try { org.json.JSONArray(batchRaw).length() > 1 } catch (_: Exception) { false }
             val page = if (isBatch) "conversion_vault_p4_convert_batch.html" else "conversion_vault_p4a_convert_single.html"
-            runOnUiThread { navigateToAssetPage(page) }
+            runOnUiThread { loadUiPage(page) }
         } catch (_: Exception) {
-            runOnUiThread { navigateToAssetPage("conversion_vault_p4a_convert_single.html") }
+            runOnUiThread { loadUiPage("conversion_vault_p4a_convert_single.html") }
         }
     }
 
@@ -245,7 +245,10 @@ class MainActivity : AppCompatActivity() {
             .getString("theme", "dark") ?: "dark"
         applySystemBarTheme(savedTheme)
 
-        if (!handleIncomingShareIntent(intent)) {
+        if (intent?.getBooleanExtra(ConversionForegroundService.EXTRA_OPEN_ENGINE, false) == true) {
+            intent.removeExtra(ConversionForegroundService.EXTRA_OPEN_ENGINE)
+            openActiveConversionEngine()
+        } else if (!handleIncomingShareIntent(intent)) {
             loadUiPage("conversion_vault_p1_home.html")
         }
         rootContainer.postDelayed({ requestRequiredPermissions() }, 650L)
@@ -304,6 +307,11 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() {
         super.onPause()
         try { unregisterReceiver(progressReceiver) } catch (_: Exception) {}
+    }
+
+    override fun onDestroy() {
+        try { unregisterReceiver(exitReceiver) } catch (_: Exception) {}
+        super.onDestroy()
     }
 
     fun clearWebViewCache() {
