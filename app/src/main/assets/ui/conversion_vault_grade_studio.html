@@ -4174,45 +4174,61 @@
           }
           return;
         }
-        const jsonText = JSON.stringify(buildCvGradePayload(cleanName), null, 2);
         if (window.AndroidBridge && typeof window.AndroidBridge.saveCvGrade === 'function') {
-          const res = JSON.parse(window.AndroidBridge.saveCvGrade(cleanName + '.cvgrade', jsonText) || '{}');
-          if (res && res.ok) {
-            haptic('confirm'); refreshLutList(); closeExportModal();
-            if (thenConvert) {
-              try {
-                const fileObj = pickedFileObj || { path: pickedPath, name: (pickedPath.split('/').pop() || 'media') };
-                localStorage.setItem('cv_direct_grade_handoff', JSON.stringify({
-                  gradeId: res.id,
-                  gradeName: res.name || cleanName,
-                  file: fileObj
-                }));
-                localStorage.setItem('cv_grade_studio_resume', JSON.stringify({
-                  file: fileObj,
-                  frameMs: frameMs,
-                  baseLut: selLut ? selLut.value : 'none',
-                  activeBringAdjId: activeBringAdjId || '',
-                  activeBringAdjName: activeBringAdjName || '',
-                  lastSavedGradeName: cleanName,
-                  vals: vals,
-                  wheels: wheels,
-                  curves: curves,
-                  hsl: hsl
-                }));
-              } catch (_) {}
-              if (typeof window.AndroidBridge.navigate === 'function') {
-                window.AndroidBridge.navigate('conversion_vault_p2a_single.html');
+          if (thenConvert) {
+            closeExportModal();
+            toast('Preparing converter…');
+          }
+          const runSaveHandoff = () => {
+            const jsonText = JSON.stringify(buildCvGradePayload(cleanName));
+            const saveFn = (thenConvert && typeof window.AndroidBridge.saveTempCvGrade === 'function')
+              ? window.AndroidBridge.saveTempCvGrade.bind(window.AndroidBridge)
+              : window.AndroidBridge.saveCvGrade.bind(window.AndroidBridge);
+            const res = JSON.parse(saveFn(cleanName + '.cvgrade', jsonText) || '{}');
+            if (res && res.ok) {
+              haptic('confirm');
+              if (thenConvert) {
+                try {
+                  const fileObj = pickedFileObj || { path: pickedPath, name: (pickedPath.split('/').pop() || 'media') };
+                  localStorage.setItem('cv_direct_grade_handoff', JSON.stringify({
+                    gradeId: res.id,
+                    gradeName: res.name || cleanName,
+                    file: fileObj
+                  }));
+                  localStorage.setItem('cv_grade_studio_resume', JSON.stringify({
+                    file: fileObj,
+                    frameMs: frameMs,
+                    baseLut: selLut ? selLut.value : 'none',
+                    activeBringAdjId: activeBringAdjId || '',
+                    activeBringAdjName: activeBringAdjName || '',
+                    lastSavedGradeName: cleanName,
+                    vals: vals,
+                    wheels: wheels,
+                    curves: curves,
+                    hsl: hsl
+                  }));
+                } catch (_) {}
+                if (typeof window.AndroidBridge.navigate === 'function') {
+                  window.AndroidBridge.navigate('conversion_vault_p2a_single.html');
+                }
+                return;
               }
-              return;
-            }
-            if (alsoExportToStorage && typeof window.AndroidBridge.exportGradeToStorage === 'function') {
-              const er = JSON.parse(window.AndroidBridge.exportGradeToStorage(res.id, 'cvgrade') || '{}');
-              toast(er && er.ok ? ('Saved + Exported LUTs/' + er.name + ' ✓') : ('Saved .cvgrade ✓'));
-            } else {
-              toast('Saved "' + res.name + '" (.cvgrade · Color + FX) ✓');
-            }
-          } else { toast((res && res.error) || 'Save failed'); }
+              refreshLutList(); closeExportModal();
+              if (alsoExportToStorage && typeof window.AndroidBridge.exportGradeToStorage === 'function') {
+                const er = JSON.parse(window.AndroidBridge.exportGradeToStorage(res.id, 'cvgrade') || '{}');
+                toast(er && er.ok ? ('Saved + Exported LUTs/' + er.name + ' ✓') : ('Saved .cvgrade ✓'));
+              } else {
+                toast('Saved "' + res.name + '" (.cvgrade · Color + FX) ✓');
+              }
+            } else { toast((res && res.error) || 'Save failed'); }
+          };
+          if (thenConvert) {
+            requestAnimationFrame(() => setTimeout(runSaveHandoff, 0));
+          } else {
+            runSaveHandoff();
+          }
         } else {
+          const jsonText = JSON.stringify(buildCvGradePayload(cleanName));
           try {
             const bl = new Blob([jsonText], { type: 'application/json' });
             const a = document.createElement('a');

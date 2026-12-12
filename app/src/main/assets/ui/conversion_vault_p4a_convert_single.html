@@ -515,17 +515,28 @@
     let lastJob = null;
     let pollTimer = null;
     const etaCache = {};
+    const jobRunStartMap = {};
 
     function computeStableEta(jobKey, pct, elapsedSec, meta) {
       const k = String(jobKey || 'single');
-      if (!etaCache[k]) etaCache[k] = { emaSec: null, maxPct: 0, text: '', samples: [] };
-      const c = etaCache[k];
       const m = meta || {};
+      const pm = String(m.pipelineMode || '');
+      const isPass1 = pm.includes('Pass 1/2');
+      const isPass2 = pm.includes('Pass 2/2');
+      const phase = isPass1 ? 1 : (isPass2 ? 2 : 0);
+
+      if (!etaCache[k]) etaCache[k] = { emaSec: null, maxPct: 0, text: '', samples: [], phase: phase };
+      const c = etaCache[k];
+      if (c.phase !== phase) {
+        c.samples = [];
+        c.phase = phase;
+      }
+
       const timeMs = Number(m.timeMs) || 0;
       const durMs = Number(m.durationMs) || 0;
       const spdNum = parseFloat(String(m.speedStr || '').replace(/x$/i, ''));
-      const exactPct = (durMs > 0 && timeMs > 0) ? Math.min(99.5, (timeMs / durMs) * 100) : (Number(pct) || 0);
-      const effPct = Math.max(c.maxPct, exactPct);
+      const pctNum = Math.max(0, Math.min(99.5, Number(pct) || 0));
+      const effPct = Math.max(c.maxPct, pctNum);
       c.maxPct = effPct;
 
       const nowMs = Date.now();
@@ -533,40 +544,51 @@
         const lastS = c.samples[c.samples.length - 1];
         if (!lastS || (nowMs - lastS.w >= 400 && timeMs >= lastS.t)) {
           c.samples.push({ w: nowMs, t: timeMs });
-          while (c.samples.length > 2 && (nowMs - c.samples[0].w > 7000)) c.samples.shift();
+          while (c.samples.length > 2 && (nowMs - c.samples[0].w > 8000)) c.samples.shift();
         }
       }
 
       let rawRem = null;
-      if (durMs > 0 && timeMs > 0 && (effPct >= 1.8 || (timeMs >= 1500 && elapsedSec >= 2))) {
+      const pctRateRem = (elapsedSec >= 2 && effPct >= 1.5) ? Math.max(0, (elapsedSec / effPct) * (100 - effPct)) : null;
+
+      if (durMs > 0 && timeMs > 0 && (effPct >= 1.2 || (timeMs >= 1000 && elapsedSec >= 2))) {
         const remMediaSec = Math.max(0, (durMs - timeMs) / 1000);
+        const totalMediaSec = durMs / 1000;
         let winSpeed = 0;
         if (c.samples.length >= 2) {
           const first = c.samples[0];
           const last = c.samples[c.samples.length - 1];
           const dW = (last.w - first.w) / 1000;
           const dT = (last.t - first.t) / 1000;
-          if (dW >= 1.8 && dT > 0.05) winSpeed = dT / dW;
+          if (dW >= 1.5 && dT > 0.03) winSpeed = dT / dW;
         }
-        const validFfmpegSpd = (Number.isFinite(spdNum) && spdNum > 0.01) ? spdNum : 0;
-        const effSpeed = (winSpeed > 0.01 && validFfmpegSpd > 0)
-          ? (winSpeed * 0.6 + validFfmpegSpd * 0.4)
-          : (winSpeed > 0.01 ? winSpeed : validFfmpegSpd);
-        if (effSpeed > 0.01) {
-          rawRem = remMediaSec / effSpeed;
-        } else if (elapsedSec >= 2 && effPct > 0) {
-          rawRem = Math.max(0, (elapsedSec / effPct) * (100 - effPct));
+        const validFfmpegSpd = (Number.isFinite(spdNum) && spdNum > 0.005) ? spdNum : 0;
+        const effSpeed = (winSpeed > 0.005 && validFfmpegSpd > 0)
+          ? (winSpeed * 0.65 + validFfmpegSpd * 0.35)
+          : (winSpeed > 0.005 ? winSpeed : validFfmpegSpd);
+
+        if (effSpeed > 0.005) {
+          const curPassRem = remMediaSec / effSpeed;
+          if (isPass1) {
+            // Pass 1 is 0-45%; include estimated Pass 2 time (~1.2x Pass 1 full duration)
+            const estPass2Sec = (totalMediaSec / effSpeed) * 1.2;
+            const speedTotalRem = curPassRem + estPass2Sec;
+            rawRem = pctRateRem !== null ? (speedTotalRem * 0.7 + pctRateRem * 0.3) : speedTotalRem;
+          } else {
+            rawRem = pctRateRem !== null ? (curPassRem * 0.78 + pctRateRem * 0.22) : curPassRem;
+          }
+        } else if (pctRateRem !== null) {
+          rawRem = pctRateRem;
         }
-      } else if (!durMs && effPct >= 2 && elapsedSec >= 2) {
-        rawRem = Math.max(0, (elapsedSec / effPct) * (100 - effPct));
+      } else if (pctRateRem !== null) {
+        rawRem = pctRateRem;
       }
 
       if (rawRem !== null && Number.isFinite(rawRem)) {
         if (c.emaSec === null) {
           c.emaSec = rawRem;
         } else {
-          // Adapt faster upward if software encoding slows down under load/complexity
-          const alpha = rawRem > c.emaSec ? 0.52 : 0.24;
+          const alpha = rawRem > c.emaSec ? 0.38 : 0.22;
           c.emaSec = c.emaSec * (1 - alpha) + rawRem * alpha;
         }
         c.text = 'ETA ' + fmtClock(Math.round(c.emaSec));
@@ -630,6 +652,14 @@
     });
     document.getElementById('oled-overlay')?.addEventListener('click', () => closeOledFocus());
     window.addEventListener('pagehide', () => closeOledFocus());
+    window.onVaultSystemBack = function() {
+      const ov = document.getElementById('oled-overlay');
+      if (ov && !ov.classList.contains('hidden')) {
+        closeOledFocus();
+        return true;
+      }
+      return false;
+    };
 
     function getSingleOledLabel(st) {
       const mod = String((lastJob && lastJob.module) || '');
@@ -701,8 +731,8 @@
       let runningOther = null;
       let aheadCount = 0;
       try {
-        if (window.AndroidBridge && typeof window.AndroidBridge.getAllJobs === 'function') {
-          const all = JSON.parse(window.AndroidBridge.getAllJobs() || '[]');
+        if (window.AndroidBridge && typeof window.AndroidBridge.getJobs === 'function') {
+          const all = JSON.parse(window.AndroidBridge.getJobs('', '') || '[]');
           const curCreated = Number(jobObj.createdAt || 0);
           all.forEach(o => {
             if (!o || o.id === jobObj.id) return;
@@ -815,7 +845,17 @@
       const fillEl = document.getElementById('master-fill');
       if (fillEl) fillEl.style.width = Math.max(st === 'RUNNING' ? 4 : 0, pct) + '%';
 
-      const elapsedSec = j.createdAt ? Math.max(0, Math.floor(((st === 'RUNNING' || st === 'QUEUED' ? Date.now() : (j.updatedAt || Date.now())) - j.createdAt) / 1000)) : 0;
+      const jidElapKey = String(j.id || activeJobId || 'single');
+      let elapsedSec = 0;
+      if (st === 'RUNNING') {
+        if (!jobRunStartMap[jidElapKey]) jobRunStartMap[jidElapKey] = j.createdAt || Date.now();
+        elapsedSec = Math.max(0, Math.floor((Date.now() - jobRunStartMap[jidElapKey]) / 1000));
+      } else if (st === 'QUEUED') {
+        elapsedSec = 0;
+      } else {
+        const refStart = jobRunStartMap[jidElapKey] || j.createdAt || 0;
+        elapsedSec = refStart ? Math.max(0, Math.floor(((j.updatedAt || Date.now()) - refStart) / 1000)) : 0;
+      }
       const elapEl = document.getElementById('pit-elapsed');
       if (elapEl) elapEl.textContent = 'Elapsed ' + fmtClock(elapsedSec);
 
@@ -826,7 +866,15 @@
         else if (st === 'CANCELLED') etaEl.textContent = 'Stopped';
         else if (st === 'QUEUED') etaEl.textContent = 'Queued · Waiting in background';
         else {
-          etaEl.textContent = computeStableEta(j.id || activeJobId, pct, elapsedSec, { timeMs: (window.__cvLiveTimeMs && window.__cvLiveTimeMs[j.id]) || 0, durationMs: Number(j.durationMs) || 0, speedStr: j.speed || '' });
+          const jidKey = String(j.id || activeJobId || 'single');
+          if (!jobRunStartMap[jidKey]) jobRunStartMap[jidKey] = Date.now();
+          const runElap = Math.max(1, Math.floor((Date.now() - jobRunStartMap[jidKey]) / 1000));
+          etaEl.textContent = computeStableEta(jidKey, pct, runElap, {
+            timeMs: (window.__cvLiveTimeMs && window.__cvLiveTimeMs[j.id]) || 0,
+            durationMs: Number(j.durationMs) || 0,
+            speedStr: j.speed || '',
+            pipelineMode: j.pipelineMode || ''
+          });
         }
       }
 
@@ -846,6 +894,11 @@
           pipeEl.style.color = isHw ? 'var(--emerald)' : '#38bdf8';
           pipeEl.style.borderColor = isHw ? 'rgba(16,185,129,0.45)' : 'rgba(56,189,248,0.35)';
           pipeEl.style.background = isHw ? 'rgba(16,185,129,0.12)' : 'rgba(56,189,248,0.12)';
+        } else if (st === 'RUNNING' && (pct > 0 || (Number(j.fps) || 0) > 0)) {
+          pipeEl.textContent = 'Decode: Active · Encode: Active';
+          pipeEl.style.color = '#38bdf8';
+          pipeEl.style.borderColor = 'rgba(56,189,248,0.35)';
+          pipeEl.style.background = 'rgba(56,189,248,0.12)';
         }
       }
       const fbEl = document.getElementById('live-fallback-note');
@@ -937,8 +990,11 @@
 
       const consoleBody = document.getElementById('console-body');
       if (consoleBody) {
+        const displayCmd = (window.VaultBridge && window.VaultBridge.buildTermuxCommand)
+          ? window.VaultBridge.buildTermuxCommand(j)
+          : ('ffmpeg ' + (j.commandArgs || ''));
         const lines = [
-          '$ ffmpeg ' + (j.commandArgs || ''),
+          '$ ' + displayCmd,
           'Status: ' + st + ' (' + pct + '%)',
           'Input:  ' + (j.inputPath || '—'),
           'Output: ' + (j.outputPath || '—')
@@ -1000,6 +1056,9 @@
       if (!ev) return;
       if (ev.type === 'job_started' && ev.jobId) {
         activeJobId = String(ev.jobId);
+        jobRunStartMap[activeJobId] = Date.now();
+        delete etaCache[activeJobId];
+        delete lastKnownPctMap[activeJobId];
         try { if (window.AndroidBridge && window.AndroidBridge.setAppState) window.AndroidBridge.setAppState('cv_active_job_id', activeJobId); } catch (_) {}
         pollJob();
         return;
@@ -1037,7 +1096,13 @@
           if (fb) fbEl.textContent = '⚠ Auto-adjusted for this file: ' + fb;
         }
         if (spdEl) spdEl.textContent = (ev.fps > 0 ? (Math.round(ev.fps) + ' fps · ') : '') + (ev.speed || 'Running');
-        if (szEl && ev.outBytes > 0 && lastJob) szEl.textContent = fmtMB(lastJob.inputSizeBytes) + ' → ' + fmtMB(ev.outBytes);
+        if (szEl && lastJob) {
+          if (ev.outBytes > 0) {
+            szEl.textContent = fmtMB(lastJob.inputSizeBytes) + ' → ' + fmtMB(ev.outBytes);
+          } else if (String(ev.pipelineMode || '').includes('Pass 1/2')) {
+            szEl.textContent = fmtMB(lastJob.inputSizeBytes) + ' · Analyzing motion (Pass 1/2)';
+          }
+        }
         if (ev.durationMs > 0) {
           window.__cvLiveTimeMs = window.__cvLiveTimeMs || {};
           window.__cvLiveDurMs = window.__cvLiveDurMs || {};
@@ -1045,9 +1110,18 @@
           window.__cvLiveDurMs[activeJobId] = ev.durationMs;
           if (frEl) frEl.textContent = ((ev.timeMs || 0) / 1000).toFixed(1) + 's / ' + (ev.durationMs / 1000).toFixed(1) + 's';
         }
-        if (etaEl && lastJob && lastJob.createdAt) {
-          const elap = Math.max(1, Math.floor((Date.now() - lastJob.createdAt) / 1000));
-          etaEl.textContent = computeStableEta(activeJobId || lastJob.id, pct, elap, { timeMs: Number(ev.timeMs) || 0, durationMs: Number(ev.durationMs) || (lastJob && Number(lastJob.durationMs)) || 0, speedStr: ev.speed || '' });
+        if (etaEl) {
+          const jidKey = String(activeJobId || (lastJob && lastJob.id) || 'single');
+          if (!jobRunStartMap[jidKey]) jobRunStartMap[jidKey] = Date.now();
+          const elap = Math.max(1, Math.floor((Date.now() - jobRunStartMap[jidKey]) / 1000));
+          const elapEl = document.getElementById('pit-elapsed');
+          if (elapEl) elapEl.textContent = 'Elapsed ' + fmtClock(elap);
+          etaEl.textContent = computeStableEta(jidKey, pct, elap, {
+            timeMs: Number(ev.timeMs) || 0,
+            durationMs: Number(ev.durationMs) || (lastJob && Number(lastJob.durationMs)) || 0,
+            speedStr: ev.speed || '',
+            pipelineMode: ev.pipelineMode || (lastJob && lastJob.pipelineMode) || ''
+          });
         }
         return;
       }
@@ -1070,16 +1144,23 @@
     });
 
     document.getElementById('btn-copy-cmd')?.addEventListener('click', () => {
-      const cmd = 'ffmpeg ' + ((lastJob && lastJob.commandArgs) || '');
-      if (window.VaultBridge && window.VaultBridge.copyText) window.VaultBridge.copyText(cmd, 'Copied FFmpeg command');
-      else showToast('Copied FFmpeg command');
+      if (!lastJob) { showToast('No active job yet'); return; }
+      const cmd = (window.VaultBridge && window.VaultBridge.buildTermuxCommand)
+        ? window.VaultBridge.buildTermuxCommand(lastJob)
+        : ('ffmpeg ' + String(lastJob.commandArgs || ''));
+      if (!cmd) { showToast('No command available'); return; }
+      if (window.VaultBridge && window.VaultBridge.copyText) window.VaultBridge.copyText(cmd, 'Copied FFmpeg command ✓');
+      else showToast('Copied FFmpeg command ✓');
     });
 
     document.getElementById('btn-export-sh')?.addEventListener('click', () => {
       if (!lastJob || !window.AndroidBridge || !window.AndroidBridge.exportShellScript) return;
       const base = (lastJob.outputPath || 'vault_job').split('/').pop();
-      const res = JSON.parse(window.AndroidBridge.exportShellScript(base, '#!/data/data/com.termux/files/usr/bin/bash\nffmpeg ' + (lastJob.commandArgs || '') + '\n'));
-      showToast('Saved: ' + (res.path || 'SH_Scripts'));
+      const scriptBody = (window.VaultBridge && window.VaultBridge.buildTermuxScript)
+        ? window.VaultBridge.buildTermuxScript(lastJob)
+        : ('#!/data/data/com.termux/files/usr/bin/bash\nset -e\nffmpeg ' + String(lastJob.commandArgs || '') + '\n');
+      const res = JSON.parse(window.AndroidBridge.exportShellScript(base, scriptBody) || '{}');
+      showToast(res.ok ? ('Saved: ' + (res.path || 'SH_Scripts')) : ('Export failed: ' + (res.error || 'Error')));
     });
 
     document.getElementById('btn-pause')?.addEventListener('click', () => {
@@ -1089,6 +1170,9 @@
     document.getElementById('btn-retry-job')?.addEventListener('click', () => {
       if (!activeJobId || !window.AndroidBridge || !window.AndroidBridge.resumeJob) return;
       try {
+        delete etaCache[activeJobId];
+        delete lastKnownPctMap[activeJobId];
+        jobRunStartMap[activeJobId] = Date.now();
         window.AndroidBridge.resumeJob(activeJobId);
         showToast('Restarting conversion ↻');
         if (!pollTimer) pollTimer = setInterval(() => { if (!document.hidden) pollJob(); }, 1000);

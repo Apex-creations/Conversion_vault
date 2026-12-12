@@ -712,10 +712,12 @@
         const pf = cs === 'srgb_420' ? ' -pix_fmt yuv420p' : '';
         return `-y -f lavfi -i smptehdbars=size=${i.res} -frames:v 1 -c:v libwebp${pf} -quality ${i.qual} {OUTPUT}`;
       }
-      // avif (automatically falls back to libaom-av1 in Kotlin if libsvtav1 rejects 4:4:4 or is absent)
+      // avif: libsvtav1 only supports yuv420p (and crf >= 1); use libaom-av1 for 4:4:4 / lossless
       const crfAvif = cs === 'lossless_rgb' ? 0 : Math.max(12, Math.min(50, Math.round(52 - (i.qual / 100) * 38)));
-      const pfAvif = cs === 'srgb_420' ? ' -pix_fmt yuv420p' : ' -pix_fmt yuv444p';
-      return `-y -f lavfi -i smptehdbars=size=${i.res} -frames:v 1 -c:v libsvtav1 -crf ${crfAvif} -preset 8${pfAvif} -still-picture 1 {OUTPUT}`;
+      if (cs === 'srgb_420') {
+        return `-y -f lavfi -i smptehdbars=size=${i.res} -frames:v 1 -c:v libsvtav1 -crf ${crfAvif} -preset 8 -pix_fmt yuv420p -still-picture 1 {OUTPUT}`;
+      }
+      return `-y -f lavfi -i smptehdbars=size=${i.res} -frames:v 1 -c:v libaom-av1 -crf ${crfAvif} -pix_fmt yuv444p -still-picture 1 {OUTPUT}`;
     }
 
     function buildCommand() {
@@ -1241,10 +1243,16 @@
 
     document.getElementById('btn-copy-cmd').addEventListener('click', () => {
       const cmd = buildCommand();
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(cmd).catch(() => {});
+      if (window.VaultBridge && window.VaultBridge.copyText) {
+        window.VaultBridge.copyText(cmd, 'Copied FFmpeg command ✓');
+      } else if (window.AndroidBridge && typeof window.AndroidBridge.copyToClipboard === 'function') {
+        window.AndroidBridge.copyToClipboard(cmd);
+        showToast('Copied FFmpeg command ✓');
+      } else if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(cmd).then(() => showToast('Copied FFmpeg command ✓')).catch(() => showToast('Copy failed'));
+      } else {
+        showToast('Copied FFmpeg command ✓');
       }
-      showToast('Copied FFmpeg command');
     });
 
     let sampleTimerId = null;

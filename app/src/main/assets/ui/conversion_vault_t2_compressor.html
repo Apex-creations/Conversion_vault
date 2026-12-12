@@ -512,8 +512,14 @@
       ).join('');
 
       document.getElementById('btn-run').disabled = blocked;
-      const previewCmd = buildJobCommand('"' + state.fname + '"', '"' + getOutputFileName() + '"');
-      document.getElementById('cmd-box').textContent = (state.mediaKind === 'photo' ? 'Native Photo Engine · ' : '$ ffmpeg ') + previewCmd;
+      const fullIn = state.path || state.fname;
+      const fullOut = getDestDir().replace(/\/$/, '') + '/' + getOutputFileName();
+      const rawPreview = buildJobCommand('"' + fullIn + '"', '"' + fullOut + '"');
+      const termuxPreview = (window.VaultBridge && window.VaultBridge.buildTermuxCommand)
+        ? window.VaultBridge.buildTermuxCommand({ commandArgs: rawPreview, inputPath: fullIn, outputPath: fullOut })
+        : ((state.mediaKind === 'photo' ? '' : 'ffmpeg ') + rawPreview);
+      state.lastTermuxCmd = termuxPreview;
+      document.getElementById('cmd-box').textContent = '$ ' + termuxPreview;
       const inpT = document.getElementById('inp-target');
       if (inpT) {
         inpT.min = String(minVal);
@@ -636,22 +642,30 @@
     });
 
     document.getElementById('btn-copy').addEventListener('click', () => {
-      const txt = (document.getElementById('cmd-box').textContent || '').replace(/^\$\s*/, '');
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(txt).then(() => showToast('Copied command ✓')).catch(() => {});
+      if (!state.loaded || !state.lastTermuxCmd) { showToast('Pick a file first'); return; }
+      if (window.VaultBridge && window.VaultBridge.copyText) {
+        window.VaultBridge.copyText(state.lastTermuxCmd, 'Copied FFmpeg command ✓');
+      } else if (window.AndroidBridge && typeof window.AndroidBridge.copyToClipboard === 'function') {
+        window.AndroidBridge.copyToClipboard(state.lastTermuxCmd);
+        showToast('Copied FFmpeg command ✓');
+      } else if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(state.lastTermuxCmd).then(() => showToast('Copied FFmpeg command ✓')).catch(() => {});
       } else {
-        showToast('Copied command ✓');
+        showToast('Copied FFmpeg command ✓');
       }
     });
 
     document.getElementById('btn-sh').addEventListener('click', () => {
-      if (!state.loaded) return;
-      const body = '#!/data/data/com.termux/files/usr/bin/bash\n' + (document.getElementById('cmd-box').textContent || '').replace(/^\$\s*/, '') + '\n';
+      if (!state.loaded || !state.lastTermuxCmd) { showToast('Pick a file first'); return; }
+      const body = (window.VaultBridge && window.VaultBridge.buildTermuxScript)
+        ? window.VaultBridge.buildTermuxScript(state.lastTermuxCmd, { label: state.fname })
+        : ('#!/data/data/com.termux/files/usr/bin/bash\nset -e\n' + state.lastTermuxCmd + '\n');
+      const base = (getOutputFileName().replace(/\.[^.]+$/, '') || 'target_compress') + '.sh';
       if (window.AndroidBridge && typeof window.AndroidBridge.exportShellScript === 'function') {
-        const r = JSON.parse(window.AndroidBridge.exportShellScript('target_compress.sh', body) || '{}');
-        showToast(r.ok ? ('Saved → ' + (r.path || 'SH_Scripts/')) : 'Export failed');
+        const r = JSON.parse(window.AndroidBridge.exportShellScript(base, body) || '{}');
+        showToast(r.ok ? ('Saved → ' + (r.path || 'SH_Scripts/')) : ('Export failed: ' + (r.error || 'Error')));
       } else {
-        showToast('Saved to /SH_Scripts/target_compress.sh');
+        showToast('Saved to /SH_Scripts/' + base);
       }
     });
 

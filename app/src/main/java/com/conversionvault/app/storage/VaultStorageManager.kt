@@ -117,7 +117,7 @@ object VaultStorageManager {
         return try {
             val treeId = DocumentsContract.getTreeDocumentId(uri) ?: return null
             if ("com.android.externalstorage.documents" == uri.authority) {
-                val split = treeId.split(":")
+                val split = treeId.split(":", limit = 2)
                 if (split.size >= 2) {
                     val sub = split[1].trimStart('/')
                     if ("primary".equals(split[0], ignoreCase = true)) {
@@ -180,7 +180,7 @@ object VaultStorageManager {
             val docId = DocumentsContract.getDocumentId(uri)
             when (uri.authority) {
                 "com.android.externalstorage.documents" -> {
-                    val split = docId.split(":")
+                    val split = docId.split(":", limit = 2)
                     if (split.size >= 2) {
                         val direct = if ("primary".equals(split[0], ignoreCase = true)) {
                             File(Environment.getExternalStorageDirectory(), split[1])
@@ -273,12 +273,23 @@ object VaultStorageManager {
             File(finalName).nameWithoutExtension,
             File(finalName).extension
         )
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            FileOutputStream(stagedFile).use { output ->
-                input.copyTo(output)
+        try {
+            val stream = context.contentResolver.openInputStream(uri)
+            if (stream != null) {
+                stream.use { input ->
+                    FileOutputStream(stagedFile).use { output ->
+                        input.copyTo(output)
+                    }
+                }
+                if (stagedFile.exists() && stagedFile.length() > 0L) {
+                    return stagedFile.absolutePath
+                }
             }
+            if (stagedFile.exists()) stagedFile.delete()
+        } catch (_: Throwable) {
+            try { if (stagedFile.exists()) stagedFile.delete() } catch (_: Throwable) {}
         }
-        return stagedFile.absolutePath
+        return uriOrPath
     }
 
     fun getFileNameFromUri(context: Context, uri: Uri): String {

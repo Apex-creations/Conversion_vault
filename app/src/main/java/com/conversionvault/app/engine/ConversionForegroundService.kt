@@ -68,6 +68,12 @@ class ConversionForegroundService : Service() {
             cancelledJobIds.remove(jobId)
         }
 
+        fun clearJobMaxPct(jobId: String) {
+            jobMaxPctMap.remove(jobId)
+            jobPipelineModes.remove(jobId)
+            jobFallbackReasons.remove(jobId)
+        }
+
         fun cancelJobsDirect(jobIds: Collection<String>) {
             cancelledJobIds.addAll(jobIds)
             val curId = currentActiveJobId
@@ -92,6 +98,7 @@ class ConversionForegroundService : Service() {
     @Volatile private var activeLastSpeed: String = ""
     private val isProcessing = AtomicBoolean(false)
     private val queuePaused = AtomicBoolean(false)
+    private val queueDirty = AtomicBoolean(false)
     private var lastDbTickMs = 0L
 
     override fun onCreate() {
@@ -193,7 +200,10 @@ class ConversionForegroundService : Service() {
                         }
                     } catch (_: Throwable) {}
                     if (isProcessing.compareAndSet(false, true)) {
+                        queueDirty.set(false)
                         processNextInQueue()
+                    } else {
+                        queueDirty.set(true)
                     }
                 }
             }
@@ -201,7 +211,10 @@ class ConversionForegroundService : Service() {
                 queuePaused.set(false)
                 startForegroundSafe("Conversion Engine active · Processing queue")
                 if (isProcessing.compareAndSet(false, true)) {
+                    queueDirty.set(false)
                     processNextInQueue()
+                } else {
+                    queueDirty.set(true)
                 }
             }
         }
@@ -229,6 +242,10 @@ class ConversionForegroundService : Service() {
                     }
                     activeJobId = job.id
                     currentActiveJobId = job.id
+                    jobMaxPctMap.remove(job.id)
+                    jobPipelineModes.remove(job.id)
+                    jobFallbackReasons.remove(job.id)
+                    activePipelineMode = ""
                     try {
                         try { if (wakeLock?.isHeld == false) wakeLock?.acquire(60 * 60 * 1000L) } catch (_: Throwable) {}
                         val remaining = try { dao.getAllJobs().count { it.status == "QUEUED" || it.status == "RUNNING" } } catch (_: Throwable) { 1 }
@@ -308,7 +325,7 @@ class ConversionForegroundService : Service() {
                             }
                             emitEvent(if (verifiedOk) "job_done" else "job_failed", job.id, if (verifiedOk) 100 else finished.progressPct, 0f, errText)
 
-                            if (verifiedOk && (job.originalPolicy.equals("DELETE_AFTER_VERIFY", true) || job.originalPolicy.equals("trash", true))) {
+                            if (verifiedOk && (job.originalPolicy.equals("DELETE_AFTER_VERIFY", true) || job.originalPolicy.equals("trash", true) || job.originalPolicy.equals("delete", true))) {
                                 try {
                                     val inFile = File(job.inputPath)
                                     if (inFile.exists() && inFile.absolutePath != outFile.absolutePath) {
@@ -361,7 +378,8 @@ class ConversionForegroundService : Service() {
                 // Safety re-check: if new jobs arrived (and queue is NOT paused), re-trigger once; otherwise stop service cleanly!
                 var restarted = false
                 try {
-                    if (!queuePaused.get() && dao.getNextQueuedJob() != null && isProcessing.compareAndSet(false, true)) {
+                    val dirty = queueDirty.getAndSet(false)
+                    if (!queuePaused.get() && (dirty || dao.getNextQueuedJob() != null) && isProcessing.compareAndSet(false, true)) {
                         restarted = true
                         processNextInQueue()
                     }
@@ -398,6 +416,9 @@ class ConversionForegroundService : Service() {
 
             val minHeadroomBytes = 50L * 1024L * 1024L
             val inFile = File(job.inputPath)
+            if (job.inputPath.isNotBlank() && (!inFile.exists() || !inFile.isFile)) {
+                return "Source file not found (it may have been moved or deleted): ${inFile.name}"
+            }
             val inBytes = if (inFile.exists() && inFile.isFile) inFile.length() else 0L
             val isCopyOrLossless = job.commandArgs.contains("-c copy") ||
                 job.commandArgs.contains("-c:v copy") ||
@@ -505,6 +526,27 @@ class ConversionForegroundService : Service() {
             } finally {
                 try { mmrSrc.release() } catch (_: Throwable) {}
             }
+            if (srcWidth <= 0 || srcHeight <= 0) {
+                try {
+                    val quickProbe = FFprobeKit.getMediaInformation(job.inputPath)
+                    val streams = quickProbe.mediaInformation?.allProperties?.optJSONArray("streams")
+                    if (streams != null) {
+                        for (si in 0 until streams.length()) {
+                            val s = streams.optJSONObject(si) ?: continue
+                            val att = s.optJSONObject("disposition")?.optInt("attached_pic", 0) ?: 0
+                            if (s.optString("codec_type", "").equals("video", true) && att != 1) {
+                                val pw = s.optInt("width", 0)
+                                val ph = s.optInt("height", 0)
+                                if (pw > 0 && ph > 0) {
+                                    srcWidth = pw
+                                    srcHeight = ph
+                                    break
+                                }
+                            }
+                        }
+                    }
+                } catch (_: Throwable) {}
+            }
         }
 
         val isVideoReencode = job.mediaType.equals("video", ignoreCase = true) && !ffmpegArgs.contains("-c:v copy") && !ffmpegArgs.contains("-c copy") && !ffmpegArgs.contains("-vn")
@@ -530,18 +572,25 @@ class ConversionForegroundService : Service() {
         val stabDetectMatch = Regex("-cv_vidstab_d=([a-zA-Z0-9=:._-]+)").find(ffmpegArgs)
         val stabTransformMatch = Regex("-cv_vidstab_t=([a-zA-Z0-9=:._-]+)").find(ffmpegArgs)
         val stabSharpen = ffmpegArgs.contains("-cv_vidstab_sharp=1")
+        val wantBurnSubs = ffmpegArgs.contains("-cv_burn_subs")
+        val afadeOutSec = Regex("-cv_afade_out=(\\d+(?:\\.\\d+)?)").find(ffmpegArgs)?.groupValues?.getOrNull(1)?.toDoubleOrNull() ?: 0.0
         val stabDetectOpts = stabDetectMatch?.groupValues?.getOrNull(1)
         val stabTransformOpts = stabTransformMatch?.groupValues?.getOrNull(1)
-        if (stabDetectMatch != null || stabTransformMatch != null || stabSharpen) {
+        if (stabDetectMatch != null || stabTransformMatch != null || stabSharpen || wantBurnSubs || afadeOutSec > 0.0) {
             ffmpegArgs = ffmpegArgs
                 .replace(Regex("-cv_vidstab_d=[a-zA-Z0-9=:._-]+"), "")
                 .replace(Regex("-cv_vidstab_t=[a-zA-Z0-9=:._-]+"), "")
                 .replace("-cv_vidstab_sharp=1", "")
+                .replace("-cv_burn_subs", "")
+                .replace(Regex("-cv_afade_out=\\d+(?:\\.\\d+)?"), "")
                 .replace(Regex("\\s+"), " ").trim()
         }
 
         var vidStabTransformFilter: String? = null
+        var isTwoPassStab = false
+        val cpuCoresAvail = Runtime.getRuntime().availableProcessors().coerceAtLeast(2)
         if (isVideoReencode && !stabDetectOpts.isNullOrBlank() && !stabTransformOpts.isNullOrBlank()) {
+            isTwoPassStab = true
             val trfFile = File(cacheDir, "vidstab_${job.id}.trf")
             try { if (trfFile.exists()) trfFile.delete() } catch (_: Throwable) {}
             val escapedTrf = trfFile.absolutePath
@@ -551,17 +600,37 @@ class ConversionForegroundService : Service() {
             val ssMatch = Regex("(?<!\\S)-ss\\s+\\S+").find(ffmpegArgs)?.value ?: ""
             val toMatch = Regex("(?<!\\S)-to\\s+\\S+").find(ffmpegArgs)?.value ?: ""
             val trimPart = listOf(ssMatch, toMatch).filter { it.isNotBlank() }.joinToString(" ")
-            val escapedInPass1 = job.inputPath.replace("\"", "\\\"")
-            val pass1Cmd = "-nostdin -y $trimPart -i \"$escapedInPass1\" -vf \"vidstabdetect=$stabDetectOpts:result='$escapedTrf'\" -an -sn -dn -f null -"
+            val escapedInPass1 = job.inputPath.replace("\\", "\\\\").replace("\"", "\\\"")
+
+            // Anti-hang protection for 4K/high-res stabilization: cap Pass 1 threads to half the cores
+            // and keep 4K block-matching stepsize >= 12 / accuracy <= 12 so Android UI never freezes
+            val pass1Threads = maxOf(2, cpuCoresAvail / 2)
+            var safeDetectOpts = stabDetectOpts
+            if (maxOf(srcWidth, srcHeight) >= 2500) {
+                safeDetectOpts = Regex("stepsize=(\\d+)").replace(safeDetectOpts) { m ->
+                    val v = m.groupValues[1].toIntOrNull() ?: 6
+                    "stepsize=${maxOf(12, v)}"
+                }
+                safeDetectOpts = Regex("accuracy=(\\d+)").replace(safeDetectOpts) { m ->
+                    val v = m.groupValues[1].toIntOrNull() ?: 15
+                    "accuracy=${minOf(12, v)}"
+                }
+            }
+
+            activePipelineMode = "Pass 1/2 · Motion Analysis (CPU)"
+            jobPipelineModes[job.id] = activePipelineMode
+            emitEvent("job_progress", job.id, 1, 0f, "Pass 1/2 · Analyzing motion...")
+
+            val pass1Cmd = "-nostdin -y -threads $pass1Threads $trimPart -i \"$escapedInPass1\" -vf \"vidstabdetect=$safeDetectOpts:result='$escapedTrf'\" -an -sn -dn -f null -"
                 .replace(Regex("\\s+"), " ").trim()
             try {
                 val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                 nm.notify(
                     JOB_NOTIFICATION_ID,
-                    buildJobNotification("Pass 1/2 · ${File(job.outputPath).name}", "Analyzing camera motion (vid.stab)...", 0, true)
+                    buildJobNotification("Pass 1/2 · ${File(job.outputPath).name}", "Analyzing camera motion (vid.stab)...", 1, false)
                 )
             } catch (_: Throwable) {}
-            val pass1Res = executeFfmpegBlocking(job, pass1Cmd)
+            val pass1Res = executeFfmpegBlocking(job, pass1Cmd, pctMin = 0, pctMax = 45, passLabel = "Pass 1/2")
             if (isJobCancelledDirect(job.id) || queuePaused.get()) {
                 try { trfFile.delete() } catch (_: Throwable) {}
                 return Pair(false, "Stopped during stabilization analysis")
@@ -576,24 +645,60 @@ class ConversionForegroundService : Service() {
                 val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                 nm.notify(
                     JOB_NOTIFICATION_ID,
-                    buildJobNotification("Pass 2/2 · ${File(job.outputPath).name}", "Stabilizing & encoding...", 0, false)
+                    buildJobNotification("Pass 2/2 · ${File(job.outputPath).name}", "Stabilizing & encoding...", 45, false)
                 )
             } catch (_: Throwable) {}
         }
+        val encodePctMin = if (isTwoPassStab) 45 else 0
+        val encodePassLabel = if (isTwoPassStab) "Pass 2/2" else ""
 
         // Universal VFR -> CFR, timestamp regeneration, odd-dimension & BT.709 color safety
         var normalizedArgs = ffmpegArgs
         if (!normalizedArgs.contains("-nostdin")) {
             normalizedArgs = "-nostdin $normalizedArgs"
         }
+        if (afadeOutSec > 0.0) {
+            val rawDurS = (resolveRealDurationMs(job.inputPath, srcDurationMs) / 1000.0)
+            var effTempo = 1.0
+            Regex("atempo=(\\d+(?:\\.\\d+)?)").findAll(normalizedArgs).forEach { m ->
+                val f = m.groupValues[1].toDoubleOrNull()
+                if (f != null && f > 0.0) effTempo *= f
+            }
+            val durS = rawDurS / effTempo.coerceIn(0.125, 8.0)
+            if (durS > afadeOutSec + 0.5) {
+                val stSec = String.format(Locale.US, "%.2f", (durS - afadeOutSec).coerceAtLeast(0.0))
+                val fOut = "afade=t=out:st=$stSec:d=${String.format(Locale.US, "%.2f", afadeOutSec)}"
+                normalizedArgs = when {
+                    normalizedArgs.contains("-af \"") -> normalizedArgs.replaceFirst(Regex("-af \"([^\"]*)\""), "-af \"$1,$fOut\"")
+                    normalizedArgs.contains("-af ") -> normalizedArgs.replaceFirst(Regex("-af\\s+(\\S+)"), "-af \"$1,$fOut\"")
+                    normalizedArgs.contains("-c:a ") -> normalizedArgs.replaceFirst("-c:a ", "-af \"$fOut\" -c:a ")
+                    else -> normalizedArgs
+                }
+            }
+        }
+        if (normalizedArgs.contains("libopus") && job.outputPath.endsWith(".mp4", ignoreCase = true) && !normalizedArgs.contains("-strict -2")) {
+            normalizedArgs = normalizedArgs.replace("-c:a libopus", "-strict -2 -c:a libopus")
+        }
         if (isVideoReencode) {
-            // Regenerate clean monotonic PTS/DTS before -i to prevent VFR timestamp jumps & dropped frames
-            if (!normalizedArgs.contains("-fflags") && normalizedArgs.contains(" -i ")) {
+            // Regenerate clean monotonic PTS/DTS before -i (check only pre-input args so post-input -fflags +bitexact never blocks it)
+            val preInputArgs = normalizedArgs.substringBefore(" -i ")
+            if (!preInputArgs.contains("-fflags") && normalizedArgs.contains(" -i ")) {
                 normalizedArgs = normalizedArgs.replaceFirst(" -i ", " -fflags +genpts -i ")
             }
             // Enforce strict CFR pacing whenever an explicit output frame rate (-r) is set
             if (Regex("(?<!\\S)-r\\s+\\d").containsMatchIn(normalizedArgs) && !normalizedArgs.contains("-fps_mode") && !normalizedArgs.contains("-vsync")) {
                 normalizedArgs = normalizedArgs.replaceFirst(Regex("(?<!\\S)(-r\\s+\\d+(?:\\.\\d+)?)"), "-fps_mode cfr $1")
+            }
+            // Guard against odd-dimension video (e.g. 1079x1920) BEFORE prepending vidstabtransform
+            // so vidstabtransform runs first on original Pass-1 dimensions, then scale makes it even for 4:2:0!
+            if (srcWidth > 0 && srcHeight > 0 && (srcWidth % 2 != 0 || srcHeight % 2 != 0) && !normalizedArgs.contains("trunc(iw/2)*2")) {
+                if (normalizedArgs.contains("-vf \"")) {
+                    normalizedArgs = normalizedArgs.replaceFirst("-vf \"", "-vf \"scale=trunc(iw/2)*2:trunc(ih/2)*2,")
+                } else if (normalizedArgs.contains("-vf ")) {
+                    normalizedArgs = normalizedArgs.replaceFirst("-vf ", "-vf scale=trunc(iw/2)*2:trunc(ih/2)*2,")
+                } else if (normalizedArgs.contains("-c:v ")) {
+                    normalizedArgs = normalizedArgs.replaceFirst("-c:v ", "-vf scale=trunc(iw/2)*2:trunc(ih/2)*2 -c:v ")
+                }
             }
             if (!vidStabTransformFilter.isNullOrBlank()) {
                 if (normalizedArgs.contains("-vf \"")) {
@@ -604,14 +709,40 @@ class ConversionForegroundService : Service() {
                     normalizedArgs = normalizedArgs.replaceFirst("-c:v ", "-vf \"$vidStabTransformFilter\" -c:v ")
                 }
             }
-            // Guard against odd-dimension video (e.g. 1079x1920) which causes green diagonal shear or encoder crash in 4:2:0
-            if (srcWidth > 0 && srcHeight > 0 && (srcWidth % 2 != 0 || srcHeight % 2 != 0) && !normalizedArgs.contains("trunc(iw/2)*2")) {
-                if (normalizedArgs.contains("-vf \"")) {
-                    normalizedArgs = normalizedArgs.replaceFirst("-vf \"", "-vf \"scale=trunc(iw/2)*2:trunc(ih/2)*2,")
-                } else if (normalizedArgs.contains("-vf ")) {
-                    normalizedArgs = normalizedArgs.replaceFirst("-vf ", "-vf scale=trunc(iw/2)*2:trunc(ih/2)*2,")
-                } else if (normalizedArgs.contains("-c:v ")) {
-                    normalizedArgs = normalizedArgs.replaceFirst("-c:v ", "-vf scale=trunc(iw/2)*2:trunc(ih/2)*2 -c:v ")
+            // Burn-in text subtitles safely only if input actually contains a subtitle stream
+            if (wantBurnSubs && job.inputPath.isNotBlank() && File(job.inputPath).exists()) {
+                val hasTextSub = try {
+                    val subProbe = FFprobeKit.getMediaInformation(job.inputPath)
+                    val sArr = subProbe.mediaInformation?.allProperties?.optJSONArray("streams")
+                    var found = false
+                    if (sArr != null) {
+                        for (si in 0 until sArr.length()) {
+                            val s = sArr.optJSONObject(si) ?: continue
+                            if (s.optString("codec_type", "").equals("subtitle", true)) {
+                                val cn = s.optString("codec_name", "").lowercase()
+                                if (cn !in setOf("hdmv_pgs_subtitle", "dvd_subtitle", "dvb_subtitle")) {
+                                    found = true
+                                    break
+                                }
+                            }
+                        }
+                    }
+                    found
+                } catch (_: Throwable) { false }
+                if (hasTextSub) {
+                    val escSubIn = job.inputPath
+                        .replace("\\", "\\\\")
+                        .replace(":", "\\:")
+                        .replace("'", "\\'")
+                        .replace("[", "\\[")
+                        .replace("]", "\\]")
+                    val subFilter = "subtitles='$escSubIn'"
+                    normalizedArgs = when {
+                        normalizedArgs.contains("-vf \"") -> normalizedArgs.replaceFirst(Regex("-vf \"([^\"]*)\""), "-vf \"$1,$subFilter\"")
+                        normalizedArgs.contains("-vf ") -> normalizedArgs.replaceFirst(Regex("-vf\\s+(\\S+)"), "-vf \"$1,$subFilter\"")
+                        normalizedArgs.contains("-c:v ") -> normalizedArgs.replaceFirst("-c:v ", "-vf \"$subFilter\" -c:v ")
+                        else -> normalizedArgs
+                    }
                 }
             }
             // Preserve accurate SDR BT.709 color tags for 8-bit outputs so editors (Alight Motion/CapCut) don't shift colors
@@ -732,6 +863,8 @@ class ConversionForegroundService : Service() {
                     fileInCodec = vStream.optString("codec_name", "").lowercase()
                     val inW = vStream.optInt("width", 0)
                     val inH = vStream.optInt("height", 0)
+                    if (srcWidth <= 0 && inW > 0) srcWidth = inW
+                    if (srcHeight <= 0 && inH > 0) srcHeight = inH
                     val pixFmt = vStream.optString("pix_fmt", "").lowercase()
                     val fieldOrd = vStream.optString("field_order", "").lowercase()
                     val colorTrc = vStream.optString("color_transfer", "").lowercase()
@@ -811,18 +944,40 @@ class ConversionForegroundService : Service() {
             val maxDim = maxOf(srcWidth, srcHeight)
             val is4K = maxDim >= 2500 && !normalizedArgs.contains("scale=1920") && !normalizedArgs.contains("scale=1280") && !normalizedArgs.contains("scale=1080") && !normalizedArgs.contains("scale=720") && !normalizedArgs.contains("scale=480")
             val is720OrLess = (maxDim in 1..1300) || normalizedArgs.contains("scale=1280") || normalizedArgs.contains("scale=720") || normalizedArgs.contains("scale=480")
-            val hwBitrate = when {
-                is4K -> if (crfVal <= 15) "42M" else if (crfVal <= 18) "28M" else if (crfVal <= 22) "20M" else "14M"
-                is720OrLess -> if (crfVal <= 15) "14M" else if (crfVal <= 18) "9M" else if (crfVal <= 22) "6M" else "3M"
-                else -> if (crfVal <= 15) "28M" else if (crfVal <= 18) "18M" else if (crfVal <= 22) "12M" else "7M"
+            val (hwBitrate, hwMaxRate, hwBufSize) = when {
+                is4K -> when {
+                    crfVal <= 15 -> Triple("55M", "75M", "110M")
+                    crfVal <= 18 -> Triple("36M", "50M", "72M")
+                    crfVal <= 22 -> Triple("24M", "34M", "48M")
+                    else -> Triple("16M", "22M", "32M")
+                }
+                is720OrLess -> when {
+                    crfVal <= 15 -> Triple("20M", "28M", "40M")
+                    crfVal <= 18 -> Triple("14M", "20M", "28M")
+                    crfVal <= 22 -> Triple("9M", "13M", "18M")
+                    else -> Triple("5M", "7M", "10M")
+                }
+                else -> when {
+                    crfVal <= 15 -> Triple("28M", "40M", "56M")
+                    crfVal <= 18 -> Triple("22M", "30M", "44M")
+                    crfVal <= 22 -> Triple("15M", "22M", "30M")
+                    else -> Triple("9M", "13M", "18M")
+                }
             }
 
+            val hasCrfFlag = Regex("-crf\\s+\\d+").containsMatchIn(normalizedArgs)
+            val isCbrMode = !hasCrfFlag && normalizedArgs.contains("-b:v ") && normalizedArgs.contains("-maxrate ")
+            val hwBitrateMode = if (isCbrMode) "cbr" else "vbr"
             var hwArgs = normalizedArgs
-                .replace("-c:v libx264", "-c:v $hwCodec -bitrate_mode vbr")
-                .replace("-c:v libx265", "-c:v $hwCodec -bitrate_mode vbr")
-                .replace(Regex("-crf\\s+\\d+"), "-b:v $hwBitrate")
-                .replace(Regex("-maxrate\\s+\\S+"), "")
-                .replace(Regex("-bufsize\\s+\\S+"), "")
+                .replace("-c:v libx264", "-c:v $hwCodec -bitrate_mode $hwBitrateMode")
+                .replace("-c:v libx265", "-c:v $hwCodec -bitrate_mode $hwBitrateMode")
+            if (hasCrfFlag) {
+                hwArgs = hwArgs
+                    .replace(Regex("-maxrate\\s+\\S+"), "")
+                    .replace(Regex("-bufsize\\s+\\S+"), "")
+                    .replace(Regex("-crf\\s+\\d+"), "-b:v $hwBitrate -maxrate $hwMaxRate -bufsize $hwBufSize")
+            }
+            hwArgs = hwArgs
                 .replace(Regex("-bf\\s+\\d+"), "")
                 .replace(Regex("-preset\\s+\\S+"), "")
                 .replace(Regex("-tune\\s+\\S+"), "")
@@ -831,6 +986,7 @@ class ConversionForegroundService : Service() {
                 .replace(Regex("-refs\\s+\\d+"), "")
                 .replace(Regex("-x264-params\\s+\\S+"), "")
                 .replace(Regex("-x265-params\\s+\\S+"), "")
+                .replace("-pix_fmt yuv420p10le", "-pix_fmt p010le")
                 .replace("-pix_fmt yuv420p", "-pix_fmt nv12")
                 .replace(Regex("\\s+"), " ")
                 .trim()
@@ -839,12 +995,13 @@ class ConversionForegroundService : Service() {
                 hwArgs = hwArgs.replaceFirst("-c:v $hwCodec", "-fps_mode cfr -c:v $hwCodec")
             }
 
+            val p2Prefix = if (isTwoPassStab) "Pass 2/2 · " else ""
             if (useHwDecode) {
-                activePipelineMode = "Decode: HW · Encode: HW"
+                activePipelineMode = "${p2Prefix}Decode: HW · Encode: HW"
                 jobPipelineModes[job.id] = activePipelineMode
-                emitEvent("job_progress", job.id, 1, 0f, "Starting HW Decode + HW Encode...")
+                emitEvent("job_progress", job.id, maxOf(1, encodePctMin), 0f, "Starting HW Decode + HW Encode...")
                 val hwFullArgs = Regex("(?<!\\S)-i\\s+").replaceFirst(hwArgs, "-hwaccel mediacodec -i ")
-                val hwFullRes = executeFfmpegBlocking(job, hwFullArgs)
+                val hwFullRes = executeFfmpegBlocking(job, hwFullArgs, pctMin = encodePctMin, pctMax = 99, passLabel = encodePassLabel)
                 if (isJobCancelledDirect(job.id)) {
                     try { File(job.outputPath).delete() } catch (_: Throwable) {}
                     return Pair(false, "Cancelled by user")
@@ -854,14 +1011,14 @@ class ConversionForegroundService : Service() {
                 }
                 // Tier-2 runtime catch: mid-file corruption/truncation or MediaCodec decode failure -> switch Decode to SW
                 updateFallbackReason(extraDec = "mid-file error or MediaCodec decode failure")
-                emitEvent("job_progress", job.id, 1, 0f, "HW decode fallback · Retrying with Software decode...")
+                emitEvent("job_progress", job.id, maxOf(1, encodePctMin), 0f, "HW decode fallback · Retrying with Software decode...")
                 try { File(job.outputPath).delete() } catch (_: Throwable) {}
             }
 
-            activePipelineMode = "Decode: SW · Encode: HW"
+            activePipelineMode = "${p2Prefix}Decode: SW · Encode: HW"
             jobPipelineModes[job.id] = activePipelineMode
-            emitEvent("job_progress", job.id, 1, 0f, "Starting SW Decode + HW Encode...")
-            val hwRes = executeFfmpegBlocking(job, hwArgs)
+            emitEvent("job_progress", job.id, maxOf(1, encodePctMin), 0f, "Starting SW Decode + HW Encode...")
+            val hwRes = executeFfmpegBlocking(job, hwArgs, pctMin = encodePctMin, pctMax = 99, passLabel = encodePassLabel)
             if (isJobCancelledDirect(job.id)) {
                 try { File(job.outputPath).delete() } catch (_: Throwable) {}
                 return Pair(false, "Cancelled by user")
@@ -871,7 +1028,7 @@ class ConversionForegroundService : Service() {
             }
             // Tier-2 runtime catch: MediaCodec encode glitch or mid-file failure -> fall back to Software CPU
             updateFallbackReason(extraEnc = if (hwRes.first) "output glitch detected" else "MediaCodec encode error")
-            emitEvent("job_progress", job.id, 1, 0f, "Hardware encode fallback · Switching to Software CPU...")
+            emitEvent("job_progress", job.id, maxOf(1, encodePctMin), 0f, "Hardware encode fallback · Switching to Software CPU...")
             try { File(job.outputPath).delete() } catch (_: Throwable) {}
             useHwDecode = false
         }
@@ -883,15 +1040,22 @@ class ConversionForegroundService : Service() {
             }
         }
 
+        val p2SwPrefix = if (isTwoPassStab) "Pass 2/2 · " else ""
         if (!(isVideoReencode && useHwDecode)) {
             activePipelineMode = when {
                 normalizedArgs.contains("-c copy") || (normalizedArgs.contains("-c:v copy") && normalizedArgs.contains("-c:a copy")) -> "Stream Copy (Direct)"
                 normalizedArgs.contains("-c:v copy") && normalizedArgs.contains("-an") -> "Video: Copy · Audio: Muted"
                 normalizedArgs.contains("-c:v copy") -> "Video: Copy · Audio: SW"
-                else -> "Decode: SW · Encode: SW"
+                else -> "${p2SwPrefix}Decode: SW · Encode: SW"
             }
             jobPipelineModes[job.id] = activePipelineMode
-            emitEvent("job_progress", job.id, 1, 0f, activePipelineMode)
+            emitEvent("job_progress", job.id, maxOf(1, encodePctMin), 0f, activePipelineMode)
+        }
+        // Keep 2 CPU cores free on heavy SW video re-encodes when user didn't explicitly pin -threads
+        // Put -threads right before -c:v (output option) so libx264/libx265/libsvtav1 encoder threads are actually capped
+        if (isVideoReencode && !Regex("(?<!\\S)-threads\\s+\\d+").containsMatchIn(normalizedArgs) && normalizedArgs.contains("-c:v ")) {
+            val safeSwThreads = maxOf(2, cpuCoresAvail - 2)
+            normalizedArgs = normalizedArgs.replaceFirst("-c:v ", "-threads $safeSwThreads -c:v ")
         }
 
         // Universal FFmpeg command sanitizer for AV1, VP9, 24-bit Audio, and MP4/Opus muxing
@@ -910,12 +1074,14 @@ class ConversionForegroundService : Service() {
                 .replace("yuv422p", "yuv420p")
         }
         if (safeArgs.contains("libvpx-vp9")) {
-            // VP9 uses -b:v 0 -deadline good -cpu-used 5 -row-mt 1 instead of -preset / -tune
+            // VP9 uses -b:v 0 ONLY in CRF/CQ mode; in CBR/VBR bitrate mode preserve user's -b:v!
+            val vp9HasExplicitBitrate = Regex("(?<!\\S)-b:v\\s+(?!0\\b)\\S+").containsMatchIn(safeArgs)
+            val vp9PresetRepl = if (vp9HasExplicitBitrate) "-deadline good -cpu-used 5 -row-mt 1" else "-b:v 0 -deadline good -cpu-used 5 -row-mt 1"
             safeArgs = safeArgs
-                .replace(Regex("-preset\\s+\\S+"), "-b:v 0 -deadline good -cpu-used 5 -row-mt 1")
+                .replace(Regex("-preset\\s+\\S+"), vp9PresetRepl)
                 .replace(Regex("-tune\\s+\\S+"), "")
                 .replace("yuv422p", "yuv420p")
-            if (!safeArgs.contains("-b:v 0")) {
+            if (!vp9HasExplicitBitrate && !safeArgs.contains("-b:v 0")) {
                 safeArgs = safeArgs.replace("libvpx-vp9", "libvpx-vp9 -b:v 0 -deadline good -cpu-used 5 -row-mt 1")
             }
             if (safeArgs.contains("yuv420p10le") && !safeArgs.contains("-profile:v")) {
@@ -931,12 +1097,12 @@ class ConversionForegroundService : Service() {
         }
         // Hybrid Mode: Hardware Decode + Software Encode (uses fully sanitized safeArgs for AV1/VP9/Opus safety)
         if (isVideoReencode && useHwDecode) {
-            activePipelineMode = "Decode: HW · Encode: SW"
+            activePipelineMode = "${p2SwPrefix}Decode: HW · Encode: SW"
             jobPipelineModes[job.id] = activePipelineMode
-            emitEvent("job_progress", job.id, 1, 0f, "Starting HW Decode + SW Encode...")
+            emitEvent("job_progress", job.id, maxOf(1, encodePctMin), 0f, "Starting HW Decode + SW Encode...")
             val hwDecSwEncArgs = Regex("(?<!\\S)-i\\s+").replaceFirst(safeArgs, "-hwaccel mediacodec -i ")
             val hybridHardened = if (hwDecSwEncArgs.contains("-nostdin")) hwDecSwEncArgs else "-nostdin $hwDecSwEncArgs"
-            val hybridRes = executeFfmpegBlocking(job, hybridHardened)
+            val hybridRes = executeFfmpegBlocking(job, hybridHardened, pctMin = encodePctMin, pctMax = 99, passLabel = encodePassLabel)
             if (isJobCancelledDirect(job.id)) {
                 try { File(job.outputPath).delete() } catch (_: Throwable) {}
                 return Pair(false, "Cancelled by user")
@@ -946,41 +1112,50 @@ class ConversionForegroundService : Service() {
             }
             // Tier-2 runtime catch for mid-file corruption/truncation during HW decode -> clean retry on SW decode
             updateFallbackReason(extraDec = "mid-file error or MediaCodec decode failure")
-            activePipelineMode = "Decode: SW · Encode: SW"
+            activePipelineMode = "${p2SwPrefix}Decode: SW · Encode: SW"
             jobPipelineModes[job.id] = activePipelineMode
-            emitEvent("job_progress", job.id, 1, 0f, "HW decode fallback · Retrying with Software decode...")
+            emitEvent("job_progress", job.id, maxOf(1, encodePctMin), 0f, "HW decode fallback · Retrying with Software decode...")
             try { File(job.outputPath).delete() } catch (_: Throwable) {}
         }
 
         val hardenedArgs = if (safeArgs.contains("-nostdin")) safeArgs else "-nostdin $safeArgs"
-        val firstRes = executeFfmpegBlocking(job, hardenedArgs)
+        val firstRes = executeFfmpegBlocking(job, hardenedArgs, pctMin = encodePctMin, pctMax = 99, passLabel = encodePassLabel)
         if (firstRes.first) return firstRes
 
         // Automatic fallback if libsvtav1 is missing/unsupported -> try libaom-av1 (clean flags), then av1_mediacodec
         if (safeArgs.contains("libsvtav1")) {
             try { File(job.outputPath).delete() } catch (_: Throwable) {}
-            val aomArgs = safeArgs
+            val aomHasCrf = Regex("-crf\\s+\\d+").containsMatchIn(safeArgs)
+            val aomHasBv = Regex("(?<!\\S)-b:v\\s+\\S+").containsMatchIn(safeArgs)
+            var aomArgs = safeArgs
                 .replace("libsvtav1", "libaom-av1")
+                .replace(Regex("-svtav1-params\\s+\\S+"), "")
                 .replace(Regex("-preset\\s+\\S+"), "-cpu-used 8 -row-mt 1")
                 .replace(Regex("-bf\\s+\\d+"), "")
                 .replace(Regex("-maxrate\\s+\\S+"), "")
                 .replace(Regex("-bufsize\\s+\\S+"), "")
-                .replace(Regex("\\s+"), " ")
-                .trim()
-            val aomRes = executeFfmpegBlocking(job, aomArgs)
+            if (aomHasCrf && !aomHasBv) {
+                aomArgs = aomArgs.replace("libaom-av1", "libaom-av1 -b:v 0")
+            }
+            aomArgs = aomArgs.replace(Regex("\\s+"), " ").trim()
+            val aomRes = executeFfmpegBlocking(job, aomArgs, pctMin = encodePctMin, pctMax = 99, passLabel = encodePassLabel)
             if (aomRes.first) return aomRes
 
             try { File(job.outputPath).delete() } catch (_: Throwable) {}
+            val av1MaxDim = maxOf(srcWidth, srcHeight)
+            val av1HwBr = if (av1MaxDim >= 2500) "36M" else if (av1MaxDim in 1..1300) "10M" else "18M"
             val mcArgs = safeArgs
-                .replace("libsvtav1", "av1_mediacodec")
-                .replace(Regex("-crf\\s+\\d+"), "-b:v 6M")
+                .replace("libsvtav1", "av1_mediacodec -bitrate_mode vbr")
+                .replace(Regex("-svtav1-params\\s+\\S+"), "")
+                .replace(Regex("-crf\\s+\\d+"), "-b:v $av1HwBr")
                 .replace(Regex("-preset\\s+\\S+"), "")
                 .replace(Regex("-bf\\s+\\d+"), "")
                 .replace(Regex("-maxrate\\s+\\S+"), "")
                 .replace(Regex("-bufsize\\s+\\S+"), "")
+                .replace("-pix_fmt yuv420p", "-pix_fmt nv12")
                 .replace(Regex("\\s+"), " ")
                 .trim()
-            val mcRes = executeFfmpegBlocking(job, mcArgs)
+            val mcRes = executeFfmpegBlocking(job, mcArgs, pctMin = encodePctMin, pctMax = 99, passLabel = encodePassLabel)
             if (mcRes.first) return mcRes
 
             return Pair(false, "AV1 encode failed.\n• libsvtav1: ${firstRes.second.takeLast(180)}\n• libaom-av1: ${aomRes.second.takeLast(180)}\n• av1_mediacodec: ${mcRes.second.takeLast(180)}")
@@ -1010,7 +1185,13 @@ class ConversionForegroundService : Service() {
         }
     }
 
-    private suspend fun executeFfmpegBlocking(job: JobEntity, resolvedCmdArgs: String): Pair<Boolean, String> = suspendCancellableCoroutine { cont ->
+    private suspend fun executeFfmpegBlocking(
+        job: JobEntity,
+        resolvedCmdArgs: String,
+        pctMin: Int = 0,
+        pctMax: Int = 99,
+        passLabel: String = ""
+    ): Pair<Boolean, String> = suspendCancellableCoroutine { cont ->
         val realDurationMs = resolveRealDurationMs(job.inputPath, job.durationMs)
         if (realDurationMs > 0L && job.durationMs <= 0L) {
             serviceScope.launch {
@@ -1042,18 +1223,24 @@ class ConversionForegroundService : Service() {
                 { stats ->
                     try {
                         val timeMs = stats.time.toLong().coerceAtLeast(0L)
-                        val rawPct = if (realDurationMs > 0L) {
-                            ((timeMs.toDouble() / durationMs.toDouble()) * 100.0).toInt().coerceIn(0, 99)
-                        } else 0
+                        val rawFrac = if (realDurationMs > 0L) {
+                            (timeMs.toDouble() / durationMs.toDouble()).coerceIn(0.0, 1.0)
+                        } else 0.0
+                        val span = (pctMax - pctMin).coerceAtLeast(1)
+                        val mappedPct = (pctMin + (rawFrac * span).toInt()).coerceIn(pctMin, pctMax)
                         val prevPct = jobMaxPctMap[job.id] ?: 0
-                        val pct = maxOf(prevPct, rawPct)
+                        val pct = maxOf(prevPct, mappedPct)
                         jobMaxPctMap[job.id] = pct
                         val fps = stats.videoFps
                         val speed = String.format(Locale.US, "%.2fx", stats.speed)
                         if (fps > 0f) activeLastFps = fps
                         if (stats.speed > 0.0) activeLastSpeed = speed
-                        val outBytes = try { if (outFileRef.exists()) outFileRef.length() else stats.size } catch (_: Throwable) { stats.size }
-                        nm.notify(JOB_NOTIFICATION_ID, buildJobNotification("Encoding ${outFileRef.name}", "$pct% · ${fps.toInt()} fps · $speed", pct, false))
+                        val outBytes = try {
+                            if (passLabel == "Pass 1/2") 0L
+                            else if (outFileRef.exists()) outFileRef.length() else stats.size
+                        } catch (_: Throwable) { 0L }
+                        val notifTitle = if (passLabel.isNotBlank()) "$passLabel · ${outFileRef.name}" else "Encoding ${outFileRef.name}"
+                        nm.notify(JOB_NOTIFICATION_ID, buildJobNotification(notifTitle, "$pct% · ${fps.toInt()} fps · $speed", pct, false))
                         emitEvent("job_progress", job.id, pct, fps, speed, outBytes, timeMs, realDurationMs)
                         val now = System.currentTimeMillis()
                         if (now - lastDbTickMs >= 350L) {
@@ -1180,6 +1367,7 @@ class ConversionForegroundService : Service() {
     }
 
     override fun onTimeout(startId: Int, fgsType: Int) {
+        queuePaused.set(true)
         try { activeSession?.let { FFmpegKit.cancel(it.sessionId) } } catch (_: Throwable) {}
         try { if (wakeLock?.isHeld == true) wakeLock?.release() } catch (_: Throwable) {}
         try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Throwable) {}

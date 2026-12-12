@@ -808,6 +808,11 @@
       if (!lastReportObj) return;
       const fmt = selFmt.value || 'txt';
       const content = buildFormattedReport(fmt);
+      if (window.AndroidBridge && typeof window.AndroidBridge.copyToClipboard === 'function') {
+        window.AndroidBridge.copyToClipboard(content);
+        showToast('Copied ' + fmt.toUpperCase() + ' report ✓');
+        return;
+      }
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(content).then(() => showToast('Copied ' + fmt.toUpperCase() + ' report ✓')).catch(() => fallbackCopy(content, fmt));
       } else {

@@ -401,12 +401,27 @@
       return VAULT_MOD_DIR;
     }
 
+    function escBashDq(s) {
+      return String(s || '').replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\$/g, '\\$').replace(/`/g, '\\`');
+    }
+
     function buildCmd() {
       const flags = buildFlags();
       if (!flags) return 'No wipe or edit selected yet.';
-      const f = state.fname || '<select_file>';
-      const outName = state.fname ? state.fname : '<output_file>';
-      return `ffmpeg -y -i "${f}" -c copy ${flags} "${outName}"`;
+      const inFull = state.inputPath || state.fname || '<select_file>';
+      const outDir = getOutputDir().replace(/\/$/, '');
+      let outFull = state.fname ? (outDir + '/' + state.fname) : '<output_file>';
+      if (state.fname && outFull === inFull) {
+        const dot = state.fname.lastIndexOf('.');
+        const safeName = dot > 0
+          ? (state.fname.slice(0, dot) + '_clean' + state.fname.slice(dot))
+          : (state.fname + '_clean');
+        outFull = outDir + '/' + safeName;
+      }
+      const rawCmd = `ffmpeg -y -i "${escBashDq(inFull)}" -c copy ${flags} "${escBashDq(outFull)}"`;
+      return (window.VaultBridge && window.VaultBridge.buildTermuxCommand)
+        ? window.VaultBridge.buildTermuxCommand(rawCmd)
+        : rawCmd;
     }
 
     function updateDestPath() {
@@ -735,10 +750,26 @@
     });
 
     document.getElementById('btn-copy').addEventListener('click', () => {
+      if (!buildFlags() || !state.fname) { showToast('Pick a file and choose a wipe or edit action first'); return; }
+      const cmd = buildCmd();
       if (window.VaultBridge && window.VaultBridge.copyText) {
-        window.VaultBridge.copyText(buildCmd(), 'Copied FFmpeg metadata command');
+        window.VaultBridge.copyText(cmd, 'Copied FFmpeg metadata command ✓');
       } else {
-        showToast('Copied FFmpeg metadata command');
+        showToast('Copied FFmpeg metadata command ✓');
+      }
+    });
+    document.getElementById('btn-sh')?.addEventListener('click', () => {
+      if (!buildFlags() || !state.fname) { showToast('Pick a file and choose a wipe or edit action first'); return; }
+      const cmd = buildCmd();
+      const body = (window.VaultBridge && window.VaultBridge.buildTermuxScript)
+        ? window.VaultBridge.buildTermuxScript(cmd, { label: state.fname })
+        : ('#!/data/data/com.termux/files/usr/bin/bash\nset -e\n' + cmd + '\n');
+      const base = (state.baseName || 'metadata_clean') + '_meta.sh';
+      if (window.AndroidBridge && typeof window.AndroidBridge.exportShellScript === 'function') {
+        const r = JSON.parse(window.AndroidBridge.exportShellScript(base, body) || '{}');
+        showToast(r.ok ? ('Saved → ' + (r.path || 'SH_Scripts/')) : ('Export failed: ' + (r.error || 'Error')));
+      } else {
+        showToast('Saved to /SH_Scripts/' + base);
       }
     });
     document.getElementById('btn-toggle-20meta')?.addEventListener('click', () => {

@@ -492,7 +492,7 @@
           missingReasons.push(ac + ' audio encoder is not available');
         }
       } else if (parsed.category === 'Image') {
-        if (parsed.container === 'avif' || /\.avif/.test(specLower)) {
+        if (parsed.container === 'avif' || /\.avif\b/.test(specLower)) {
           const hasAv1Enc = enc ? Boolean(enc['libaom-av1'] || enc['libsvtav1'] || enc['librav1e']) : Boolean(c.av1HwEncode);
           if (!hasAv1Enc && c.av1HwEncode === false) {
             missingReasons.push('AV1/AVIF encoding is not supported on your device');
@@ -503,7 +503,7 @@
       }
 
       // Check combined cards that also mention .avif (e.g., "WebP Q85 + AVIF Q75 Images" or "Opus 96k + AVIF Q70")
-      if (missingReasons.length === 0 && /\.avif/.test(specLower)) {
+      if (missingReasons.length === 0 && /\.avif\b/.test(specLower)) {
         const hasAv1Enc = enc ? Boolean(enc['libaom-av1'] || enc['libsvtav1'] || enc['librav1e']) : Boolean(c.av1HwEncode);
         if (!hasAv1Enc && c.av1HwEncode === false) {
           missingReasons.push('AV1/AVIF encoding is not supported on your device');

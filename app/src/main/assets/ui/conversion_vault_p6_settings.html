@@ -1377,6 +1377,11 @@
       if (btnCopy) {
         btnCopy.addEventListener('click', () => {
           if (!lastReportText) return;
+          if (window.AndroidBridge && typeof window.AndroidBridge.copyToClipboard === 'function') {
+            window.AndroidBridge.copyToClipboard(lastReportText);
+            notify('Copied full codec report ✓');
+            return;
+          }
           if (navigator.clipboard && navigator.clipboard.writeText) {
             navigator.clipboard.writeText(lastReportText).then(() => notify('Copied full codec report ✓')).catch(() => notify('Copy failed'));
           } else {
@@ -1503,6 +1508,10 @@
       if (!['match_source', 'custom_preset', 'ask_every_time'].includes(modeEl.value)) {
         modeEl.value = 'match_source';
       }
+      window.refreshCvGradeHandoffDropdowns = () => {
+        populateDropdowns();
+        syncVisibilityAndNote();
+      };
       populateDropdowns();
       syncVisibilityAndNote();
 

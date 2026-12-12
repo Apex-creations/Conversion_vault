@@ -2064,6 +2064,16 @@
       });
     }
     window.onVaultSystemBack = function() {
+      const infoPop = document.getElementById('info-pop-modal');
+      if (infoPop && !infoPop.classList.contains('hidden')) {
+        infoPop.classList.add('hidden');
+        return true;
+      }
+      const openModals = Array.from(document.querySelectorAll('.modal-backdrop')).filter(el => !el.classList.contains('hidden'));
+      if (openModals.length > 0) {
+        openModals[openModals.length - 1].classList.add('hidden');
+        return true;
+      }
       if (state.selectMode) {
         state.selectMode = false;
         state.selectedIds.clear();

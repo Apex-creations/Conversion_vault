@@ -244,20 +244,19 @@ class MainActivity : AppCompatActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 webView.evaluateJavascript(
-                    "(function(){try{return (typeof window.onVaultSystemBack==='function' && window.onVaultSystemBack()===true)?'1':'0';}catch(e){return '0';}})()"
+                    "(function(){try{if(typeof window.onVaultSystemBack==='function' && window.onVaultSystemBack()===true) return '1'; if(window.VaultBridge && typeof window.VaultBridge.handleLogicalBack==='function' && window.VaultBridge.handleLogicalBack()===true) return '1'; return '0';}catch(e){return '0';}})()"
                 ) { raw ->
                     if (raw == "\"1\"" || raw == "1") return@evaluateJavascript
                     val curUrl = webView.url ?: ""
-                    if (curUrl.contains("from=history")) {
-                        loadUiPage("conversion_vault_p5_queue_history.html")
-                    } else if (curUrl.contains("p4a_convert_single.html") || curUrl.contains("p4_convert_batch.html")) {
-                        loadUiPage("conversion_vault_p1_home.html")
-                    } else if (curUrl.contains("p1_home.html")) {
-                        finish()
-                    } else if (webView.canGoBack()) {
-                        webView.goBack()
-                    } else {
-                        loadUiPage("conversion_vault_p1_home.html")
+                    when {
+                        curUrl.contains("p1_home.html") -> finish()
+                        curUrl.contains("from=history") -> loadUiPage("conversion_vault_p5_queue_history.html")
+                        curUrl.contains("p4a_convert_single.html") || curUrl.contains("p4_convert_batch.html") -> loadUiPage("conversion_vault_p1_home.html")
+                        curUrl.contains("conversion_vault_grade_studio.html") -> loadUiPage("conversion_vault_p1_home.html")
+                        curUrl.contains("/plugins/") -> {
+                            if (webView.canGoBack()) webView.goBack() else loadUiPage("conversion_vault_p1_home.html")
+                        }
+                        else -> loadUiPage("conversion_vault_p1_home.html")
                     }
                 }
             }

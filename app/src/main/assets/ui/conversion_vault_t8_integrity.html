@@ -276,20 +276,29 @@
       return m + ':' + r;
     }
 
+    function escBashDq(s) {
+      return String(s || '').replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\$/g, '\\$').replace(/`/g, '\\`');
+    }
+
     function renderCmd() {
       document.querySelectorAll('.mode-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-scan') === state.scan));
-      const target = state.path || state.fname || '<select_file>';
+      const target = escBashDq(state.path || state.fname || '<select_file>');
       const cmd = state.scan === 'forensic'
-        ? `ffmpeg -hwaccel mediacodec -v info -i "${target}" -vf "fps=10,freezedetect=n=0.005:d=1.5,blackdetect=d=1.5:pix_th=0.10" -af "silencedetect=n=-50dB:d=2,volumedetect,astats=metadata=0:reset=0" -f null -`
+        ? `ffmpeg -v info -i "${target}" -vf "fps=10,freezedetect=n=0.005:d=1.5,blackdetect=d=1.5:pix_th=0.10" -af "silencedetect=n=-50dB:d=2,volumedetect,astats=metadata=0:reset=0" -f null -`
         : (state.scan === 'fast_keyframe'
           ? `ffmpeg -v info -skip_frame nokey -i "${target}" -vf "blackdetect=d=1.5:pix_th=0.10,freezedetect=n=0.005:d=2.0" -f null -`
           : (state.scan === 'deep'
-            ? `ffmpeg -hwaccel mediacodec -v error -err_detect +crccheck+bitstream+buffer+explode -i "${target}" -f null -`
+            ? `ffmpeg -v error -err_detect +crccheck+bitstream+buffer+explode -i "${target}" -f null -`
             : `ffmpeg -v error -i "${target}" -c copy -f null - && ffmpeg -v error -sseof -8 -i "${target}" -f null -`));
       document.getElementById('cmd-box').textContent = '$ ' + cmd;
     }
 
     function copyText(text, label) {
+      if (window.AndroidBridge && typeof window.AndroidBridge.copyToClipboard === 'function') {
+        window.AndroidBridge.copyToClipboard(text);
+        showToast('Copied ' + label + ' ✓');
+        return;
+      }
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(text).then(() => showToast('Copied ' + label + ' ✓')).catch(() => fallbackCopy(text, label));
       } else {

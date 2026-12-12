@@ -1912,25 +1912,7 @@
       if (e.target && e.target.id === 'compare-modal') e.target.classList.add('hidden');
     });
 
-    window.onVaultSystemBack = function() {
-      const cmpModal = document.getElementById('compare-modal');
-      if (cmpModal && !cmpModal.classList.contains('hidden')) {
-        cmpModal.classList.add('hidden');
-        return true;
-      }
-      if (state.activeHistoryBatchId) {
-        state.activeHistoryBatchId = null;
-        render();
-        return true;
-      }
-      if (state.selectMode) {
-        state.selectMode = false;
-        state.selectedIds.clear();
-        render();
-        return true;
-      }
-      return false;
-    };
+    // System Back handled by unified window.onVaultSystemBack below
 
     const selSort = document.getElementById('sel-sort-jobs');
     if (selSort) {
@@ -2464,7 +2446,7 @@
           if (parsed && Array.isArray(parsed.luts)) luts = parsed.luts;
         } catch (_) {}
       }
-      const stripName = (v) => String(v || '').replace(/^(generated|custom|log_cache|job_cache):/, '').trim();
+      const stripName = (v) => String(v || '').replace(/^(generated|custom|log_cache|job_cache|temp):/, '').replace(/_\d{10,}(?=\.(cvgrade|cube)$)/i, '').trim();
       const baseRaw = stripName(raw).toLowerCase();
       const cleanBaseRaw = baseRaw.replace(/\.(cvgrade|cube)$/i, '').replace(/_/g, ' ').trim();
 
@@ -3257,13 +3239,19 @@
 
     window.onVaultAppResumed = function() { refreshFromStorage(false); };
     window.onVaultSystemBack = function() {
-      const openModals = Array.from(document.querySelectorAll('.modal-backdrop')).filter(el => !el.classList.contains('hidden'));
+      const openModals = Array.from(document.querySelectorAll('.modal-backdrop, [role="dialog"]')).filter(el => !el.classList.contains('hidden'));
       if (openModals.length > 0) {
-        openModals.forEach(el => el.classList.add('hidden'));
+        openModals[openModals.length - 1].classList.add('hidden');
         return true;
       }
       if (state.activeHistoryBatchId) {
         state.activeHistoryBatchId = null;
+        render();
+        return true;
+      }
+      if (state.selectMode) {
+        state.selectMode = false;
+        state.selectedIds.clear();
         render();
         return true;
       }

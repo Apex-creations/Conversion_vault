@@ -1,4 +1,91 @@
 
+  function escapeFfmpegFilterPath(p) {
+    return String(p || '')
+      .replace(/\\/g, '\\\\')
+      .replace(/:/g, '\\:')
+      .replace(/'/g, "\\'")
+      .replace(/\[/g, '\\[')
+      .replace(/\]/g, '\\]');
+  }
+
+  function buildAtempoChain(speedVal) {
+    let sp = parseFloat(speedVal);
+    if (!Number.isFinite(sp) || sp <= 0 || Math.abs(sp - 1.0) < 0.001) return [];
+    sp = Math.max(0.125, Math.min(8.0, sp));
+    const chain = [];
+    while (sp < 0.5) {
+      chain.push('atempo=0.5');
+      sp = sp / 0.5;
+    }
+    while (sp > 2.0) {
+      chain.push('atempo=2.0');
+      sp = sp / 2.0;
+    }
+    if (Math.abs(sp - 1.0) >= 0.001) {
+      chain.push('atempo=' + sp.toFixed(4).replace(/\.?0+$/, ''));
+    }
+    return chain;
+  }
+
+  function sanitizeSampleRateForCodec(arVal, codecName) {
+    if (!arVal || arVal === 'keep') return '';
+    const num = parseInt(String(arVal), 10);
+    if (!Number.isFinite(num) || num <= 0) return '';
+    if (codecName === 'libopus' || codecName === 'opus') {
+      const validOpus = [8000, 12000, 16000, 24000, 48000];
+      const snapped = validOpus.includes(num) ? num : 48000;
+      return ' -ar ' + snapped;
+    }
+    return ' -ar ' + num;
+  }
+
+  function resolveSafeContainerVideoCodec(ext, vCodec) {
+    if (vCodec === 'copy') return 'copy';
+    if (ext === 'webm' && (vCodec === 'libx264' || vCodec === 'libx265')) return 'libvpx-vp9';
+    if (ext === 'ts' && (vCodec === 'libvpx-vp9' || vCodec === 'libsvtav1')) return 'libx264';
+    return vCodec;
+  }
+
+  function resolveSafeContainerAudioCodec(ext, aCodec, vCodec, speedVal) {
+    let eff = aCodec || 'aac';
+    const hasSpeed = vCodec !== 'copy' && speedVal && String(speedVal) !== '1.0';
+    if (hasSpeed && eff === 'copy') {
+      eff = ext === 'webm' ? 'libopus' : 'aac';
+    }
+    if (ext === 'webm' && eff !== 'none' && eff !== 'libopus' && eff !== 'libvorbis') {
+      eff = 'libopus';
+    }
+    if (ext === 'ts' && eff === 'flac') {
+      eff = 'aac';
+    }
+    return eff;
+  }
+
+  function resolveSafeTuneFlag(vCodec, tuneVal) {
+    const t = String(tuneVal || 'none').toLowerCase();
+    if (!t || t === 'none') return '';
+    if (vCodec === 'libx264') {
+      return ['film', 'animation', 'grain', 'stillimage', 'fastdecode', 'zerolatency', 'psnr', 'ssim'].includes(t) ? (' -tune ' + t) : '';
+    }
+    if (vCodec === 'libx265') {
+      return ['psnr', 'ssim', 'grain', 'zerolatency', 'fastdecode', 'animation'].includes(t) ? (' -tune ' + t) : '';
+    }
+    return '';
+  }
+
+  function resolveSafeSubFlag(ext, subMode) {
+    if (subMode === 'strip') return ' -sn';
+    if (subMode === 'burn') return ' -sn -cv_burn_subs';
+    if (subMode === 'copy') {
+      if (ext === 'mp4' || ext === 'mov') return ' -c:s mov_text';
+      if (ext === 'webm') return ' -sn';
+      return ' -c:s copy';
+    }
+    return '';
+  }
+
+  const HDR_TONEMAP_FILTER = 'zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p';
+
   function buildCvGradeFilters(gradeId) {
     const out = [];
     if (!gradeId || gradeId === 'none' || typeof window.AndroidBridge === 'undefined') return out;
@@ -6,7 +93,7 @@
       if (typeof window.AndroidBridge.resolveGradeExecution === 'function') {
         const res = JSON.parse(window.AndroidBridge.resolveGradeExecution(String(gradeId)) || '{}');
         if (res && res.ok) {
-          if (res.cubePath) out.push('lut3d=file=' + res.cubePath + ':interp=tetrahedral');
+          if (res.cubePath) out.push("lut3d=file='" + escapeFfmpegFilterPath(res.cubePath) + "':interp=tetrahedral");
           const fx = res.fx || {};
           const cl = Number(fx.clarity || 0);
           const sh = Number(fx.sharpness || 0);
@@ -23,7 +110,7 @@
       }
       if (typeof window.AndroidBridge.resolveLutPath === 'function') {
         const p = String(window.AndroidBridge.resolveLutPath(String(gradeId)) || '').trim();
-        if (p) out.push('lut3d=file=' + p + ':interp=tetrahedral');
+        if (p) out.push("lut3d=file='" + escapeFfmpegFilterPath(p) + "':interp=tetrahedral");
       }
     } catch (_) {}
     return out;
@@ -490,6 +577,290 @@
     safeSet('cv_active_files', '[]');
     safeSet('cv_last_probe', '{}');
     safeSet('cv_pending_convert_cfg', '{}');
+  }
+
+  function escapeBashDoubleQuoted(str) {
+    return String(str || '')
+      .replace(/\\/g, '\\\\')
+      .replace(/"/g, '\\"')
+      .replace(/\$/g, '\\$')
+      .replace(/`/g, '\\`');
+  }
+
+  function sanitizeDoubleQuotedArgsForBash(cmd) {
+    const s = String(cmd || '');
+    let out = '';
+    let inDouble = false;
+    let inSingle = false;
+    for (let i = 0; i < s.length; i++) {
+      const ch = s[i];
+      if (inSingle) {
+        out += ch;
+        if (ch === "'") inSingle = false;
+      } else if (inDouble) {
+        if (ch === '\\' && i + 1 < s.length) {
+          const next = s[i + 1];
+          out += '\\' + next;
+          i++;
+        } else if (ch === '"') {
+          inDouble = false;
+          out += ch;
+        } else if (ch === '$' || ch === '`') {
+          out += '\\' + ch;
+        } else {
+          out += ch;
+        }
+      } else {
+        if (ch === '"') inDouble = true;
+        else if (ch === "'") inSingle = true;
+        out += ch;
+      }
+    }
+    return out;
+  }
+
+  function escapeFfmpegFilterPath(pathStr) {
+    return String(pathStr || '')
+      .replace(/\\/g, '\\\\\\\\')
+      .replace(/:/g, '\\:')
+      .replace(/'/g, "\\'")
+      .replace(/\[/g, '\\[')
+      .replace(/\]/g, '\\]')
+      .replace(/,/g, '\\,')
+      .replace(/;/g, '\\;');
+  }
+
+  function extractFirstInputPathFromArgs(args) {
+    const m = String(args || '').match(/(?:^|\s)-i\s+(?:"((?:\\.|[^"\\])*)"|'([^']*)'|(\S+))/);
+    if (!m) return '';
+    if (m[1] !== undefined) return m[1].replace(/\\(["\\$`])/g, '$1');
+    return m[2] || m[3] || '';
+  }
+
+  function injectFilterIntoArgs(args, flagName, newFilter, position) {
+    if (!newFilter) return args;
+    const re = new RegExp('(^|\\s)' + flagName + '\\s+(?:"((?:\\\\.|[^"\\\\])*)"|\'([^\']*)\'|([^\\s"\']+))');
+    const m = args.match(re);
+    if (m) {
+      const full = m[0];
+      const lead = m[1];
+      const inner = m[2] !== undefined ? m[2] : (m[3] !== undefined ? m[3] : m[4]);
+      const combined = position === 'prepend'
+        ? (newFilter + ',' + inner)
+        : (inner + ',' + newFilter);
+      const quote = m[3] !== undefined && !combined.includes("'") ? "'" : '"';
+      return args.replace(full, lead + flagName + ' ' + quote + combined + quote);
+    }
+    const anchorRe = flagName === '-vf'
+      ? /(\s-c:v\b|\s-c\b|\s-an\b|\s-movflags\b|\s"(?:\\.|[^"\\])*"\s*$|\s\S+\s*$)/
+      : /(\s-c:a\b|\s-c\b|\s-movflags\b|\s"(?:\\.|[^"\\])*"\s*$|\s\S+\s*$)/;
+    if (anchorRe.test(args)) {
+      return args.replace(anchorRe, ' ' + flagName + ' "' + newFilter + '"$1');
+    }
+    return args + ' ' + flagName + ' "' + newFilter + '"';
+  }
+
+  function translateNativePhotoToTermux(rawCmd, inputPath, outputPath) {
+    const body = String(rawCmd || '').replace(/^NATIVE_PHOTO:\s*/i, '').trim();
+    let fmt = 'jpg';
+    let quality = 92;
+    let scale = 'original';
+    let meta = 'keep';
+    let colorSpace = 'srgb_444';
+    if (body.startsWith('{')) {
+      try {
+        const o = JSON.parse(body);
+        if (o.format) fmt = String(o.format).toLowerCase();
+        if (o.quality !== undefined) quality = Math.max(10, Math.min(100, Number(o.quality) || 92));
+        if (o.scale) scale = String(o.scale);
+        if (o.meta) meta = String(o.meta).toLowerCase();
+        if (o.colorSpace) colorSpace = String(o.colorSpace).toLowerCase();
+      } catch (_) {}
+    } else {
+      body.split(';').forEach(pair => {
+        const idx = pair.indexOf('=');
+        if (idx <= 0) return;
+        const k = pair.slice(0, idx).trim();
+        const v = pair.slice(idx + 1).trim();
+        if (k === 'fmt' || k === 'format') fmt = v.toLowerCase();
+        else if (k === 'quality') quality = Math.max(10, Math.min(100, Number(v) || 85));
+        else if (k === 'targetBytes') {
+          const tb = Number(v) || 0;
+          quality = tb > 0 && tb < 150000 ? 72 : (tb > 0 && tb < 500000 ? 82 : 88);
+        }
+        else if (k === 'scale') scale = v;
+        else if (k === 'meta') meta = v.toLowerCase();
+        else if (k === 'colorSpace') colorSpace = v.toLowerCase();
+      });
+    }
+    if (fmt === 'jpeg') fmt = 'jpg';
+    const inEsc = escapeBashDoubleQuoted(inputPath || 'input.jpg');
+    const outEsc = escapeBashDoubleQuoted(outputPath || ('output.' + fmt));
+    const parts = ['-y', '-i', '"' + inEsc + '"'];
+    const maxDim = parseInt(scale, 10);
+    if (scale !== 'original' && maxDim > 0) {
+      parts.push('-vf', '"scale=\'min(' + maxDim + ',iw)\':\'min(' + maxDim + ',ih)\':force_original_aspect_ratio=decrease"');
+    }
+    if (meta === 'deep') {
+      parts.push('-map_metadata -1 -fflags +bitexact');
+    } else if (meta === 'wipe' || meta === 'gps') {
+      parts.push('-map_metadata -1');
+    }
+    if (fmt === 'png') {
+      parts.push('-frames:v 1 -compression_level 6');
+    } else if (fmt === 'webp') {
+      if (colorSpace === 'lossless_rgb' || quality >= 100) {
+        parts.push('-frames:v 1 -c:v libwebp -lossless 1 -quality ' + quality);
+      } else {
+        parts.push('-frames:v 1 -c:v libwebp -quality ' + quality);
+      }
+    } else if (fmt === 'avif') {
+      const crf = colorSpace === 'lossless_rgb' ? 0 : Math.max(12, Math.min(50, Math.round(52 - (quality / 100) * 38)));
+      const pf = colorSpace === 'srgb_420' ? 'yuv420p' : 'yuv444p';
+      parts.push('-frames:v 1 -c:v libaom-av1 -crf ' + crf + ' -pix_fmt ' + pf + ' -still-picture 1');
+    } else if (fmt === 'heic' || fmt === 'heif') {
+      const crf = Math.max(14, Math.min(42, Math.round(42 - (quality / 100) * 26)));
+      parts.push('-frames:v 1 -c:v libx265 -crf ' + crf + ' -tag:v hvc1');
+    } else if (fmt === 'bmp') {
+      parts.push('-frames:v 1 -c:v bmp');
+    } else {
+      const qv = Math.max(2, Math.min(31, Math.round(31 - (quality / 100) * 29)));
+      const pf = colorSpace === 'srgb_420' ? 'yuvj420p' : 'yuvj444p';
+      parts.push('-frames:v 1 -q:v ' + qv + ' -pix_fmt ' + pf);
+    }
+    parts.push('"' + outEsc + '"');
+    return 'ffmpeg ' + parts.join(' ');
+  }
+
+  function buildTermuxCommand(jobOrRaw, opts) {
+    const o = opts || {};
+    const isObj = jobOrRaw && typeof jobOrRaw === 'object';
+    const raw = String(isObj ? (jobOrRaw.commandArgs || '') : (jobOrRaw || '')).trim();
+    const inputPath = isObj ? String(jobOrRaw.inputPath || '') : String(o.inputPath || '');
+    const outputPath = isObj ? String(jobOrRaw.outputPath || '') : String(o.outputPath || '');
+    const durationMs = isObj ? Number(jobOrRaw.durationMs || 0) : Number(o.durationMs || 0);
+    if (!raw) return '';
+
+    const strippedLead = raw.replace(/^\$\s*/, '').trim();
+    if (/^Native Photo Engine\s*·\s*/i.test(strippedLead) || /^NATIVE_PHOTO:/i.test(strippedLead)) {
+      const npRaw = strippedLead.replace(/^Native Photo Engine\s*·\s*/i, '').trim();
+      return translateNativePhotoToTermux(npRaw, inputPath, outputPath);
+    }
+
+    // If raw is already a compound command (e.g. Integrity Checker `ffmpeg ... && ffmpeg ...`)
+    if (/^ffmpeg\s+/i.test(strippedLead) && strippedLead.includes(' && ')) {
+      return sanitizeDoubleQuotedArgsForBash(strippedLead);
+    }
+
+    let args = strippedLead.replace(/^ffmpeg\s+/i, '').trim();
+    const stabDMatch = args.match(/-cv_vidstab_d=([a-zA-Z0-9=:._-]+)/);
+    const stabTMatch = args.match(/-cv_vidstab_t=([a-zA-Z0-9=:._-]+)/);
+    const stabSharp = /-cv_vidstab_sharp=1\b/.test(args);
+    const wantBurnSubs = /-cv_burn_subs\b/.test(args);
+    const afadeMatch = args.match(/-cv_afade_out=(\d+(?:\.\d+)?)/);
+    const afadeOutSec = afadeMatch ? parseFloat(afadeMatch[1]) : 0;
+
+    args = args
+      .replace(/-cv_[a-zA-Z0-9_]+(?:=[^\s"]+)?/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    args = sanitizeDoubleQuotedArgsForBash(args);
+
+    const resolvedIn = inputPath || extractFirstInputPathFromArgs(args);
+
+    if (wantBurnSubs && resolvedIn) {
+      const subFilter = "subtitles='" + escapeFfmpegFilterPath(resolvedIn) + "'";
+      args = injectFilterIntoArgs(args, '-vf', subFilter, 'append');
+    }
+
+    let preLines = [];
+    if (afadeOutSec > 0 && !/(?:^|\s)-an(?:\s|$)/.test(args)) {
+      let speedFactor = 1.0;
+      const atempoRe = /atempo=([0-9.]+)/g;
+      let am;
+      while ((am = atempoRe.exec(args)) !== null) {
+        const f = parseFloat(am[1]);
+        if (isFinite(f) && f > 0) speedFactor *= f;
+      }
+      if (durationMs > 0) {
+        const effDur = (durationMs / 1000.0) / speedFactor;
+        const st = Math.max(0, effDur - afadeOutSec).toFixed(2);
+        args = injectFilterIntoArgs(args, '-af', 'afade=t=out:st=' + st + ':d=' + afadeOutSec, 'append');
+      } else if (resolvedIn) {
+        const inEsc = escapeBashDoubleQuoted(resolvedIn);
+        preLines.push('CV_DUR="$(ffprobe -v error -show_entries format=duration -of csv=p=0 "' + inEsc + '" 2>/dev/null || echo 0)"');
+        preLines.push('CV_ST="$(awk -v d="${CV_DUR:-0}" -v f="' + afadeOutSec + '" -v s="' + speedFactor + '" \'BEGIN{v=(d/s)-f; if(v<0)v=0; printf "%.2f", v}\')"');
+        args = injectFilterIntoArgs(args, '-af', 'afade=t=out:st=${CV_ST}:d=' + afadeOutSec, 'append');
+      }
+    }
+
+    if (stabDMatch && stabTMatch && resolvedIn) {
+      const inEsc = escapeBashDoubleQuoted(resolvedIn);
+      const ssMatch = args.match(/(?:^|\s)(-ss\s+\S+)/);
+      const toMatch = args.match(/(?:^|\s)(-to\s+\S+|-t\s+\S+)/);
+      const trimPart = [ssMatch ? ssMatch[1] : '', toMatch ? toMatch[1] : ''].filter(Boolean).join(' ');
+      const pass1 = 'ffmpeg -y ' + (trimPart ? trimPart + ' ' : '') + '-i "' + inEsc + '" -vf "vidstabdetect=' + stabDMatch[1] + ':result=${TMP_TRF}" -an -f null -';
+      const tfFilter = 'vidstabtransform=input=${TMP_TRF}:' + stabTMatch[1] + (stabSharp ? ',unsharp=5:5:0.5:3:3:0.0' : '');
+      const pass2 = 'ffmpeg ' + injectFilterIntoArgs(args, '-vf', tfFilter, 'prepend');
+      const allLines = preLines.concat([
+        'TMP_TRF="$(mktemp /tmp/cv_stab_XXXXXX.trf)"',
+        pass1,
+        pass2,
+        'rm -f "$TMP_TRF"'
+      ]);
+      if (o.multiline) return allLines.join('\n');
+      return preLines.concat([
+        'TMP_TRF="$(mktemp /tmp/cv_stab_XXXXXX.trf)"',
+        pass1,
+        pass2
+      ]).join(' && ') + '; rm -f "$TMP_TRF"';
+    }
+
+    const finalCmd = 'ffmpeg ' + args;
+    if (preLines.length) {
+      return o.multiline ? preLines.concat([finalCmd]).join('\n') : preLines.concat([finalCmd]).join(' && ');
+    }
+    return finalCmd;
+  }
+
+  function buildTermuxScript(jobsOrRaw, opts) {
+    const o = opts || {};
+    const items = Array.isArray(jobsOrRaw) ? jobsOrRaw.filter(Boolean) : (jobsOrRaw ? [jobsOrRaw] : []);
+    const lines = [
+      '#!/data/data/com.termux/files/usr/bin/bash',
+      'set -e',
+      '# Conversion Vault — Termux / SSH Script (' + items.length + (items.length === 1 ? ' job)' : ' jobs)')
+    ];
+    let hasPrivateLut = false;
+    const rendered = [];
+    items.forEach((item, idx) => {
+      const cmd = buildTermuxCommand(item, Object.assign({}, o, { multiline: true }));
+      if (!cmd) return;
+      if (/\/data\/(?:user\/\d+|data)\/com\.conversionvault\.app\//.test(cmd)) hasPrivateLut = true;
+      const label = (item && typeof item === 'object')
+        ? ((item.outputPath || item.inputPath || ('job_' + (idx + 1))).split('/').pop())
+        : (o.label || ('job_' + (idx + 1)));
+      rendered.push({ idx: idx + 1, label, cmd });
+    });
+    if (hasPrivateLut) {
+      lines.push('# NOTE: This command references an app-private LUT path (/data/user/0/com.conversionvault.app/...).');
+      lines.push('#       If running in non-root Termux, copy the .cube file to /storage/emulated/0/ConversionVault/Grades/ and update lut3d=file=...');
+    }
+    lines.push('');
+    rendered.forEach(entry => {
+      if (rendered.length > 1) {
+        lines.push('# [' + entry.idx + '/' + rendered.length + '] ' + entry.label);
+        lines.push('echo "[' + entry.idx + '/' + rendered.length + '] Processing ' + escapeBashDoubleQuoted(entry.label) + '..."');
+      }
+      lines.push(entry.cmd);
+      lines.push('');
+    });
+    if (!rendered.length) {
+      lines.push('# No valid command available');
+      lines.push('');
+    }
+    return lines.join('\n');
   }
 
   function copyText(text, label) {
@@ -1692,40 +2063,104 @@
     }
   }
 
-  function wireBackButtons(page) {
-    const backMap = {
-      'conversion_vault_p2_select.html': 'conversion_vault_p1_home.html',
-      'conversion_vault_t9_custom_module.html': 'conversion_vault_p1_home.html',
-      'conversion_vault_p2a_single.html': (safeGet('cv_reconvert_from_qh', '') === '1' ? 'conversion_vault_p5_queue_history.html' : (localStorage.getItem('cv_single_back_to_grade_studio') === '1' ? 'conversion_vault_grade_studio.html' : 'conversion_vault_p2_select.html')),
-      'conversion_vault_p2b_multi_collector.html': 'conversion_vault_p2_select.html',
-      'conversion_vault_p3_batch.html': (safeGet('cv_reconvert_from_qh', '') === '1' ? 'conversion_vault_p5_queue_history.html' : 'conversion_vault_p2_select.html'),
-      'conversion_vault_p3b_output.html': 'conversion_vault_p3_batch.html',
-      'conversion_vault_p3b_output_single.html': 'conversion_vault_p2a_single.html',
-      'conversion_vault_p4_convert_batch.html': 'conversion_vault_p3b_output.html',
-      'conversion_vault_p4a_convert_single.html': 'conversion_vault_p3b_output_single.html',
-      'conversion_vault_p8_playback_tester.html': (window.location.search.includes('from=presets') ? 'conversion_vault_p7_presets.html' : (window.location.search.includes('from=suggestor') ? 'conversion_vault_t7_suggestor.html' : 'conversion_vault_p1_home.html'))
-    };
-    const defaultBack = page.startsWith('conversion_vault_t') ? 'conversion_vault_p1_home.html' : (backMap[page] || 'conversion_vault_p1_home.html');
+  function getFlowModeQuerySuffix() {
+    if (isWorkflowFlowMode()) return '?mode=workflow';
+    if (isPresetFlowMode()) return '?mode=preset';
+    return '';
+  }
 
-    ['btn-back-home', 'btn-back', 'btn-top-back', 'btn-foot-back'].forEach(id => {
-      const el = document.getElementById(id);
-      if (el) {
-        el.addEventListener('click', (e) => {
-          e.preventDefault(); e.stopImmediatePropagation();
-          if (typeof window.onVaultSystemBack === 'function' && window.onVaultSystemBack() === true) return;
-          if (defaultBack === 'conversion_vault_p1_home.html') { clearActiveSelection(); if (window.VaultPresets) window.VaultPresets.clearPendingPreset(); }
-          if (defaultBack === 'conversion_vault_grade_studio.html') { try { localStorage.removeItem('cv_single_back_to_grade_studio'); localStorage.removeItem('cv_direct_grade_handoff'); } catch (_) {} } if (defaultBack === 'conversion_vault_p5_queue_history.html') { safeSet('cv_reconvert_from_qh', ''); } navigateTo(defaultBack);
-        }, true);
+  function closeTopmostVisibleDialog() {
+    const selectors = [
+      '.info-pop-backdrop:not(.hidden)',
+      '.modal-backdrop:not(.hidden)',
+      '.bak-sheet-backdrop:not(.hidden)',
+      '.vp-backdrop:not(.hidden)',
+      '.help-backdrop:not(.hidden)',
+      '.cm-modal-backdrop:not(.hidden)',
+      '.oled-overlay:not(.hidden)',
+      '[role="dialog"]:not(.hidden)'
+    ];
+    for (let i = 0; i < selectors.length; i++) {
+      const els = Array.from(document.querySelectorAll(selectors[i]));
+      if (els.length > 0) {
+        const top = els[els.length - 1];
+        top.classList.add('hidden');
+        if (top.id === 'oled-overlay') {
+          try { if (window.AndroidBridge && window.AndroidBridge.setOledImmersive) window.AndroidBridge.setOledImmersive(false); } catch (_) {}
+        }
+        return true;
       }
-    });
-    document.querySelectorAll('.back-btn').forEach(btn => {
-      btn.addEventListener('click', (e) => {
+    }
+    return false;
+  }
+
+  function resolveLogicalBackTarget(page) {
+    const p = page || currentPage();
+    if (p === 'conversion_vault_p1_home.html') return null;
+    const modeQ = getFlowModeQuerySuffix();
+    if (p === 'conversion_vault_p2_select.html') return 'conversion_vault_p1_home.html';
+    if (p === 'conversion_vault_p2b_multi_collector.html') return 'conversion_vault_p2_select.html' + modeQ;
+    if (p === 'conversion_vault_p2a_single.html') {
+      if (safeGet('cv_reconvert_from_qh', '') === '1') return 'conversion_vault_p5_queue_history.html';
+      try { if (localStorage.getItem('cv_single_back_to_grade_studio') === '1') return 'conversion_vault_grade_studio.html'; } catch (_) {}
+      return 'conversion_vault_p2_select.html' + modeQ;
+    }
+    if (p === 'conversion_vault_p3_batch.html') {
+      if (safeGet('cv_reconvert_from_qh', '') === '1') return 'conversion_vault_p5_queue_history.html';
+      return 'conversion_vault_p2_select.html' + modeQ;
+    }
+    if (p === 'conversion_vault_p3b_output_single.html') {
+      return 'conversion_vault_p2a_single.html' + modeQ;
+    }
+    if (p === 'conversion_vault_p3b_output.html') {
+      return 'conversion_vault_p3_batch.html' + (modeQ ? (modeQ + '&step=perf') : '?step=perf');
+    }
+    if (p === 'conversion_vault_p4a_convert_single.html' || p === 'conversion_vault_p4_convert_batch.html') {
+      return window.location.search.includes('from=history') ? 'conversion_vault_p5_queue_history.html' : 'conversion_vault_p1_home.html';
+    }
+    if (p === 'conversion_vault_p8_playback_tester.html') {
+      if (window.location.search.includes('from=presets')) return 'conversion_vault_p7_presets.html';
+      if (window.location.search.includes('from=suggestor')) return 'conversion_vault_t7_suggestor.html';
+      return 'conversion_vault_p1_home.html';
+    }
+    return 'conversion_vault_p1_home.html';
+  }
+
+  function performLogicalBack(page) {
+    const p = page || currentPage();
+    if (closeTopmostVisibleDialog()) return true;
+    const target = resolveLogicalBackTarget(p);
+    if (!target) return false;
+    const baseTarget = target.split('?')[0];
+    if (baseTarget === 'conversion_vault_p1_home.html') {
+      clearActiveSelection();
+      clearStalePendingPreset();
+      if (typeof clearPendingWorkflow === 'function') clearPendingWorkflow();
+      safeSet('cv_reconvert_from_qh', '');
+    } else if (baseTarget === 'conversion_vault_grade_studio.html') {
+      try { localStorage.removeItem('cv_single_back_to_grade_studio'); localStorage.removeItem('cv_direct_grade_handoff'); } catch (_) {}
+    } else if (baseTarget === 'conversion_vault_p5_queue_history.html') {
+      safeSet('cv_reconvert_from_qh', '');
+    } else if (p === 'conversion_vault_p3b_output_single.html' || p === 'conversion_vault_p3b_output.html') {
+      safeSet('cv_restore_from_output', '1');
+    }
+    navigateTo(target);
+    return true;
+  }
+
+  function wireBackButtons(page) {
+    const bound = new Set();
+    const bindEl = (el) => {
+      if (!el || bound.has(el) || el.id === 'btn-go-home') return;
+      bound.add(el);
+      el.addEventListener('click', (e) => {
         e.preventDefault(); e.stopImmediatePropagation();
         if (typeof window.onVaultSystemBack === 'function' && window.onVaultSystemBack() === true) return;
-        if (defaultBack === 'conversion_vault_p1_home.html') { clearActiveSelection(); if (window.VaultPresets) window.VaultPresets.clearPendingPreset(); }
-        if (defaultBack === 'conversion_vault_grade_studio.html') { try { localStorage.removeItem('cv_single_back_to_grade_studio'); localStorage.removeItem('cv_direct_grade_handoff'); } catch (_) {} } if (defaultBack === 'conversion_vault_p5_queue_history.html') { safeSet('cv_reconvert_from_qh', ''); } navigateTo(defaultBack);
+        performLogicalBack(page);
       }, true);
-    });
+    };
+    ['btn-back-home', 'btn-back', 'btn-top-back', 'btn-foot-back'].forEach(id => bindEl(document.getElementById(id)));
+    document.querySelectorAll('.back-btn').forEach(bindEl);
   }
 
 
@@ -2941,6 +3376,49 @@
         }, 15);
       }
 
+      if (safeGet('cv_restore_from_output', '') === '1') {
+        safeSet('cv_restore_from_output', '');
+        try {
+          const prev = JSON.parse(safeGet('cv_pending_convert_cfg', '{}') || '{}');
+          if (prev && prev.mode === 'single_video' && prev.video && typeof window.restoreSingleVideoConfig === 'function') {
+            setTimeout(() => { try { window.restoreSingleVideoConfig(prev.video); } catch (_) {} }, 60);
+          } else if (prev && prev.mode === 'single_photo' && prev.photo && singlePhotoCfg) {
+            Object.assign(singlePhotoCfg, prev.photo);
+            setTimeout(() => {
+              const setVal = (id, v) => { const el = document.getElementById(id); if (el && v !== undefined && v !== null) el.value = String(v); };
+              setVal('sp-fmt', singlePhotoCfg.format);
+              setVal('sp-scale', singlePhotoCfg.scale);
+              setVal('sp-orient', singlePhotoCfg.orient);
+              setVal('sp-meta', singlePhotoCfg.meta);
+              setVal('sp-crop', singlePhotoCfg.crop);
+              setVal('sp-filter', singlePhotoCfg.filter);
+              setVal('sp-bright', singlePhotoCfg.brightness);
+              setVal('sp-qual', singlePhotoCfg.quality);
+              const fmtEl = document.getElementById('sp-fmt');
+              if (fmtEl) fmtEl.dispatchEvent(new Event('change'));
+            }, 60);
+          } else if (prev && prev.mode === 'single_audio' && prev.audio && singleAudioCfg) {
+            Object.assign(singleAudioCfg, prev.audio);
+            setTimeout(() => {
+              const setVal = (id, v) => { const el = document.getElementById(id); if (el && v !== undefined && v !== null) el.value = String(v); };
+              setVal('sa-fmt', singleAudioCfg.format);
+              setVal('sa-br', singleAudioCfg.bitrate);
+              setVal('sa-sr', singleAudioCfg.sampleRate);
+              setVal('sa-ch', singleAudioCfg.channels);
+              setVal('sa-norm', singleAudioCfg.norm);
+              setVal('sa-fade', singleAudioCfg.fade);
+              setVal('sa-speed', singleAudioCfg.speed);
+              setVal('sa-pitch', singleAudioCfg.pitch);
+              setVal('sa-meta', singleAudioCfg.meta);
+              setVal('sa-trim-start', singleAudioCfg.trimStart);
+              setVal('sa-trim-end', singleAudioCfg.trimEnd);
+              const fmtEl = document.getElementById('sa-fmt');
+              if (fmtEl) fmtEl.dispatchEvent(new Event('change'));
+            }, 60);
+          }
+        } catch (_) {}
+      }
+
       const bMove = document.getElementById('btn-move-convert');
       if (bMove) bMove.addEventListener('click', (e) => {
         e.preventDefault(); e.stopImmediatePropagation();
@@ -2957,7 +3435,7 @@
           const vCfg = typeof window.getSingleVideoConfig === 'function' ? window.getSingleVideoConfig() : null;
           safeSet('cv_pending_convert_cfg', JSON.stringify({ mode: 'single_video', video: vCfg }));
         }
-        navigateTo('conversion_vault_p3b_output_single.html');
+        navigateTo('conversion_vault_p3b_output_single.html' + getFlowModeQuerySuffix());
       }, true);
     }
 
@@ -2965,6 +3443,15 @@
       const reconvNotice = safeGet('cv_reconvert_notice', '');
       if (reconvNotice) { safeSet('cv_reconvert_notice', ''); setTimeout(() => toast(reconvNotice), 350); }
       if (typeof window.setBatchFilesFromNative === 'function') window.setBatchFilesFromNative(getActiveFiles());
+      if (safeGet('cv_restore_from_output', '') === '1') {
+        safeSet('cv_restore_from_output', '');
+        try {
+          const prev = JSON.parse(safeGet('cv_pending_convert_cfg', '{}') || '{}');
+          if (prev && prev.mode === 'batch' && prev.batch && typeof window.restoreVaultBatchConfigs === 'function') {
+            setTimeout(() => { try { window.restoreVaultBatchConfigs(prev.batch, window.location.search.includes('step=perf')); } catch (_) {} }, 60);
+          }
+        } catch (_) {}
+      }
       const activeWf = isWorkflowFlowMode() ? getPendingWorkflow() : null;
       if (activeWf && typeof window.applyVaultWorkflowMode === 'function') {
         window.applyVaultWorkflowMode(activeWf);
@@ -3074,7 +3561,9 @@
               const pQual = Math.max(10, Math.min(100, photoSpec.quality || 88));
               const pEncFlag = (ext === 'jpg' || ext === 'jpeg')
                 ? (' -q:v ' + Math.max(2, Math.min(31, Math.round(2 + (100 - pQual) * 0.25))))
-                : (ext === 'webp' ? (' -c:v libwebp -quality ' + pQual) : '');
+                : (ext === 'webp' ? (' -c:v libwebp -quality ' + pQual)
+                : (ext === 'avif' ? (' -c:v libsvtav1 -still-picture 1 -crf ' + Math.max(12, Math.min(50, Math.round(52 - pQual * 0.4))))
+                : (ext === 'png' ? ' -compression_level 6' : '')));
               args = '-y -i {INPUT}' + pVfFlag + ' -frames:v 1' + pEncFlag + pMetaFlag + ' {OUTPUT}';
             } else {
               args = 'NATIVE_PHOTO:' + JSON.stringify(photoSpec);
@@ -3084,7 +3573,7 @@
               const aCfg = passCfg;
               ext = (aCfg.fmt || 'm4a').replace(/^\./, '').toLowerCase();
               const br = aCfg.br || '192k';
-              const arFlag = (aCfg.ar && aCfg.ar !== 'keep') ? (' -ar ' + aCfg.ar) : '';
+              const arFlag = sanitizeSampleRateForCodec(aCfg.ar, (ext === 'opus' || ext === 'ogg') ? 'libopus' : ext);
               const chRaw = aCfg.ch || aCfg.channels || 'keep';
               const chFlag = chRaw === '1' || chRaw === 'mono' ? ' -ac 1' : (chRaw === '2' || chRaw === 'stereo' ? ' -ac 2' : '');
               const afList = [];
@@ -3093,29 +3582,35 @@
               else if (filt === 'bass') afList.push('bass=g=5');
               else if (filt === 'trim_silence' || filt === 'silence') afList.push('silenceremove=start_periods=1:start_threshold=-50dB');
               if (aCfg.gain && aCfg.gain !== '0dB') afList.push('volume=' + aCfg.gain);
-              if (aCfg.speed && aCfg.speed !== '1.0') afList.push('atempo=' + aCfg.speed);
+              if (aCfg.speed && aCfg.speed !== '1.0') buildAtempoChain(aCfg.speed).forEach(t => afList.push(t));
               if (aCfg.fade === 'in2' || aCfg.fade === 'both2') afList.push('afade=t=in:d=2');
+              const fadeOutMarker = (aCfg.fade === 'out2' || aCfg.fade === 'both2') ? '-cv_afade_out=2 ' : '';
               const afFlag = afList.length ? (' -af "' + afList.join(',') + '"') : '';
               const effAudMeta = wfMetaPolicy !== 'preset' ? wfMetaPolicy : (aCfg.meta || (savedSettings.defaultMetadataPolicy === 'forensic' ? 'deep' : (savedSettings.defaultMetadataPolicy === 'keep' ? 'keep' : 'wipe')));
               const metaFlag = effAudMeta === 'deep' ? ' -map_metadata -1 -map_chapters -1 -fflags +bitexact' : (effAudMeta === 'wipe' ? ' -map_metadata -1' : '');
               const codecPart = ext === 'flac' ? '-c:a flac'
                 : (ext === 'wav' ? '-c:a pcm_s16le'
                 : (ext === 'mp3' ? '-c:a libmp3lame -b:a ' + br
-                : (ext === 'opus' ? '-c:a libopus -b:a ' + br
+                : ((ext === 'opus' || ext === 'ogg') ? '-c:a libopus -b:a ' + br
                 : '-c:a aac -b:a ' + br)));
-              args = '-y -i {INPUT} -vn ' + codecPart + arFlag + chFlag + afFlag + metaFlag + ' {OUTPUT}';
+              args = fadeOutMarker + '-y -i {INPUT} -vn ' + codecPart + arFlag + chFlag + afFlag + metaFlag + ' {OUTPUT}';
               outDir = pass.outputDir || '';
             } else {
               const vCfg = passCfg;
               ext = (vCfg.container || 'mp4').replace(/^\./, '').toLowerCase();
-              const vCodec = (vCfg.codec === 'copy' && vCfg.lut && vCfg.lut !== 'none') ? 'libx264' : (vCfg.codec || 'libx264');
+              const rawVCodecW = (vCfg.codec === 'copy' && vCfg.lut && vCfg.lut !== 'none') ? 'libx264' : (vCfg.codec || 'libx264');
+              const vCodec = resolveSafeContainerVideoCodec(ext, rawVCodecW);
               const crf = vCfg.crf != null ? vCfg.crf : 20;
               const preset = vCfg.preset || 'fast';
-              const aCodec = vCfg.audioCodec || 'aac';
+              const aCodec = resolveSafeContainerAudioCodec(ext, vCfg.audioCodec || 'aac', vCodec, vCfg.speed);
               const aBr = vCfg.audioBr || '192k';
+              const trW = (typeof window.validateVaultTrimRange === 'function') ? window.validateVaultTrimRange(vCfg.trimStart, vCfg.trimEnd) : { ok: false };
+              const ssFlagW = (trW.ok && trW.startSec > 0) ? (' -ss ' + vCfg.trimStart) : '';
+              const toFlagW = (trW.ok && trW.endSec != null) ? (' -to ' + vCfg.trimEnd) : '';
               const vfList = (window.VaultFrame && typeof window.VaultFrame.buildFilters === 'function')
                 ? window.VaultFrame.buildFilters(vCfg)
                 : [];
+              if (vCfg.pixfmt === 'tonemap') vfList.push(HDR_TONEMAP_FILTER);
               if (vCfg.vfilter === 'hqdn3d_light') vfList.push('hqdn3d=1.5:1.5:3:3');
               else if (vCfg.vfilter === 'hqdn3d') vfList.push('hqdn3d=4:3:6:4.5');
               else if (vCfg.vfilter === 'unsharp') vfList.push('unsharp=5:5:0.8:5:5:0.0');
@@ -3131,11 +3626,11 @@
               const fpsFlag = (vCfg.fps && vCfg.fps !== 'original') ? (' -r ' + vCfg.fps) : '';
               const gopFlag = (vCfg.gop && vCfg.gop !== 'auto') ? (' -g ' + parseInt(vCfg.gop, 10)) : '';
               const bfFlag = (vCfg.bframes !== undefined && vCfg.bframes !== '' && vCfg.bframes !== 'auto') ? (' -bf ' + parseInt(vCfg.bframes, 10)) : '';
-              const tuneFlag = (vCfg.tune && vCfg.tune !== 'none') ? (' -tune ' + vCfg.tune) : '';
+              const tuneFlag = resolveSafeTuneFlag(vCodec, vCfg.tune);
               const _rcModeW = String(vCfg.rcMode || 'crf_only');
               const _mrNumW = Math.max(2, Number(vCfg.maxrate) || 16);
               const rcFlagW = _rcModeW === 'lossless'
-                ? (vCodec === 'libx265' ? ' -x265-params lossless=1' : (vCodec === 'libvpx-vp9' ? ' -lossless 1' : ' -crf 0'))
+                ? (vCodec === 'libx265' ? ' -x265-params lossless=1' : (vCodec === 'libvpx-vp9' ? ' -lossless 1' : (vCodec === 'libsvtav1' ? ' -crf 1 -svtav1-params lossless=1' : ' -crf 0')))
                 : (_rcModeW === 'cbr'
                   ? (' -b:v ' + _mrNumW + 'M -maxrate ' + _mrNumW + 'M -bufsize ' + (_mrNumW * 2) + 'M')
                   : (' -crf ' + crf + ((_rcModeW === 'crf_cap' && String(vCfg.gop || 'auto') !== '1') ? (' -maxrate ' + _mrNumW + 'M -bufsize ' + (_mrNumW * 2) + 'M') : '')));
@@ -3165,18 +3660,18 @@
               const afList = [];
               if (vCfg.audioNorm === 'loudnorm') afList.push('loudnorm=I=-14:TP=-1.5:LRA=11');
               if (vCfg.audioGain && vCfg.audioGain !== '0dB') afList.push('volume=' + vCfg.audioGain);
-              if (vCodec !== 'copy' && vCfg.speed && vCfg.speed !== '1.0') afList.push('atempo=' + vCfg.speed);
+              if (vCodec !== 'copy' && vCfg.speed && vCfg.speed !== '1.0') buildAtempoChain(vCfg.speed).forEach(t => afList.push(t));
               const afFlag = (aCodec !== 'none' && aCodec !== 'copy' && afList.length) ? (' -af "' + afList.join(',') + '"') : '';
-              const arFlag = (aCodec !== 'none' && aCodec !== 'copy' && vCfg.audioAr && vCfg.audioAr !== 'keep') ? (' -ar ' + vCfg.audioAr) : '';
+              const arFlag = (aCodec !== 'none' && aCodec !== 'copy') ? sanitizeSampleRateForCodec(vCfg.audioAr, aCodec) : '';
               const chMap = { mono: '1', stereo: '2', '5.1': '6' };
               const acFlag = (aCodec !== 'none' && aCodec !== 'copy' && vCfg.audioCh && chMap[vCfg.audioCh]) ? (' -ac ' + chMap[vCfg.audioCh]) : '';
               const aPart = aCodec === 'none' ? '-an' : (aCodec === 'copy' ? '-c:a copy' : (aCodec === 'flac' ? ('-c:a flac' + arFlag + acFlag) : ('-c:a ' + aCodec + ' -b:a ' + aBr + arFlag + acFlag)));
-              const subFlag = vCfg.subMode === 'strip' ? ' -sn' : (vCfg.subMode === 'copy' ? ' -c:s copy' : '');
+              const subFlag = resolveSafeSubFlag(ext, vCfg.subMode);
               const effVidMeta = wfMetaPolicy !== 'preset' ? wfMetaPolicy : (vCfg.meta || (savedSettings.defaultMetadataPolicy === 'forensic' ? 'deep' : (savedSettings.defaultMetadataPolicy === 'keep' ? 'keep' : 'wipe')));
               const metaFlag = effVidMeta === 'deep' ? ' -map_metadata -1 -map_chapters -1 -fflags +bitexact'
                 : (effVidMeta === 'wipe' ? ' -map_metadata -1'
                 : (effVidMeta === 'gps' ? ' -metadata location= -metadata location-eng= -metadata com.apple.quicktime.location.ISO6709=' : ''));
-              const fastPart = (ext === 'mp4' && vCfg.faststart !== 'standard') ? ' -movflags +faststart' : '';
+              const fastPart = ((ext === 'mp4' || ext === 'mov') && vCfg.faststart !== 'standard') ? ' -movflags +faststart' : '';
               let wfPipeMarker = '';
               const effPipe = pass.pipeline || (activeWf && activeWf.pipeline) || 'default';
               if (effPipe && effPipe !== 'default') {
@@ -3187,8 +3682,8 @@
               }
               const swOnlyMarker = (vCfg.forceSoftware ? '-cv_sw_only ' : '') + wfPipeMarker + buildVidStabMarker(vCfg, vCodec);
               args = vCodec === 'copy'
-                ? ('-y -i {INPUT} -c:v copy ' + aPart + afFlag + subFlag + metaFlag + fastPart + ' {OUTPUT}')
-                : (swOnlyMarker + '-y -i {INPUT} -c:v ' + vCodec + profileFlag + levelFlag + ' -pix_fmt ' + pixFmtFinal + rcFlagW + ' -preset ' + preset + tuneFlag + gopFlag + bfFlagSafe + refsFlag + vfFlag + fpsFlag + fpsModeFlag + colorFlag + tagFlag + ' ' + aPart + afFlag + subFlag + metaFlag + fastPart + ' {OUTPUT}');
+                ? ('-y' + ssFlagW + toFlagW + ' -i {INPUT} -c:v copy ' + aPart + afFlag + subFlag + metaFlag + fastPart + ' {OUTPUT}')
+                : (swOnlyMarker + '-y' + ssFlagW + toFlagW + ' -i {INPUT} -c:v ' + vCodec + profileFlag + levelFlag + ' -pix_fmt ' + pixFmtFinal + rcFlagW + ' -preset ' + preset + tuneFlag + gopFlag + bfFlagSafe + refsFlag + vfFlag + fpsFlag + fpsModeFlag + colorFlag + tagFlag + ' ' + aPart + afFlag + subFlag + metaFlag + fastPart + ' {OUTPUT}');
               outDir = pass.outputDir || '';
             }
 
@@ -3213,7 +3708,7 @@
               outputBaseName: baseOutName,
               outputExt: ext,
               durationMs: Math.round((f.durationSec || 0) * 1000),
-              originalPolicy: (rules.sourceAction === 'delete_after_verify' && isLastPass) ? 'delete' : 'keep',
+              originalPolicy: (rules.sourceAction === 'delete_after_verify' && isLastPass) ? 'DELETE_AFTER_VERIFY' : 'keep',
               commandArgs: args
             });
             });
@@ -3267,7 +3762,7 @@
             safeSet('cv_pending_convert_cfg', JSON.stringify({ mode: 'batch', batch: window.getVaultBatchConfigs() }));
           } catch (_) {}
         }
-        navigateTo('conversion_vault_p3b_output.html');
+        navigateTo('conversion_vault_p3b_output.html' + getFlowModeQuerySuffix());
       }, true);
     }
 
@@ -3432,14 +3927,37 @@
               filter: String(pCfg.filter || 'none'),
               brightness: parseInt(pCfg.brightness || 0, 10) || 0
             };
-            args = 'NATIVE_PHOTO:' + JSON.stringify(photoSpec);
+            if (pCfg.lut && pCfg.lut !== 'none' && hasBridge) {
+              const pVf = [];
+              const pSc = String(photoSpec.scale || 'original').toLowerCase().replace(/p$/, '');
+              if (pSc === '2160' || pSc === '1440' || pSc === '1080' || pSc === '720' || pSc === '480') {
+                pVf.push("scale=if(gt(iw\\,ih)\\,-2\\," + pSc + "):if(gt(iw\\,ih)\\," + pSc + "\\,-2):flags=lanczos");
+              }
+              if (photoSpec.orient === '90cw') pVf.push('transpose=1');
+              else if (photoSpec.orient === '90ccw') pVf.push('transpose=2');
+              else if (photoSpec.orient === '180') pVf.push('transpose=1,transpose=1');
+              else if (photoSpec.orient === 'hflip') pVf.push('hflip');
+              else if (photoSpec.orient === 'vflip') pVf.push('vflip');
+              buildCvGradeFilters(pCfg.lut).forEach(gf => pVf.push(gf));
+              const pVfFlag = pVf.length ? (' -vf "' + pVf.join(',') + '"') : '';
+              const pMetaFlag = photoSpec.meta === 'deep' ? ' -map_metadata -1 -fflags +bitexact' : (photoSpec.meta === 'wipe' ? ' -map_metadata -1' : '');
+              const pQual = Math.max(10, Math.min(100, photoSpec.quality || 88));
+              const pEncFlag = (ext === 'jpg' || ext === 'jpeg')
+                ? (' -q:v ' + Math.max(2, Math.min(31, Math.round(2 + (100 - pQual) * 0.25))))
+                : (ext === 'webp' ? (' -c:v libwebp -quality ' + pQual)
+                : (ext === 'avif' ? (' -c:v libsvtav1 -still-picture 1 -crf ' + Math.max(12, Math.min(50, Math.round(52 - pQual * 0.4))))
+                : (ext === 'png' ? ' -compression_level 6' : '')));
+              args = '-y -i {INPUT}' + pVfFlag + ' -frames:v 1' + pEncFlag + pMetaFlag + ' {OUTPUT}';
+            } else {
+              args = 'NATIVE_PHOTO:' + JSON.stringify(photoSpec);
+            }
           } else if (c === 'a') {
             const aCfg = (pendingCfg.mode === 'single_audio' && pendingCfg.audio) || (pendingCfg.batch && pendingCfg.batch.byName && pendingCfg.batch.byName[f.name]) || (pendingCfg.batch && pendingCfg.batch.byCat && pendingCfg.batch.byCat.audio) || {};
             usedPresetName = String(aCfg.presetName || '').trim();
             usedPresetCfg = aCfg;
             ext = (aCfg.fmt || 'm4a').replace(/^\./, '').toLowerCase();
             const br = aCfg.br || '192k';
-            const arFlag = (aCfg.ar && aCfg.ar !== 'keep') ? (' -ar ' + aCfg.ar) : '';
+            const arFlag = sanitizeSampleRateForCodec(aCfg.ar, (ext === 'opus' || ext === 'ogg') ? 'libopus' : ext);
             const chRaw = aCfg.ch || aCfg.channels || 'keep';
             const chFlag = chRaw === '1' || chRaw === 'mono' ? ' -ac 1' : (chRaw === '2' || chRaw === 'stereo' ? ' -ac 2' : '');
             const afList = [];
@@ -3448,8 +3966,9 @@
             else if (filt === 'bass') afList.push('bass=g=5');
             else if (filt === 'trim_silence' || filt === 'silence') afList.push('silenceremove=start_periods=1:start_threshold=-50dB');
             if (aCfg.gain && aCfg.gain !== '0dB') afList.push('volume=' + aCfg.gain);
-            if (aCfg.speed && aCfg.speed !== '1.0') afList.push('atempo=' + aCfg.speed);
+            if (aCfg.speed && aCfg.speed !== '1.0') buildAtempoChain(aCfg.speed).forEach(t => afList.push(t));
             if (aCfg.fade === 'in2' || aCfg.fade === 'both2') afList.push('afade=t=in:d=2');
+            const fadeOutMarker = (aCfg.fade === 'out2' || aCfg.fade === 'both2') ? '-cv_afade_out=2 ' : '';
             const afFlag = afList.length ? (' -af "' + afList.join(',') + '"') : '';
             const tr = window.validateVaultTrimRange(aCfg.trimStart, aCfg.trimEnd);
             const ssFlag = (tr.ok && tr.startSec > 0) ? (' -ss ' + aCfg.trimStart) : '';
@@ -3459,18 +3978,19 @@
             const codecPart = ext === 'flac' ? '-c:a flac'
                  : (ext === 'wav' ? '-c:a pcm_s16le'
                  : (ext === 'mp3' ? '-c:a libmp3lame -b:a ' + br
-                 : (ext === 'opus' ? '-c:a libopus -b:a ' + br
+                 : ((ext === 'opus' || ext === 'ogg') ? '-c:a libopus -b:a ' + br
                                    : '-c:a aac -b:a ' + br)));
-            args = '-y' + ssFlag + toFlag + ' -i {INPUT} -vn ' + codecPart + arFlag + chFlag + afFlag + metaFlag + ' {OUTPUT}';
+            args = fadeOutMarker + '-y' + ssFlag + toFlag + ' -i {INPUT} -vn ' + codecPart + arFlag + chFlag + afFlag + metaFlag + ' {OUTPUT}';
           } else {
             const vCfg = (pendingCfg.mode === 'single_video' && pendingCfg.video) || (pendingCfg.batch && pendingCfg.batch.byName && pendingCfg.batch.byName[f.name]) || (pendingCfg.batch && pendingCfg.batch.byCat && pendingCfg.batch.byCat.video) || {};
             usedPresetName = String(vCfg.presetName || '').trim();
             usedPresetCfg = vCfg;
             ext = (vCfg.container || 'mp4').replace(/^\./, '').toLowerCase();
-            const vCodec = vCfg.codec || 'libx264';
+            const rawVCodecS = (vCfg.codec === 'copy' && ((vCfg.lut && vCfg.lut !== 'none') || vCfg.stabEnabled)) ? 'libx264' : (vCfg.codec || 'libx264');
+            const vCodec = resolveSafeContainerVideoCodec(ext, rawVCodecS);
             const crf = vCfg.crf != null ? vCfg.crf : 20;
             const preset = vCfg.preset || 'fast';
-            const aCodec = vCfg.audioCodec || 'aac';
+            const aCodec = resolveSafeContainerAudioCodec(ext, vCfg.audioCodec || 'aac', vCodec, vCfg.speed);
             const aBr = vCfg.audioBr || '192k';
             const tr = window.validateVaultTrimRange(vCfg.trimStart, vCfg.trimEnd);
             const ssFlag = (tr.ok && tr.startSec > 0) ? (' -ss ' + vCfg.trimStart) : '';
@@ -3478,6 +3998,7 @@
             const vfList = (window.VaultFrame && typeof window.VaultFrame.buildFilters === 'function')
               ? window.VaultFrame.buildFilters(vCfg)
               : [];
+            if (vCfg.pixfmt === 'tonemap') vfList.push(HDR_TONEMAP_FILTER);
             if (vCfg.vfilter === 'hqdn3d_light') vfList.push('hqdn3d=1.5:1.5:3:3');
             else if (vCfg.vfilter === 'hqdn3d') vfList.push('hqdn3d=4:3:6:4.5');
             else if (vCfg.vfilter === 'unsharp') vfList.push('unsharp=5:5:0.8:5:5:0.0');
@@ -3493,11 +4014,11 @@
             const fpsFlag = (vCfg.fps && vCfg.fps !== 'original') ? (' -r ' + vCfg.fps) : '';
             const gopFlag = (vCfg.gop && vCfg.gop !== 'auto') ? (' -g ' + parseInt(vCfg.gop, 10)) : '';
             const bfFlag = (vCfg.bframes !== undefined && vCfg.bframes !== '' && vCfg.bframes !== 'auto') ? (' -bf ' + parseInt(vCfg.bframes, 10)) : '';
-            const tuneFlag = (vCfg.tune && vCfg.tune !== 'none') ? (' -tune ' + vCfg.tune) : '';
+            const tuneFlag = resolveSafeTuneFlag(vCodec, vCfg.tune);
             const _rcModeS = String(vCfg.rcMode || 'crf_only');
             const _mrNumS = Math.max(2, Number(vCfg.maxrate) || 16);
             const rcFlagS = _rcModeS === 'lossless'
-              ? (vCodec === 'libx265' ? ' -x265-params lossless=1' : (vCodec === 'libvpx-vp9' ? ' -lossless 1' : ' -crf 0'))
+              ? (vCodec === 'libx265' ? ' -x265-params lossless=1' : (vCodec === 'libvpx-vp9' ? ' -lossless 1' : (vCodec === 'libsvtav1' ? ' -crf 1 -svtav1-params lossless=1' : ' -crf 0')))
               : (_rcModeS === 'cbr'
                 ? (' -b:v ' + _mrNumS + 'M -maxrate ' + _mrNumS + 'M -bufsize ' + (_mrNumS * 2) + 'M')
                 : (' -crf ' + crf + ((_rcModeS === 'crf_cap' && String(vCfg.gop || 'auto') !== '1') ? (' -maxrate ' + _mrNumS + 'M -bufsize ' + (_mrNumS * 2) + 'M') : '')));
@@ -3527,24 +4048,24 @@
             const afList = [];
             if (vCfg.audioNorm === 'loudnorm') afList.push('loudnorm=I=-14:TP=-1.5:LRA=11');
             if (vCfg.audioGain && vCfg.audioGain !== '0dB') afList.push('volume=' + vCfg.audioGain);
-            if (vCodec !== 'copy' && vCfg.speed && vCfg.speed !== '1.0') afList.push('atempo=' + vCfg.speed);
+            if (vCodec !== 'copy' && vCfg.speed && vCfg.speed !== '1.0') buildAtempoChain(vCfg.speed).forEach(t => afList.push(t));
             const afFlag = (aCodec !== 'none' && aCodec !== 'copy' && afList.length) ? (' -af "' + afList.join(',') + '"') : '';
-            const arFlag = (aCodec !== 'none' && aCodec !== 'copy' && vCfg.audioAr && vCfg.audioAr !== 'keep') ? (' -ar ' + vCfg.audioAr) : '';
+            const arFlag = (aCodec !== 'none' && aCodec !== 'copy') ? sanitizeSampleRateForCodec(vCfg.audioAr, aCodec) : '';
             const chMap = { mono: '1', stereo: '2', '5.1': '6' };
             const acFlag = (aCodec !== 'none' && aCodec !== 'copy' && vCfg.audioCh && chMap[vCfg.audioCh]) ? (' -ac ' + chMap[vCfg.audioCh]) : '';
             const aPart = aCodec === 'none' ? '-an' : (aCodec === 'copy' ? '-c:a copy' : (aCodec === 'flac' ? ('-c:a flac' + arFlag + acFlag) : ('-c:a ' + aCodec + ' -b:a ' + aBr + arFlag + acFlag)));
-            const subFlag = vCfg.subMode === 'strip' ? ' -sn' : (vCfg.subMode === 'copy' ? ' -c:s copy' : '');
+            const subFlag = resolveSafeSubFlag(ext, vCfg.subMode);
             const effVidMeta = vCfg.meta || (savedSettings.defaultMetadataPolicy === 'forensic' ? 'deep' : (savedSettings.defaultMetadataPolicy || 'wipe'));
             const metaFlag = effVidMeta === 'deep' ? ' -map_metadata -1 -map_chapters -1 -fflags +bitexact'
               : (effVidMeta === 'wipe' ? ' -map_metadata -1'
               : (effVidMeta === 'gps' ? ' -metadata location= -metadata location-eng= -metadata com.apple.quicktime.location.ISO6709=' : ''));
-            const fastPart = (ext === 'mp4' && vCfg.faststart !== 'standard') ? ' -movflags +faststart' : '';
+            const fastPart = ((ext === 'mp4' || ext === 'mov') && vCfg.faststart !== 'standard') ? ' -movflags +faststart' : '';
             const thNum = parseInt(vCfg.threads || (pendingCfg.batch && pendingCfg.batch.threads) || '', 10);
             const thFlag = (thNum >= 1 && thNum <= 16) ? (' -threads ' + thNum) : '';
             const swOnlyMarker = (vCfg.forceSoftware ? '-cv_sw_only ' : '') + buildVidStabMarker(vCfg, vCodec);
             args = vCodec === 'copy'
-              ? ('-y' + thFlag + ssFlag + toFlag + ' -i {INPUT} -c:v copy ' + aPart + afFlag + subFlag + metaFlag + fastPart + ' {OUTPUT}')
-              : (swOnlyMarker + '-y' + thFlag + ssFlag + toFlag + ' -i {INPUT} -c:v ' + vCodec + profileFlag + levelFlag + ' -pix_fmt ' + pixFmtFinal + rcFlagS + ' -preset ' + preset + tuneFlag + gopFlag + bfFlagSafe + refsFlag + vfFlag + fpsFlag + fpsModeFlag + colorFlag + tagFlag + ' ' + aPart + afFlag + subFlag + metaFlag + fastPart + ' {OUTPUT}');
+              ? ('-y' + thFlag + ssFlag + toFlag + ' -i {INPUT}' + thFlag + ' -c:v copy ' + aPart + afFlag + subFlag + metaFlag + fastPart + ' {OUTPUT}')
+              : (swOnlyMarker + '-y' + thFlag + ssFlag + toFlag + ' -i {INPUT}' + thFlag + ' -c:v ' + vCodec + profileFlag + levelFlag + ' -pix_fmt ' + pixFmtFinal + rcFlagS + ' -preset ' + preset + tuneFlag + gopFlag + bfFlagSafe + refsFlag + vfFlag + fpsFlag + fpsModeFlag + colorFlag + tagFlag + ' ' + aPart + afFlag + subFlag + metaFlag + fastPart + ' {OUTPUT}');
           }
 
           // Compute effective outputDir & subBucket from Output Destination UI + saved Settings
@@ -4747,6 +5268,10 @@
             delete stObj.hwTestJson;
             delete stObj.benchFps;
             stObj.workflowTrashTtl = safeGet('cv_workflow_trash_ttl', '30') || '30';
+            stObj.showHints = safeGet('cv_show_hints', '1') || '1';
+            stObj.gradeHandoffMode = safeGet('cv_grade_handoff_mode', 'match_source') || 'match_source';
+            stObj.gradeHandoffVideoPreset = safeGet('cv_grade_video_preset', '') || '';
+            stObj.gradeHandoffPhotoPreset = safeGet('cv_grade_photo_preset', '') || '';
             bundle.settings = stObj;
             exportedLabels.push('Settings');
           }
@@ -4865,9 +5390,9 @@
           if (!trimmed) { tally.errors.push(fileName + ': empty file'); return; }
 
           // 1. Direct .cube LUT file -> Color Grades & LUTs library
-          if (lowName.endsWith('.cube') || /^LUT_3D_SIZE/m.test(trimmed)) {
+          if (lowName.endsWith('.cube') || /^LUT_3D_SIZE\b/m.test(trimmed)) {
             if (window.VaultJsonGuard && typeof window.VaultJsonGuard.validateGradeFile === 'function') {
-              const gChk = window.VaultJsonGuard.validateGradeFile(trimmed, fileName);
+              const gChk = window.VaultJsonGuard.validateGradeFile(fileName, trimmed);
               if (!gChk.ok) { tally.errors.push(fileName + ': ' + gChk.reason); return; }
             }
             if (hasBridge && typeof window.AndroidBridge.saveCustomLut === 'function') {
@@ -4881,7 +5406,7 @@
           // 2. Direct .cvgrade file -> Color Grades & LUTs library
           if (lowName.endsWith('.cvgrade')) {
             if (window.VaultJsonGuard && typeof window.VaultJsonGuard.validateGradeFile === 'function') {
-              const gChk = window.VaultJsonGuard.validateGradeFile(trimmed, fileName);
+              const gChk = window.VaultJsonGuard.validateGradeFile(fileName, trimmed);
               if (!gChk.ok) { tally.errors.push(fileName + ': ' + gChk.reason); return; }
             }
             if (hasBridge && typeof window.AndroidBridge.saveCvGrade === 'function') {
@@ -4894,7 +5419,7 @@
 
           // 3. HTML file: either legacy Vault Backup (.html) OR standalone HTML Custom Module
           const htmlMatch = trimmed.match(/<script[^>]*id=["']cv-vault-backup-data["'][^>]*>([\s\S]*?)<\/script>/i);
-          if ((lowName.endsWith('.html') || lowName.endsWith('.htm') || /^<!doctype\s+html|^<html/i.test(trimmed)) && !htmlMatch) {
+          if ((lowName.endsWith('.html') || lowName.endsWith('.htm') || /^<!doctype\s+html|^<html\b/i.test(trimmed)) && !htmlMatch) {
             if (window.VaultCustomModules && typeof window.VaultCustomModules.importHtml === 'function') {
               const hr = window.VaultCustomModules.importHtml(fileName, trimmed);
               if (hr && hr.ok) tally.customModules++;
@@ -4935,6 +5460,10 @@
             if (incSettings && parsed.settings && typeof parsed.settings === 'object') {
               const st = parsed.settings;
               if (st.workflowTrashTtl) safeSet('cv_workflow_trash_ttl', String(st.workflowTrashTtl));
+              if (st.showHints === '0' || st.showHints === '1') safeSet('cv_show_hints', String(st.showHints));
+              if (st.gradeHandoffMode) safeSet('cv_grade_handoff_mode', String(st.gradeHandoffMode));
+              if (typeof st.gradeHandoffVideoPreset === 'string') safeSet('cv_grade_video_preset', st.gradeHandoffVideoPreset);
+              if (typeof st.gradeHandoffPhotoPreset === 'string') safeSet('cv_grade_photo_preset', st.gradeHandoffPhotoPreset);
               if (st.theme) {
                 document.documentElement.setAttribute('data-theme', st.theme);
                 safeSet('cv_theme', st.theme);
@@ -4985,7 +5514,7 @@
                 if (m.kind === 'html' && m.htmlContent && typeof window.VaultCustomModules.importHtml === 'function') {
                   const hr = window.VaultCustomModules.importHtml(m.pluginFile || (m.name + '.html'), m.htmlContent);
                   if (hr && hr.ok) tally.customModules++;
-                } else if (m.kind !== 'html' && m.commandTemplate && typeof window.VaultCustomModules.importJson === 'function') {
+                } else if (m.kind !== 'html' && (m.commandTemplate || m.command || m.ffmpegArgs) && typeof window.VaultCustomModules.importJson === 'function') {
                   const jr = window.VaultCustomModules.importJson(JSON.stringify(m));
                   if (jr && jr.ok) tally.customModules++;
                 }
@@ -5002,7 +5531,11 @@
           }
 
           // Color Grade JSON (.cvgrade saved as .json)
-          if (!Array.isArray(parsed) && (sample.type === 'cvgrade' || sample.format === 'cvgrade' || (sample.params && sample.lut_size))) {
+          if (!Array.isArray(parsed) && (sample.type === 'cvgrade' || sample.format === 'cvgrade' || sample.format === 'cv_grade_v1' || (sample.params && sample.lut_size) || (sample.recipe && (sample.fx || sample.cube)) || (typeof sample.cube === 'string' && /LUT_3D_SIZE/i.test(sample.cube)))) {
+            if (window.VaultJsonGuard && typeof window.VaultJsonGuard.validateGradeFile === 'function') {
+              const gChk = window.VaultJsonGuard.validateGradeFile(fileName.replace(/\.json$/i, '.cvgrade'), payloadText);
+              if (!gChk.ok) { tally.errors.push(fileName + ': ' + gChk.reason); return; }
+            }
             if (hasBridge && typeof window.AndroidBridge.saveCvGrade === 'function') {
               const gr = JSON.parse(window.AndroidBridge.saveCvGrade(fileName.replace(/\.json$/i, '.cvgrade'), payloadText) || '{}');
               if (gr && gr.ok) tally.luts++;
@@ -5012,7 +5545,7 @@
           }
 
           // Custom Module JSON
-          if (sample.format === 'conversion_vault_custom_module_v1' || sample.commandTemplate || (sample.inputs && sample.template)) {
+          if (sample.format === 'conversion_vault_custom_module_v1' || sample.commandTemplate || sample.command || sample.ffmpegArgs || (sample.inputs && sample.template)) {
             const arr = Array.isArray(parsed) ? parsed : [parsed];
             arr.forEach(m => {
               if (window.VaultCustomModules && typeof window.VaultCustomModules.importJson === 'function') {
@@ -5025,7 +5558,7 @@
           }
 
           // Workflow JSON
-          if (sample.routes || sample.rules || sample.destMode || sample.presetRoute || (sample.trigger && sample.steps)) {
+          if ((sample.name && (sample.video || sample.audio || sample.image)) || sample.routes || sample.rules || sample.destMode || sample.presetRoute || (sample.trigger && sample.steps)) {
             if (window.VaultJsonGuard) {
               const wChk = window.VaultJsonGuard.validateJson(payloadText, 'workflow');
               if (!wChk.ok) { tally.errors.push(fileName + ': ' + wChk.reason); return; }
@@ -5070,6 +5603,7 @@
             if (typeof renderSettingsSavedGrades === 'function') renderSettingsSavedGrades();
             if (typeof renderSettingsSavedWorkflows === 'function') renderSettingsSavedWorkflows();
             if (typeof renderSettingsCustomModules === 'function') renderSettingsCustomModules();
+            if (typeof window.refreshCvGradeHandoffDropdowns === 'function') window.refreshCvGradeHandoffDropdowns();
             refreshBackupCmCount();
 
             const parts = [];
@@ -5211,12 +5745,14 @@
         cmListEl.innerHTML = list.map(m => {
           const chk = selectedCmIds.has(m.id) ? ' checked' : '';
           const escName = String(m.name || 'Custom Module').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-          const escFile = String(m.pluginFile || 'custom.html').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+          const isHtmlMod = (m.kind === 'html' && !!m.pluginFile);
+          const escFile = String(isHtmlMod ? m.pluginFile : ((m.outputExt || 'mp4').toUpperCase() + ' Template')).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+          const kindLabel = isHtmlMod ? 'Sandboxed Offline HTML' : 'JSON FFmpeg Module';
           return '<div class="cap-row" style="align-items:center; gap:8px; flex-wrap:wrap;">'
             + '<input type="checkbox" data-cm-set-chk="' + m.id + '"' + chk + ' style="accent-color:var(--crimson); width:15px; height:15px; flex-shrink:0;">'
             + '<div class="cap-l" style="flex:1; min-width:120px;">'
             + '<span class="cap-name">' + escName + '</span>'
-            + '<span class="cap-sub">' + escFile + ' · Sandboxed Offline HTML</span>'
+            + '<span class="cap-sub">' + escFile + ' · ' + kindLabel + '</span>'
             + '</div>'
             + '<div style="display:flex; gap:5px; flex-shrink:0;">'
             + '<button type="button" class="btn-sm" data-cm-set-act="open" data-id="' + m.id + '" style="padding:4px 8px; font-size:10px;">Open</button>'
@@ -5242,8 +5778,12 @@
           const id = btn.getAttribute('data-id');
           const mod = window.VaultCustomModules.getById(id);
           if (!mod) return;
-          if (act === 'open' && mod.pluginFile) {
-            if (hasBridge && typeof window.AndroidBridge.navigate === 'function') window.AndroidBridge.navigate('plugin:' + mod.pluginFile);
+          if (act === 'open') {
+            if (mod.kind === 'html' && mod.pluginFile) {
+              if (hasBridge && typeof window.AndroidBridge.navigate === 'function') window.AndroidBridge.navigate('plugin:' + mod.pluginFile);
+            } else {
+              window.location.href = 'conversion_vault_t9_custom_module.html?mod=' + encodeURIComponent(mod.id);
+            }
           } else if (act === 'export') {
             exportCmHtmlList([mod]);
           } else if (act === 'delete') {
@@ -5325,6 +5865,7 @@
             const r = window.VaultWorkflows.dedupe();
             (r.removedIds || []).forEach(id => selectedWorkflowIds.delete(id));
             renderSettingsSavedWorkflows();
+            refreshBackupCmCount();
             toast(r.removed > 0 ? ('Removed ' + r.removed + ' duplicate workflow' + (r.removed === 1 ? '' : 's') + ' ✓') : 'No duplicate workflows found');
             return;
           }
@@ -5415,8 +5956,20 @@
           const reader = new FileReader();
           reader.onload = () => {
             try {
-              if (window.VaultJsonGuard) { const chk = window.VaultJsonGuard.validateJson(String(reader.result || ''), 'workflow'); if (!chk.ok) { toast('🛡️ Blocked unsafe JSON: ' + chk.reason); return; } }
-              const parsed = JSON.parse(String(reader.result || ''));
+              const rawStr = String(reader.result || '');
+              if (window.VaultWorkflows && typeof window.VaultWorkflows.importJson === 'function') {
+                const wr = window.VaultWorkflows.importJson(rawStr);
+                if (wr && wr.ok) {
+                  renderSettingsSavedWorkflows();
+                  refreshBackupCmCount();
+                  toast('Imported ' + (wr.added || 1) + ' workflow' + ((wr.added || 1) === 1 ? '' : 's') + ' ✓');
+                } else {
+                  toast((wr && wr.error) || 'Invalid workflow JSON file');
+                }
+                return;
+              }
+              if (window.VaultJsonGuard) { const chk = window.VaultJsonGuard.validateJson(rawStr, 'workflow'); if (!chk.ok) { toast('🛡️ Blocked unsafe JSON: ' + chk.reason); return; } }
+              const parsed = JSON.parse(rawStr);
               const items = Array.isArray(parsed) ? parsed : [parsed];
               const valid = items.filter(x => x && typeof x === 'object' && x.name && (x.video || x.audio || x.image));
               if (!valid.length) { toast('Invalid workflow JSON file'); return; }
@@ -5426,22 +5979,12 @@
               valid.forEach(v => {
                 const id = (v.id && !existingIds.has(v.id)) ? v.id : ('wf_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6));
                 existingIds.add(id);
-                all.unshift({
-                  id: id,
-                  name: String(v.name).trim(),
-                  desc: String(v.desc || '').trim(),
-                  video: { presetId: (v.video && v.video.presetId) || '__skip__', outputDir: (v.video && v.video.outputDir) || '' },
-                  audio: { presetId: (v.audio && v.audio.presetId) || '__skip__', outputDir: (v.audio && v.audio.outputDir) || '' },
-                  image: { presetId: (v.image && v.image.presetId) || '__skip__', outputDir: (v.image && v.image.outputDir) || '' },
-                  rules: Object.assign({ filenameRule: 'keep', customSuffix: '', metaPolicy: 'preset', skipRule: 'none', skipSmallerMB: 5, sourceAction: 'keep' }, v.rules || {}),
-                  deleted: false,
-                  createdAt: v.createdAt || Date.now(),
-                  updatedAt: Date.now()
-                });
+                all.unshift(Object.assign({}, v, { id: id, deleted: false, deletedAt: null, updatedAt: Date.now() }));
                 added++;
               });
               writeAllWorkflowsRaw(all);
               renderSettingsSavedWorkflows();
+              refreshBackupCmCount();
               toast('Imported ' + added + ' workflow' + (added === 1 ? '' : 's') + ' ✓');
             } catch (_) {
               toast('Could not parse workflow JSON');
@@ -5461,6 +6004,8 @@
           const r = window.VaultPresets.dedupe();
           (r.removedIds || []).forEach(id => selectedPresetIds.delete(id));
           renderSettingsSavedPresets();
+          if (typeof window.refreshCvGradeHandoffDropdowns === 'function') window.refreshCvGradeHandoffDropdowns();
+          refreshBackupCmCount();
           toast(r.removed > 0 ? ('Removed ' + r.removed + ' duplicate preset' + (r.removed === 1 ? '' : 's') + ' ✓') : 'No duplicate presets found');
         }, true);
       }
@@ -5513,7 +6058,7 @@
             try {
               if (window.VaultJsonGuard) { const chk = window.VaultJsonGuard.validateJson(String(reader.result || ''), 'preset'); if (!chk.ok) { toast('🛡️ Blocked unsafe JSON: ' + chk.reason); return; } }
                 const raw = JSON.parse(String(reader.result || '[]'));
-              const arr = Array.isArray(raw) ? raw : [raw];
+              const arr = Array.isArray(raw) ? raw : (raw && Array.isArray(raw.presets) ? raw.presets : [raw]);
               let imported = 0;
               arr.forEach(p => {
                 if (!p || !p.name) return;
@@ -5531,6 +6076,8 @@
                 }
               });
               renderSettingsSavedPresets();
+              if (typeof window.refreshCvGradeHandoffDropdowns === 'function') window.refreshCvGradeHandoffDropdowns();
+              refreshBackupCmCount();
               toast(imported > 0 ? ('Imported ' + imported + ' preset' + (imported === 1 ? '' : 's') + ' ✓') : 'No valid presets found in JSON');
             } catch (_) {
               toast('Invalid preset JSON file');
@@ -5618,13 +6165,18 @@
       }, true);
 
       const bSh = document.getElementById('btn-sh');
-      if (bSh) bSh.addEventListener('click', (e) => {
-        if (!hasBridge) return;
-        e.preventDefault(); e.stopImmediatePropagation();
-        const cmdEl = document.querySelector('.cmd-box, pre, code');
-        const res = JSON.parse(window.AndroidBridge.exportShellScript('vault_tool.sh', '#!/data/data/com.termux/files/usr/bin/bash\n' + (cmdEl ? cmdEl.textContent : 'ffmpeg -version') + '\n'));
-        toast('Saved: ' + (res.path || 'SH_Scripts'));
-      }, true);
+      if (bSh && page !== 'conversion_vault_t1_metadata.html' && page !== 'conversion_vault_t2_compressor.html') {
+        bSh.addEventListener('click', (e) => {
+          if (!hasBridge) return;
+          e.preventDefault(); e.stopImmediatePropagation();
+          const cmdEl = document.querySelector('.cmd-box, pre, code');
+          const rawTxt = (cmdEl ? cmdEl.textContent : '').replace(/^\$\s*/, '').trim();
+          if (!rawTxt || /^No /i.test(rawTxt)) { toast('Nothing to export yet'); return; }
+          const scriptBody = buildTermuxScript(rawTxt);
+          const res = JSON.parse(window.AndroidBridge.exportShellScript('vault_tool.sh', scriptBody));
+          toast(res && res.ok ? ('Saved: ' + (res.path || 'SH_Scripts')) : 'Export failed');
+        }, true);
+      }
 
       const bRun = document.getElementById('btn-run');
       if (bRun && page === 'conversion_vault_t1_metadata.html') bRun.addEventListener('click', (e) => {
@@ -5706,7 +6258,7 @@
           const isAud = A_EXT.has(rawExt);
           const outExt = isAud ? (['mp3','flac','opus','m4a','wav','ogg'].includes(rawExt) ? rawExt : 'm4a') : (['mkv','mov','webm','mp4'].includes(rawExt) ? rawExt : 'mp4');
           const faststart = (outExt === 'mp4' || outExt === 'mov' || outExt === 'm4a') ? ' -movflags +faststart' : '';
-          enqueueSimpleToolJob('Integrity_Repair', isAud ? 'Audio' : 'Video', outExt, '-y -err_detect ignore_err -i {INPUT} -c copy' + faststart + ' {OUTPUT}', 'repaired_output');
+          enqueueSimpleToolJob('Integrity_Repair', isAud ? 'Audio' : 'Video', outExt, '-y -fflags +genpts+igndts -err_detect ignore_err -i {INPUT} -ignore_unknown -c copy' + faststart + ' {OUTPUT}', 'repaired_output');
         }, true);
       }
     }
@@ -6098,6 +6650,11 @@
     isNative: hasBridge,
     navigateTo,
     copyText,
+    escapeBashDoubleQuoted,
+    buildTermuxCommand,
+    buildTermuxScript,
+    resolveLogicalBackTarget,
+    handleLogicalBack: () => performLogicalBack(currentPage()),
     raw: hasBridge ? window.AndroidBridge : null
   };
 

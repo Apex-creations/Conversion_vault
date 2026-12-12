@@ -304,7 +304,10 @@
       let lutExpr = '';
       if (lutKey && lutKey !== 'none' && global.AndroidBridge && typeof global.AndroidBridge.resolveLutPath === 'function') {
         const lp = String(global.AndroidBridge.resolveLutPath(lutKey) || '').trim();
-        if (lp) lutExpr = 'lut3d=file=' + lp + ':interp=tetrahedral,';
+        if (lp) {
+          const escLp = lp.replace(/\\/g, '\\\\').replace(/:/g, '\\:').replace(/'/g, "\\'").replace(/\[/g, '\\[').replace(/\]/g, '\\]');
+          lutExpr = "lut3d=file='" + escLp + "':interp=tetrahedral,";
+        }
       }
       cmd = cmd.split('{LUT_FILTER}').join(lutExpr);
       cmd = cmd.replace(/,,+/g, ',').replace(/-vf\s+"?,/g, '-vf "').replace(/,"(\s|$)/g, '"$1');

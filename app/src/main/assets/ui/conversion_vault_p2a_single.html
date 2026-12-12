@@ -933,8 +933,8 @@
       if (__cvHistCalCache) return __cvHistCalCache;
       const cal = { swFps1080: 0, hwFps1080: 0, swN: 0, hwN: 0 };
       try {
-        if (window.AndroidBridge && typeof window.AndroidBridge.getAllJobs === 'function') {
-          const jobs = JSON.parse(window.AndroidBridge.getAllJobs() || '[]');
+        if (window.AndroidBridge && typeof window.AndroidBridge.getJobs === 'function') {
+          const jobs = JSON.parse(window.AndroidBridge.getJobs('', '') || '[]');
           const swVals = [], hwVals = [];
           for (let i = 0; i < jobs.length && (swVals.length < 12 || hwVals.length < 12); i++) {
             const j = jobs[i];
@@ -1953,8 +1953,8 @@
             container: matchedContainer,
             codec: matchedCodec,
             rcMode: 'crf_only',
-            crf: 15,
-            preset: 'slow',
+            crf: 14,
+            preset: 'medium',
             gop: 'auto',
             bframes: 2,
             fps: 'original',
@@ -2015,6 +2015,13 @@
       }
       return out;
     };
+    window.restoreSingleVideoConfig = function(vCfg) {
+      if (!vCfg || typeof vCfg !== 'object') return;
+      state.cfg = Object.assign({}, state.cfg, vCfg);
+      if (vCfg.threads) state.threads = vCfg.threads;
+      state.hasPreset = true;
+      if (typeof renderMain === 'function') renderMain();
+    };
 
     function applyPendingPresetIfVideo() {
       if (!window.VaultPresets) return;
@@ -2059,6 +2066,11 @@
     }
     // Quick-toggle Max Quality / Max Speed buttons removed per user preference
     window.onVaultSystemBack = function() {
+      const infoPop = document.getElementById('info-pop-modal');
+      if (infoPop && !infoPop.classList.contains('hidden')) {
+        infoPop.classList.add('hidden');
+        return true;
+      }
       const openModals = Array.from(document.querySelectorAll('.modal-backdrop')).filter(el => !el.classList.contains('hidden'));
       if (openModals.length > 0) {
         openModals.forEach(el => el.classList.add('hidden'));

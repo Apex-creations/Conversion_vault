@@ -1475,6 +1475,7 @@ class AndroidBridge(
     fun resumeJob(jobId: String): String {
         return try {
             ConversionForegroundService.clearCancelledMark(jobId)
+            ConversionForegroundService.clearJobMaxPct(jobId)
             runBlocking {
                 db.jobDao().getJobById(jobId)?.let { j ->
                     db.jobDao().upsertJob(j.copy(status = "QUEUED", progressPct = 0, errorLog = "", updatedAt = System.currentTimeMillis()))
@@ -1502,6 +1503,10 @@ class AndroidBridge(
                 if (id.isNotBlank()) ids.add(id)
             }
             if (ids.isNotEmpty()) {
+                ids.forEach { id ->
+                    ConversionForegroundService.clearCancelledMark(id)
+                    ConversionForegroundService.clearJobMaxPct(id)
+                }
                 runBlocking {
                     ids.forEachIndexed { idx, id ->
                         db.jobDao().getJobById(id)?.let { j ->
@@ -1566,6 +1571,7 @@ class AndroidBridge(
 
     @JavascriptInterface
     fun cancelAllActiveJobs(): String {
+        if (isPluginContext()) return blockedInPluginJson("cancelAllActiveJobs")
         return try {
             val targetIds = mutableListOf<String>()
             runBlocking {
@@ -1588,6 +1594,7 @@ class AndroidBridge(
 
     @JavascriptInterface
     fun cancelBatchJobs(jobIdsJson: String): String {
+        if (isPluginContext()) return blockedInPluginJson("cancelBatchJobs")
         return try {
             val arr = JSONArray(jobIdsJson)
             val idSet = mutableSetOf<String>()
@@ -1646,6 +1653,9 @@ class AndroidBridge(
             JSONObject().put("ok", false).put("error", t.message ?: "Cancel job failed").toString()
         }
     }
+
+    @JavascriptInterface
+    fun getAllJobs(): String = getJobs("", "")
 
     @JavascriptInterface
     fun getJobs(filterModule: String, filterMediaType: String): String {
@@ -1792,6 +1802,7 @@ class AndroidBridge(
 
     @JavascriptInterface
     fun renameJobOutputFile(jobId: String, newBaseName: String): String {
+        if (isPluginContext()) return blockedInPluginJson("renameJobOutputFile")
         return try {
             val job = runBlocking { db.jobDao().getJobById(jobId) }
                 ?: return JSONObject().put("ok", false).put("error", "Job record not found").toString()
@@ -2024,6 +2035,7 @@ class AndroidBridge(
 
     @JavascriptInterface
     fun savePreset(presetJsonStr: String): String {
+        if (isPluginContext()) return blockedInPluginJson("savePreset")
         invalidatePresetsCache()
         return try {
             val o = JSONObject(presetJsonStr)
@@ -2049,6 +2061,7 @@ class AndroidBridge(
 
     @JavascriptInterface
     fun softDeletePreset(id: String): String {
+        if (isPluginContext()) return blockedInPluginJson("softDeletePreset")
         invalidatePresetsCache()
         return try {
             runBlocking { db.presetDao().softDeletePreset(id) }
@@ -2060,6 +2073,7 @@ class AndroidBridge(
 
     @JavascriptInterface
     fun restorePreset(id: String): String {
+        if (isPluginContext()) return blockedInPluginJson("restorePreset")
         invalidatePresetsCache()
         return try {
             runBlocking { db.presetDao().restorePreset(id) }
@@ -2071,6 +2085,7 @@ class AndroidBridge(
 
     @JavascriptInterface
     fun permanentlyDeletePreset(id: String): String {
+        if (isPluginContext()) return blockedInPluginJson("permanentlyDeletePreset")
         invalidatePresetsCache()
         return try {
             runBlocking { db.presetDao().permanentlyDeletePreset(id) }
@@ -2096,6 +2111,7 @@ class AndroidBridge(
                 .ifBlank { "preset_${idx + 1}" }
             val target = VaultStorageManager.resolveNonConflictingFile(dir, safeBase, "json")
             target.writeText(obj.toString(2))
+            try { MediaScannerConnection.scanFile(context, arrayOf(target.absolutePath), null, null) } catch (_: Throwable) {}
             exported++
             lastFile = target
         }
@@ -2111,6 +2127,7 @@ class AndroidBridge(
 
     @JavascriptInterface
     fun exportPresetsJson(): String {
+        if (isPluginContext()) return blockedInPluginJson("exportPresetsJson")
         return try {
             val all = JSONArray(getPresets(false))
             val items = mutableListOf<JSONObject>()
@@ -2126,6 +2143,7 @@ class AndroidBridge(
 
     @JavascriptInterface
     fun exportSelectedPresetsJson(idsJsonStr: String): String {
+        if (isPluginContext()) return blockedInPluginJson("exportSelectedPresetsJson")
         return try {
             val arr = JSONArray(idsJsonStr)
             val wanted = HashSet<String>()
@@ -2258,22 +2276,29 @@ class AndroidBridge(
                 if (!keepOn) activity.runOnUiThread { activity.applyKeepScreenAwake(false) }
             }
             if (o.has("defaultMetadataPolicy")) putString("default_metadata_policy", o.getString("defaultMetadataPolicy"))
+            fun parseRetentionDays(key: String, fallback: Int): Int {
+                val raw = o.opt(key) ?: return fallback
+                if (raw is Number) return raw.toInt().coerceAtLeast(0)
+                val s = raw.toString().trim().lowercase(Locale.US)
+                if (s == "never" || s == "0" || s == "-1") return 0
+                return s.toIntOrNull()?.coerceAtLeast(0) ?: fallback
+            }
             if (o.has("sampleRetentionDays")) {
-                val d = o.getInt("sampleRetentionDays")
+                val d = parseRetentionDays("sampleRetentionDays", 15)
                 putInt("sample_retention_days", d)
                 if (d > 0) {
                     try { VaultStorageManager.cleanupExpiredSamples(context, d) } catch (_: Throwable) {}
                 }
             }
             if (o.has("presetRetentionDays")) {
-                val d = o.getInt("presetRetentionDays")
+                val d = parseRetentionDays("presetRetentionDays", 30)
                 putInt("preset_retention_days", d)
                 if (d > 0) {
                     try { runBlocking { db.presetDao().purgeExpiredDeletedPresets(System.currentTimeMillis() - d * 86_400_000L) } } catch (_: Throwable) {}
                 }
             }
             if (o.has("historyRetentionDays")) {
-                val d = o.getInt("historyRetentionDays")
+                val d = parseRetentionDays("historyRetentionDays", 30)
                 putInt("history_retention_days", d)
                 if (d > 0) {
                     try { runBlocking { VaultStorageManager.cleanupExpiredHistoryAndLogs(context, d) } } catch (_: Throwable) {}
@@ -2356,6 +2381,7 @@ class AndroidBridge(
 
     @JavascriptInterface
     fun clearCache(): String {
+        if (isPluginContext()) return blockedInPluginJson("clearCache")
         cachedCacheBytes = 0L
         lastCacheScanAt = System.currentTimeMillis()
         var bytesFreed = 0L
@@ -2377,11 +2403,19 @@ class AndroidBridge(
 
     @JavascriptInterface
     fun exportShellScript(filename: String, content: String): String {
-        val dir = VaultStorageManager.getModuleDir(context, "SH_Scripts")
-        val base = File(filename).nameWithoutExtension.ifBlank { "vault_batch" }
-        val target = VaultStorageManager.resolveNonConflictingFile(dir, base, "sh")
-        target.writeText(content)
-        return JSONObject().put("ok", true).put("path", target.absolutePath).toString()
+        return try {
+            val dir = VaultStorageManager.getModuleDir(context, "SH_Scripts")
+            val base = File(filename).nameWithoutExtension
+                .replace(Regex("[^a-zA-Z0-9._-]+"), "_")
+                .trim('_')
+                .ifBlank { "vault_batch" }
+            val target = VaultStorageManager.resolveNonConflictingFile(dir, base, "sh")
+            val normalized = content.replace("\r\n", "\n").replace("\r", "\n")
+            target.writeText(if (normalized.endsWith("\n")) normalized else "$normalized\n", Charsets.UTF_8)
+            JSONObject().put("ok", true).put("path", target.absolutePath).toString()
+        } catch (t: Throwable) {
+            JSONObject().put("ok", false).put("error", "${t.javaClass.simpleName}: ${t.message}").toString()
+        }
     }
 
     private fun executeFfmpegWithProgress(
@@ -2430,10 +2464,11 @@ class AndroidBridge(
         val argsTemplate = o.optString("argsTemplate", "")
         val outFile = VaultStorageManager.resolveNonConflictingFile(dir, baseName, ext)
 
+        val safeOut = escapeFfmpegQuotedPath(outFile.absolutePath)
         val finalCmd = if (argsTemplate.isNotBlank()) {
-            argsTemplate.replace("{OUTPUT}", "\"${outFile.absolutePath}\"")
+            argsTemplate.replace("{OUTPUT}", "\"$safeOut\"")
         } else {
-            "-y -f lavfi -i testsrc2=size=1280x720:rate=30 -f lavfi -i sine=frequency=440:sample_rate=48000 -t 3 -c:v libx264 -pix_fmt yuv420p -c:a aac \"${outFile.absolutePath}\""
+            "-y -f lavfi -i testsrc2=size=1280x720:rate=30 -f lavfi -i sine=frequency=440:sample_rate=48000 -t 3 -c:v libx264 -pix_fmt yuv420p -c:a aac \"$safeOut\""
         }
 
         Thread {
@@ -3771,7 +3806,8 @@ class AndroidBridge(
                 val tmp = File(context.cacheDir, "cv_frame_${System.currentTimeMillis()}.jpg")
                 try {
                     val sec = String.format(Locale.US, "%.3f", timeMs.coerceAtLeast(0L) / 1000.0)
-                    val cmd = "-y -ss $sec -i \"${file.absolutePath}\" -frames:v 1 -vf \"scale='min(2160,iw)':-2\" -q:v 1 \"${tmp.absolutePath}\""
+                    val safeFrameIn = file.absolutePath.replace("\"", "\\\"")
+                    val cmd = "-y -ss $sec -i \"$safeFrameIn\" -frames:v 1 -vf \"scale='min(2160,iw)':-2\" -q:v 1 \"${tmp.absolutePath}\""
                     val session = FFmpegKit.execute(cmd)
                     if (ReturnCode.isSuccess(session.returnCode) && tmp.exists() && tmp.length() > 0L) {
                         bmp = BitmapFactory.decodeFile(tmp.absolutePath)
@@ -3820,6 +3856,7 @@ class AndroidBridge(
 
     @JavascriptInterface
     fun exportVaultBackupHtml(baseName: String, content: String): String {
+        if (isPluginContext()) return blockedInPluginJson("exportVaultBackupHtml")
         return try {
             val safeBase = baseName.replace(Regex("[^a-zA-Z0-9_-]"), "_").ifBlank { "conversion_vault_backup" }.take(48)
             val dir = VaultStorageManager.getModuleDir(context, "Backups")
@@ -3834,6 +3871,7 @@ class AndroidBridge(
 
     @JavascriptInterface
     fun exportHtmlPluginFile(baseName: String, content: String): String {
+        if (isPluginContext()) return blockedInPluginJson("exportHtmlPluginFile")
         return try {
             val safeBase = baseName.replace(Regex("[^a-zA-Z0-9_-]"), "_").ifBlank { "custom_module" }.take(48)
             val dir = VaultStorageManager.getModuleDir(context, "Custom_Modules")
@@ -3848,6 +3886,7 @@ class AndroidBridge(
 
     @JavascriptInterface
     fun exportCustomModuleJsonFile(baseName: String, content: String): String {
+        if (isPluginContext()) return blockedInPluginJson("exportCustomModuleJsonFile")
         return try {
             val safeBase = baseName.replace(Regex("[^a-zA-Z0-9_-]"), "_").ifBlank { "custom_module" }.take(48)
             val dir = VaultStorageManager.getModuleDir(context, "Custom_Modules")
@@ -3862,6 +3901,7 @@ class AndroidBridge(
 
     @JavascriptInterface
     fun exportVaultBackupJson(baseName: String, content: String): String {
+        if (isPluginContext()) return blockedInPluginJson("exportVaultBackupJson")
         return try {
             val safeBase = baseName.replace(Regex("[^a-zA-Z0-9_-]"), "_").ifBlank { "conversion_vault_backup" }.take(48)
             val dir = VaultStorageManager.getModuleDir(context, "Backups")
@@ -3876,6 +3916,7 @@ class AndroidBridge(
 
     @JavascriptInterface
     fun exportWorkflowJson(baseName: String, content: String): String {
+        if (isPluginContext()) return blockedInPluginJson("exportWorkflowJson")
         return try {
             val safeBase = baseName.replace(Regex("[^a-zA-Z0-9_-]"), "_").ifBlank { "conversion_vault_workflow" }.take(48)
             val dir = VaultStorageManager.getModuleDir(context, "Workflows")
@@ -3890,6 +3931,7 @@ class AndroidBridge(
 
     @JavascriptInterface
     fun setAppState(key: String, value: String) {
+        if (isPluginContext() && !key.startsWith("plugin_")) return
         prefs.edit().putString("state_$key", value).apply()
     }
 
@@ -4293,6 +4335,7 @@ class AndroidBridge(
                 builtInMap.containsKey(key) -> File(lutRoot, builtInMap[key]!!)
                 key.startsWith("generated:") -> resolveInSub(File(lutRoot, "generated"), key.removePrefix("generated:"))
                 key.startsWith("custom:") -> resolveInSub(File(lutRoot, "custom"), key.removePrefix("custom:"))
+                key.startsWith("temp:") -> resolveInSub(File(lutRoot, "temp_handoff"), key.removePrefix("temp:"))
                 key.startsWith("log_cache:") -> resolveInSub(ConversionComparisonStore.getGradeCacheDir(context), key.removePrefix("log_cache:"))
                 else -> return ""
             }
@@ -4337,6 +4380,10 @@ class AndroidBridge(
                 key.startsWith("custom:") -> {
                     val safeName = File(key.removePrefix("custom:")).name.replace(Regex("[^a-zA-Z0-9._-]"), "_")
                     File(File(lutRoot, "custom"), safeName)
+                }
+                key.startsWith("temp:") -> {
+                    val safeName = File(key.removePrefix("temp:")).name.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                    File(File(lutRoot, "temp_handoff"), safeName)
                 }
                 else -> null
             } ?: return JSONObject().put("ok", false).toString()
@@ -4392,6 +4439,7 @@ class AndroidBridge(
             val target = when {
                 key.startsWith("generated:") -> resolveInDir(File(lutRoot, "generated"), key.removePrefix("generated:"))
                 key.startsWith("custom:") -> resolveInDir(File(lutRoot, "custom"), key.removePrefix("custom:"))
+                key.startsWith("temp:") -> resolveInDir(File(lutRoot, "temp_handoff"), key.removePrefix("temp:"))
                 key.startsWith("log_cache:") -> resolveInDir(ConversionComparisonStore.getGradeCacheDir(context), key.removePrefix("log_cache:"))
                 else -> File(resolveLutPath(key))
             }
@@ -4557,18 +4605,38 @@ class AndroidBridge(
 
     @JavascriptInterface
     fun saveCustomLut(filename: String, content: String): String =
-        writeLutToSubdir("custom", "custom", filename, content)
+        if (isPluginContext()) blockedInPluginJson("saveCustomLut") else writeLutToSubdir("custom", "custom", filename, content)
 
     @JavascriptInterface
     fun saveGeneratedLut(filename: String, content: String): String =
-        writeLutToSubdir("generated", "generated", filename, content)
+        if (isPluginContext()) blockedInPluginJson("saveGeneratedLut") else writeLutToSubdir("generated", "generated", filename, content)
 
     @JavascriptInterface
     fun saveCvGrade(filename: String, jsonContent: String): String =
-        writeLutToSubdir("generated", "generated", if (filename.lowercase(Locale.US).endsWith(".cvgrade")) filename else "$filename.cvgrade", jsonContent)
+        if (isPluginContext()) blockedInPluginJson("saveCvGrade") else writeLutToSubdir("generated", "generated", if (filename.lowercase(Locale.US).endsWith(".cvgrade")) filename else "$filename.cvgrade", jsonContent)
+
+    @JavascriptInterface
+    fun saveTempCvGrade(filename: String, jsonContent: String): String {
+        if (isPluginContext()) return blockedInPluginJson("saveTempCvGrade")
+        val stamp = System.currentTimeMillis()
+        val stem = File(filename).nameWithoutExtension
+            .replace(Regex("[^a-zA-Z0-9_-]"), "_")
+            .take(28)
+            .ifBlank { "direct_grade" }
+        val res = writeLutToSubdir("temp_handoff", "temp", "${stem}_${stamp}.cvgrade", jsonContent)
+        try {
+            val tmpDir = File(ensureBundledLutsExtracted(), "temp_handoff")
+            val files = tmpDir.listFiles()?.filter { it.isFile }?.sortedByDescending { it.lastModified() } ?: emptyList()
+            if (files.size > 6) {
+                files.drop(6).forEach { runCatching { it.delete() } }
+            }
+        } catch (_: Throwable) {}
+        return res
+    }
 
     @JavascriptInterface
     fun renameCustomLut(lutId: String, newName: String): String {
+        if (isPluginContext()) return blockedInPluginJson("renameCustomLut")
         return try {
             val prefix = when {
                 lutId.startsWith("generated:") -> "generated"
@@ -4611,6 +4679,7 @@ class AndroidBridge(
 
     @JavascriptInterface
     fun exportGradeAs(lutId: String, requestedExt: String, customName: String): String {
+        if (isPluginContext()) return blockedInPluginJson("exportGradeAs")
         return try {
             val lutRoot = ensureBundledLutsExtracted()
             val src = when {
@@ -4662,6 +4731,7 @@ class AndroidBridge(
 
     @JavascriptInterface
     fun deleteCustomLut(lutId: String): String {
+        if (isPluginContext()) return blockedInPluginJson("deleteCustomLut")
         return try {
             val prefix = when {
                 lutId.startsWith("generated:") -> "generated"
@@ -4706,6 +4776,7 @@ class AndroidBridge(
 
     @JavascriptInterface
     fun exportCustomLutsBackupJson(): String {
+        if (isPluginContext()) return "[]"
         return try {
             val lutRoot = ensureBundledLutsExtracted()
             val arr = JSONArray()
@@ -4730,6 +4801,7 @@ class AndroidBridge(
 
     @JavascriptInterface
     fun importCustomLutsBackupJson(jsonArrStr: String): String {
+        if (isPluginContext()) return blockedInPluginJson("importCustomLutsBackupJson")
         return try {
             val arr = JSONArray(jsonArrStr)
             var count = 0

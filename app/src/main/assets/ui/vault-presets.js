@@ -556,6 +556,10 @@
     const customCubes = all.filter(x => !x.isBuiltIn && x.ext !== 'cvgrade' && x.group !== 'cvgrade');
     const builtIns = all.filter(x => x.isBuiltIn || x.group === 'builtin');
     let html = '<option value="none"' + (sel === 'none' ? ' selected' : '') + '>None (Keep Original Color)</option>';
+    if (sel.startsWith('temp:')) {
+      const tmpLbl = sel.replace(/^temp:/, '').replace(/_\d+\.cvgrade$/i, '').replace(/\.cvgrade$/i, '').replace(/_/g, ' ').trim() || 'Color Lab Grade';
+      html += '<option value="' + escHtml(sel) + '" selected>' + escHtml(tmpLbl) + ' (Color Lab · Temporary)</option>';
+    }
     if (cvGrades.length) {
       html += '<optgroup label="CV Grades (.cvgrade)">';
       cvGrades.forEach(l => {
@@ -593,9 +597,17 @@
           return;
         }
       }
-      if (global.AndroidBridge && typeof global.AndroidBridge.saveCustomLut === 'function') {
+      if (global.AndroidBridge) {
         try {
-          const res = JSON.parse(global.AndroidBridge.saveCustomLut(String(file.name || 'custom.cube'), text) || '{}');
+          const fname = String(file.name || 'custom.cube');
+          const isCv = /\.cvgrade$/i.test(fname) || text.trim().startsWith('{');
+          let rawRes = '{}';
+          if (isCv && typeof global.AndroidBridge.saveCvGrade === 'function') {
+            rawRes = global.AndroidBridge.saveCvGrade(fname, text) || '{}';
+          } else if (typeof global.AndroidBridge.saveCustomLut === 'function') {
+            rawRes = global.AndroidBridge.saveCustomLut(fname, text) || '{}';
+          }
+          const res = JSON.parse(rawRes);
           if (typeof onDone === 'function') onDone(res);
           return;
         } catch (e) {

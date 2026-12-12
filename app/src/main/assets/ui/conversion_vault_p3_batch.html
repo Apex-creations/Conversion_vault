@@ -1359,8 +1359,8 @@
       if (__cvBatchHistCalCache) return __cvBatchHistCalCache;
       const cal = { swFps1080: 0, hwFps1080: 0, swN: 0, hwN: 0 };
       try {
-        if (window.AndroidBridge && typeof window.AndroidBridge.getAllJobs === 'function') {
-          const jobs = JSON.parse(window.AndroidBridge.getAllJobs() || '[]');
+        if (window.AndroidBridge && typeof window.AndroidBridge.getJobs === 'function') {
+          const jobs = JSON.parse(window.AndroidBridge.getJobs('', '') || '[]');
           const swVals = [], hwVals = [];
           for (let i = 0; i < jobs.length && (swVals.length < 12 || hwVals.length < 12); i++) {
             const j = jobs[i];
@@ -3350,6 +3350,11 @@
     }
     // Quick-toggle Max Quality / Max Speed buttons removed per user preference
     window.onVaultSystemBack = function() {
+      const infoPop = document.getElementById('info-pop-modal');
+      if (infoPop && !infoPop.classList.contains('hidden')) {
+        infoPop.classList.add('hidden');
+        return true;
+      }
       const openModals = Array.from(document.querySelectorAll('.modal-backdrop')).filter(el => !el.classList.contains('hidden'));
       if (openModals.length > 0) {
         openModals.forEach(el => el.classList.add('hidden'));
@@ -3813,6 +3818,26 @@
         if (it && it.name && it.cfg) byName[it.name] = it.cfg;
       });
       return { byName, byCat };
+    };
+    window.restoreVaultBatchConfigs = function(batchCfg, gotoPerf) {
+      if (!batchCfg || typeof batchCfg !== 'object') return;
+      if (batchCfg.byCat && state.globalCfg) {
+        ['video', 'audio', 'image'].forEach(cat => {
+          if (batchCfg.byCat[cat]) {
+            state.globalCfg[cat] = Object.assign({}, state.globalCfg[cat] || {}, batchCfg.byCat[cat]);
+          }
+        });
+      }
+      if (batchCfg.byName && Array.isArray(state.files)) {
+        state.files.forEach(it => {
+          if (it && it.name && batchCfg.byName[it.name]) {
+            it.cfg = Object.assign({}, it.cfg || {}, batchCfg.byName[it.name]);
+            it.hasPreset = true;
+          }
+        });
+      }
+      if (typeof renderAll === 'function') renderAll();
+      if (gotoPerf && typeof showPage === 'function') showPage('perf');
     };
     // Long-press any file row to select/unselect cleanly (with heavy haptic feedback)
     (function wireBatchLongPress() {

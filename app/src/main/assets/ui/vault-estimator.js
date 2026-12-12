@@ -120,10 +120,15 @@
     if (_histCalCache && (now - _histCalTs) < 15000) return _histCalCache;
     const buckets = {};
     try {
-      if (global.AndroidBridge && typeof global.AndroidBridge.getAllJobs === 'function') {
-        const jobs = JSON.parse(global.AndroidBridge.getAllJobs() || '[]') || [];
+      const jobsRaw = (global.AndroidBridge && typeof global.AndroidBridge.getJobs === 'function')
+        ? global.AndroidBridge.getJobs('', '')
+        : ((global.AndroidBridge && typeof global.AndroidBridge.getAllJobs === 'function') ? global.AndroidBridge.getAllJobs() : '');
+      if (jobsRaw) {
+        const jobs = JSON.parse(jobsRaw || '[]') || [];
         jobs.forEach(j => {
-          if (!j || j.status !== 'completed' || j.mediaType !== 'video') return;
+          const st = String((j && j.status) || '').toUpperCase();
+          const mt = String((j && j.mediaType) || '').toLowerCase();
+          if (!j || (st !== 'DONE' && st !== 'COMPLETED') || mt !== 'video') return;
           const args = String(j.commandArgs || '');
           if (args.includes('-c:v copy') || args.includes('-c copy')) return;
           const dur = Number(j.sourceDurationSec || 0);
@@ -418,12 +423,28 @@
     if (src10Bit !== target10Bit) filterCostPerFrame1080 += 2.4 * tgtPxNorm;
     if (f.isVfr && ((c.fps && c.fps !== 'original') || encIsHw)) filterCostPerFrame1080 += 1.4 * srcPxNorm;
     if (c.subMode === 'burn') filterCostPerFrame1080 += 3.8 * tgtPxNorm;
+    if (c.stabEnabled) {
+      // Pass 2 vidstabtransform warp (+ optional unsharp post-sharpen) runs on CPU per frame
+      filterCostPerFrame1080 += (c.stabSharpen ? 11.5 : 8.5) * tgtPxNorm;
+    }
 
     // CPU filter frames (filters before fps run on decodedFrames; LUT/FX run on encodedFrames)
     const filterFrames = Math.max(encodedFrames, (filterCostPerFrame1080 > 0 ? Math.min(decodedFrames, encodedFrames * 1.15) : encodedFrames));
     const filterSec = filterCostPerFrame1080 > 0
       ? ((filterFrames * (filterCostPerFrame1080 / 1000)) / Math.max(0.22, effCpuPower))
       : 0;
+
+    // Pass 1 vidstabdetect motion analysis time (runs sequentially before Pass 2 on CPU)
+    let stabPass1Sec = 0;
+    if (c.stabEnabled) {
+      const stabAcc = clamp(Number(c.stabAccuracy) || 15, 1, 15);
+      const accFactor = 0.65 + (stabAcc / 15) * 0.55;
+      // 4K caps stepsize >= 12 / accuracy <= 12 to prevent phone hangs, scaling sub-linearly vs raw pixels
+      const stabPxScale = srcPxNorm >= 3.2 ? (srcPxNorm * 0.72) : srcPxNorm;
+      const detectMsPerFrame1080 = 16.5 * accFactor * stabPxScale;
+      const detectCpuSec = (decodedFrames * (detectMsPerFrame1080 / 1000)) / Math.max(0.22, effCpuPower * 0.75);
+      stabPass1Sec = decSec + detectCpuSec;
+    }
 
     // 4C. Encode Time (works on encodedFrames at targetPx!)
     let encFps;
@@ -494,8 +515,8 @@
       else if (totalCpuExposure > 90) thermalMult = 1.14;
       else if (totalCpuExposure > 45) thermalMult = 1.06;
     }
-    const cpuSec = cpuSecRaw * thermalMult;
-    const sec = Math.max(0.28, Math.max(cpuSec, hwSecRaw) + transferSec + ioSec + 0.22);
+    const cpuSec = (cpuSecRaw + stabPass1Sec) * thermalMult;
+    const sec = Math.max(0.28, Math.max(cpuSecRaw * thermalMult, hwSecRaw) + (stabPass1Sec * thermalMult) + transferSec + ioSec + 0.22);
     const effPipelineFps = encodedFrames / Math.max(0.1, sec);
 
     // =========================================================================
