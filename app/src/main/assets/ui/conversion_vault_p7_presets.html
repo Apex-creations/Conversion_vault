@@ -514,6 +514,33 @@
       padding-top: 9px;
       border-top: 1px dashed var(--border-strong);
     }
+
+    /* Video Stabilization balanced grid + thumb-only slider interaction */
+    .cv-stab-card { margin-top: 6px; padding: 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface2, var(--surface)); transition: border-color 0.2s ease, background 0.2s ease; }
+    .cv-stab-card.is-on { border-color: rgba(16,185,129,0.55); background: rgba(16,185,129,0.06); }
+    .cv-stab-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .cv-stab-body { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 11px; }
+    .cv-stab-sec-lbl { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.6px; color: var(--emerald); margin-bottom: -3px; }
+    .cv-stab-grid-2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: stretch; }
+    .cv-stab-grid-2 > .field { margin: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 6px; min-width: 0; }
+    .cv-stab-grid-2 .lbl-row { min-height: 22px; display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+    .cv-stab-toggle-tile { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 10px; border-radius: 9px; border: 1px solid var(--border); background: var(--surface); min-height: 40px; }
+    .cv-stab-toggle-tile span { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; color: var(--text); white-space: nowrap; }
+    .cv-thumb-only-range { pointer-events: none; touch-action: pan-y; width: 100%; margin: 2px 0; }
+    .cv-thumb-only-range::-webkit-slider-thumb { pointer-events: auto; touch-action: none; cursor: grab; width: 20px; height: 20px; }
+    .cv-thumb-only-range::-moz-range-thumb { pointer-events: auto; touch-action: none; cursor: grab; width: 20px; height: 20px; }
+    .cv-stab-subhead { grid-column: 1 / -1; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted); padding-top: 4px; border-top: 1px dashed var(--border); }
+    .cv-stab-subhead:first-child { padding-top: 0; border-top: none; }
+    .cv-tog { position: relative; display: inline-flex; align-items: center; width: 40px; height: 22px; flex-shrink: 0; cursor: pointer; }
+    .cv-tog input { position: absolute; opacity: 0; width: 0; height: 0; margin: 0; }
+    .cv-tog-track { position: absolute; inset: 0; border-radius: 999px; background: var(--input, rgba(255,255,255,0.12)); border: 1px solid var(--border); transition: background 0.2s ease, border-color 0.2s ease; }
+    .cv-tog-track::after { content: ""; position: absolute; left: 2px; top: 50%; width: 16px; height: 16px; border-radius: 50%; background: var(--muted); transform: translateY(-50%); transition: transform 0.2s ease, background 0.2s ease; box-shadow: 0 1px 3px rgba(0,0,0,0.35); }
+    .cv-tog input:checked + .cv-tog-track { background: var(--emerald); border-color: var(--emerald); }
+    .cv-tog input:checked + .cv-tog-track::after { transform: translate(18px, -50%); background: #ffffff; }
+    .cv-tog-sm { width: 34px; height: 19px; }
+    .cv-tog-sm .cv-tog-track::after { width: 13px; height: 13px; }
+    .cv-tog-sm input:checked + .cv-tog-track::after { transform: translate(15px, -50%); }
+
   </style>
   <script>
     (function(){
@@ -1181,11 +1208,11 @@
           </div>
           <div class="field full">
             <label class="lbl-row"><span>Quality Factor (-crf)</span><span class="lbl-right"><span class="field-val-pill">CRF ${draft.crf}</span><button type="button" class="i-btn" data-info="Quality Factor (-crf)">i</button></span></label>
-            <input type="range" min="0" max="34" value="${draft.crf}" data-mc="crf">
+            <input type="range" class="cv-thumb-only-range" min="0" max="34" value="${draft.crf}" data-mc="crf">
           </div>
           <div class="field full">
             <label class="lbl-row"><span>Max Bitrate (-maxrate)</span><span class="lbl-right"><span class="field-val-pill">${draft.maxrate}M (${draft.maxrate * 2}M buf)</span><button type="button" class="i-btn" data-info="Max Bitrate">i</button></span></label>
-            <input type="range" min="2" max="160" value="${draft.maxrate}" data-mc="maxrate">
+            <input type="range" class="cv-thumb-only-range" min="2" max="160" value="${draft.maxrate}" data-mc="maxrate">
           </div>
           <div class="field"><label class="lbl-row"><span>Frame Rate (-r FPS)</span><button type="button" class="i-btn" data-info="Frame Rate (-r FPS)" aria-label="Info about Frame Rate (-r FPS)">i</button></label>
             <select data-mc="fps">
@@ -1309,31 +1336,36 @@
           </div>
         </details>
 
-        <div class="field full" style="margin-top:4px; padding:10px 12px; border-radius:11px; border:1px solid ${draft.stabEnabled ? 'rgba(16,185,129,0.55)' : 'var(--border)'}; background:${draft.stabEnabled ? 'rgba(16,185,129,0.06)' : 'var(--surface2, var(--surface))'};">
-          <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
+        <div class="field full cv-stab-card ${draft.stabEnabled ? 'is-on' : ''}">
+          <div class="cv-stab-head">
             <div style="display:flex; align-items:center; gap:6px; min-width:0;">
               <span style="font-size:12px; font-weight:800; color:var(--text);">Video Stabilization (vid.stab)</span>
               <button type="button" class="i-btn" data-info="Video Stabilization" aria-label="Info about Video Stabilization">i</button>
             </div>
-            <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer; font-size:11px; font-weight:800; color:${draft.stabEnabled ? 'var(--emerald)' : 'var(--muted)'};">
-              <input type="checkbox" data-mc="stabEnabled" ${draft.stabEnabled ? 'checked' : ''} style="width:17px; height:17px; accent-color:var(--emerald); cursor:pointer;">
-              <span>${draft.stabEnabled ? 'ON (2-Pass)' : 'OFF'}</span>
-            </label>
+            <div style="display:inline-flex; align-items:center; gap:8px;">
+              <span style="font-size:10.5px; font-weight:800; letter-spacing:0.3px; color:${draft.stabEnabled ? 'var(--emerald)' : 'var(--muted)'};">${draft.stabEnabled ? '2-PASS' : 'OFF'}</span>
+              <label class="cv-tog" aria-label="Toggle Video Stabilization">
+                <input type="checkbox" data-mc="stabEnabled" ${draft.stabEnabled ? 'checked' : ''}>
+                <span class="cv-tog-track"></span>
+              </label>
+            </div>
           </div>
           ${draft.stabEnabled ? `
-          <div style="margin-top:10px; padding-top:10px; border-top:1px solid var(--border); display:grid; grid-template-columns:1fr 1fr; gap:10px;">
-            <div class="field full" style="margin:0;">
-              <div style="font-size:10.5px; font-weight:800; text-transform:uppercase; letter-spacing:0.5px; color:var(--emerald);">Pass 1 &amp; Core Stabilization</div>
+          <div class="cv-stab-body">
+            <div class="cv-stab-sec-lbl">Pass 1 &amp; Core Stabilization</div>
+
+            <div class="cv-stab-grid-2">
+              <div class="field">
+                <label class="lbl-row"><span>Shakiness</span><span class="lbl-right"><span class="field-val-pill">${draft.stabShakiness != null ? draft.stabShakiness : 6}/10</span><button type="button" class="i-btn" data-info="Stab Shakiness" aria-label="Info about Shakiness">i</button></span></label>
+                <input type="range" class="cv-thumb-only-range" min="1" max="10" step="1" value="${draft.stabShakiness != null ? draft.stabShakiness : 6}" data-mc="stabShakiness">
+              </div>
+              <div class="field">
+                <label class="lbl-row"><span>Smoothing</span><span class="lbl-right"><span class="field-val-pill">${draft.stabSmoothing != null ? draft.stabSmoothing : 20} fr</span><button type="button" class="i-btn" data-info="Stab Smoothing" aria-label="Info about Smoothing">i</button></span></label>
+                <input type="range" class="cv-thumb-only-range" min="0" max="60" step="1" value="${draft.stabSmoothing != null ? draft.stabSmoothing : 20}" data-mc="stabSmoothing">
+              </div>
             </div>
+
             <div class="field" style="margin:0;">
-              <label class="lbl-row"><span>Shakiness</span><span class="lbl-right"><span class="field-val-pill">${draft.stabShakiness != null ? draft.stabShakiness : 5}/10</span><button type="button" class="i-btn" data-info="Stab Shakiness" aria-label="Info about Shakiness">i</button></span></label>
-              <input type="range" min="1" max="10" step="1" value="${draft.stabShakiness != null ? draft.stabShakiness : 5}" data-mc="stabShakiness">
-            </div>
-            <div class="field" style="margin:0;">
-              <label class="lbl-row"><span>Smoothing</span><span class="lbl-right"><span class="field-val-pill">${draft.stabSmoothing != null ? draft.stabSmoothing : 15} fr</span><button type="button" class="i-btn" data-info="Stab Smoothing" aria-label="Info about Smoothing">i</button></span></label>
-              <input type="range" min="0" max="60" step="1" value="${draft.stabSmoothing != null ? draft.stabSmoothing : 15}" data-mc="stabSmoothing">
-            </div>
-            <div class="field full" style="margin:0;">
               <label class="lbl-row"><span>Auto Zoom Mode (optzoom)</span><button type="button" class="i-btn" data-info="Stab Auto Zoom" aria-label="Info about Auto Zoom Mode">i</button></label>
               <select data-mc="stabOptZoom">
                 <option value="2" ${String(draft.stabOptZoom != null ? draft.stabOptZoom : '2') === '2' ? 'selected' : ''}>Adaptive Zoom (Dynamic per scene — Recommended)</option>
@@ -1341,100 +1373,111 @@
                 <option value="0" ${String(draft.stabOptZoom) === '0' ? 'selected' : ''}>Off (No Auto-Zoom)</option>
               </select>
             </div>
-            <div class="field" style="margin:0; display:flex; align-items:center; justify-content:space-between; gap:6px; padding:7px 9px; border-radius:8px; border:1px solid var(--border); background:var(--surface);">
-              <span style="display:inline-flex; align-items:center; gap:5px; font-size:11px; font-weight:700; color:var(--text);">Tripod Mode <button type="button" class="i-btn" data-info="Stab Tripod Mode" aria-label="Info about Tripod Mode">i</button></span>
-              <input type="checkbox" data-mc="stabTripod" ${draft.stabTripod ? 'checked' : ''} style="width:16px; height:16px; accent-color:var(--emerald); cursor:pointer;">
-            </div>
-            <div class="field" style="margin:0; display:flex; align-items:center; justify-content:space-between; gap:6px; padding:7px 9px; border-radius:8px; border:1px solid var(--border); background:var(--surface);">
-              <span style="display:inline-flex; align-items:center; gap:5px; font-size:11px; font-weight:700; color:var(--text);">Post Sharpen <button type="button" class="i-btn" data-info="Stab Post Sharpen" aria-label="Info about Post Sharpen">i</button></span>
-              <input type="checkbox" data-mc="stabSharpen" ${draft.stabSharpen !== false ? 'checked' : ''} style="width:16px; height:16px; accent-color:var(--emerald); cursor:pointer;">
+
+            <div class="cv-stab-grid-2">
+              <div class="cv-stab-toggle-tile">
+                <span>Tripod Mode <button type="button" class="i-btn" data-info="Stab Tripod Mode" aria-label="Info about Tripod Mode">i</button></span>
+                <label class="cv-tog cv-tog-sm" aria-label="Toggle Tripod Mode">
+                  <input type="checkbox" data-mc="stabTripod" ${draft.stabTripod ? 'checked' : ''}>
+                  <span class="cv-tog-track"></span>
+                </label>
+              </div>
+              <div class="cv-stab-toggle-tile">
+                <span>Post Sharpen <button type="button" class="i-btn" data-info="Stab Post Sharpen" aria-label="Info about Post Sharpen">i</button></span>
+                <label class="cv-tog cv-tog-sm" aria-label="Toggle Post Sharpen">
+                  <input type="checkbox" data-mc="stabSharpen" ${draft.stabSharpen !== false ? 'checked' : ''}>
+                  <span class="cv-tog-track"></span>
+                </label>
+              </div>
             </div>
 
-            <div class="field full" style="margin:2px 0 0 0;">
-              <details class="cv-adv-group" ${window._cvStabAdvOpen ? 'open' : ''} ontoggle="window._cvStabAdvOpen = this.open">
-                <summary>
-                  <span>Advanced Full Control (Pass 1 &amp; Pass 2)</span>
-                  <span style="font-size:10px; color:var(--muted);">Precision</span>
-                </summary>
-                <div class="cv-adv-grid">
-                  <div class="field">
-                    <label class="lbl-row"><span>Accuracy</span><span class="lbl-right"><span class="field-val-pill">${draft.stabAccuracy != null ? draft.stabAccuracy : 12}/15</span><button type="button" class="i-btn" data-info="Stab Accuracy" aria-label="Info about Accuracy">i</button></span></label>
-                    <input type="range" min="1" max="15" step="1" value="${draft.stabAccuracy != null ? draft.stabAccuracy : 12}" data-mc="stabAccuracy">
-                  </div>
-                  <div class="field">
-                    <label class="lbl-row"><span>Step Size</span><span class="lbl-right"><span class="field-val-pill">${draft.stabStepSize != null ? draft.stabStepSize : 6} px</span><button type="button" class="i-btn" data-info="Stab Step Size" aria-label="Info about Step Size">i</button></span></label>
-                    <input type="range" min="1" max="32" step="1" value="${draft.stabStepSize != null ? draft.stabStepSize : 6}" data-mc="stabStepSize">
-                  </div>
-                  <div class="field">
-                    <label class="lbl-row"><span>Min Contrast</span><button type="button" class="i-btn" data-info="Stab Min Contrast" aria-label="Info about Min Contrast">i</button></label>
-                    <select data-mc="stabMinContrast">
-                      <option value="0.1" ${String(draft.stabMinContrast) === '0.1' ? 'selected' : ''}>0.10 (Low-Light / Foggy)</option>
-                      <option value="0.2" ${String(draft.stabMinContrast) === '0.2' ? 'selected' : ''}>0.20 (Soft Scenes)</option>
-                      <option value="0.3" ${String(draft.stabMinContrast || '0.3') === '0.3' ? 'selected' : ''}>0.30 (Default Balanced)</option>
-                      <option value="0.5" ${String(draft.stabMinContrast) === '0.5' ? 'selected' : ''}>0.50 (High Contrast Only)</option>
-                      <option value="0.7" ${String(draft.stabMinContrast) === '0.7' ? 'selected' : ''}>0.70 (Strict Edges)</option>
-                    </select>
-                  </div>
-                  <div class="field">
-                    <label class="lbl-row"><span>Smoothing Algo</span><button type="button" class="i-btn" data-info="Stab Smoothing Algo" aria-label="Info about Smoothing Algorithm">i</button></label>
-                    <select data-mc="stabOptAlgo">
-                      <option value="gauss" ${(draft.stabOptAlgo || 'gauss') === 'gauss' ? 'selected' : ''}>Gaussian (Cinematic)</option>
-                      <option value="avg" ${draft.stabOptAlgo === 'avg' ? 'selected' : ''}>Moving Average</option>
-                    </select>
-                  </div>
-                  <div class="field">
-                    <label class="lbl-row"><span>Manual Zoom</span><span class="lbl-right"><span class="field-val-pill">${(draft.stabZoom || 0) > 0 ? '+' : ''}${draft.stabZoom || 0}%</span><button type="button" class="i-btn" data-info="Stab Manual Zoom" aria-label="Info about Manual Zoom">i</button></span></label>
-                    <input type="range" min="-10" max="20" step="1" value="${draft.stabZoom != null ? draft.stabZoom : 0}" data-mc="stabZoom">
-                  </div>
-                  <div class="field">
-                    <label class="lbl-row"><span>Zoom Speed</span><button type="button" class="i-btn" data-info="Stab Zoom Speed" aria-label="Info about Zoom Speed">i</button></label>
-                    <select data-mc="stabZoomSpeed">
-                      <option value="0.1" ${String(draft.stabZoomSpeed) === '0.1' ? 'selected' : ''}>0.10%/fr (Ultra Slow)</option>
-                      <option value="0.25" ${String(draft.stabZoomSpeed || '0.25') === '0.25' ? 'selected' : ''}>0.25%/fr (Natural Default)</option>
-                      <option value="0.5" ${String(draft.stabZoomSpeed) === '0.5' ? 'selected' : ''}>0.50%/fr (Responsive)</option>
-                      <option value="1.0" ${String(draft.stabZoomSpeed) === '1.0' ? 'selected' : ''}>1.00%/fr (Fast)</option>
-                      <option value="2.0" ${String(draft.stabZoomSpeed) === '2.0' ? 'selected' : ''}>2.00%/fr (Snappy)</option>
-                    </select>
-                  </div>
-                  <div class="field">
-                    <label class="lbl-row"><span>Border Fill (crop)</span><button type="button" class="i-btn" data-info="Stab Border Fill" aria-label="Info about Border Fill">i</button></label>
-                    <select data-mc="stabCrop">
-                      <option value="keep" ${(draft.stabCrop || 'keep') === 'keep' ? 'selected' : ''}>Keep Border Pixels</option>
-                      <option value="black" ${draft.stabCrop === 'black' ? 'selected' : ''}>Black Edge Fill</option>
-                    </select>
-                  </div>
-                  <div class="field">
-                    <label class="lbl-row"><span>Interpolation</span><button type="button" class="i-btn" data-info="Stab Interpolation" aria-label="Info about Interpolation">i</button></label>
-                    <select data-mc="stabInterpol">
-                      <option value="bicubic" ${draft.stabInterpol === 'bicubic' ? 'selected' : ''}>Bicubic (Sharpest)</option>
-                      <option value="bilinear" ${(draft.stabInterpol || 'bilinear') === 'bilinear' ? 'selected' : ''}>Bilinear (Balanced Default)</option>
-                      <option value="linear" ${draft.stabInterpol === 'linear' ? 'selected' : ''}>Linear (Fast)</option>
-                      <option value="no" ${draft.stabInterpol === 'no' ? 'selected' : ''}>Nearest / None (Fastest)</option>
-                    </select>
-                  </div>
-                  <div class="field">
-                    <label class="lbl-row"><span>Max Shift (px)</span><button type="button" class="i-btn" data-info="Stab Max Shift" aria-label="Info about Max Shift">i</button></label>
-                    <select data-mc="stabMaxShift">
-                      <option value="-1" ${String(draft.stabMaxShift || '-1') === '-1' ? 'selected' : ''}>Auto (Unlimited)</option>
-                      <option value="30" ${String(draft.stabMaxShift) === '30' ? 'selected' : ''}>30 px (Subtle)</option>
-                      <option value="60" ${String(draft.stabMaxShift) === '60' ? 'selected' : ''}>60 px (Moderate)</option>
-                      <option value="100" ${String(draft.stabMaxShift) === '100' ? 'selected' : ''}>100 px (Wide)</option>
-                      <option value="160" ${String(draft.stabMaxShift) === '160' ? 'selected' : ''}>160 px (Heavy Shake)</option>
-                    </select>
-                  </div>
-                  <div class="field">
-                    <label class="lbl-row"><span>Max Angle</span><button type="button" class="i-btn" data-info="Stab Max Angle" aria-label="Info about Max Angle">i</button></label>
-                    <select data-mc="stabMaxAngle">
-                      <option value="-1" ${String(draft.stabMaxAngle || '-1') === '-1' ? 'selected' : ''}>Auto (Unlimited)</option>
-                      <option value="0.05" ${String(draft.stabMaxAngle) === '0.05' ? 'selected' : ''}>~3° (0.05 rad)</option>
-                      <option value="0.10" ${String(draft.stabMaxAngle) === '0.10' ? 'selected' : ''}>~6° (0.10 rad)</option>
-                      <option value="0.20" ${String(draft.stabMaxAngle) === '0.20' ? 'selected' : ''}>~11° (0.20 rad)</option>
-                      <option value="0.35" ${String(draft.stabMaxAngle) === '0.35' ? 'selected' : ''}>~20° (0.35 rad)</option>
-                    </select>
-                  </div>
+            <details class="cv-adv-group" ${window._cvStabAdvOpen ? 'open' : ''} ontoggle="window._cvStabAdvOpen = this.open">
+              <summary>
+                <span>Advanced Full Control (Pass 1 &amp; Pass 2)</span>
+                <span style="font-size:10px; color:var(--muted);">Precision</span>
+              </summary>
+              <div class="cv-stab-grid-2" style="padding:10px 12px 12px;">
+                <div class="cv-stab-subhead">Pass 1 · Motion Analysis</div>
+                <div class="field">
+                  <label class="lbl-row"><span>Accuracy</span><span class="lbl-right"><span class="field-val-pill">${draft.stabAccuracy != null ? draft.stabAccuracy : 15}/15</span><button type="button" class="i-btn" data-info="Stab Accuracy" aria-label="Info about Accuracy">i</button></span></label>
+                  <input type="range" class="cv-thumb-only-range" min="1" max="15" step="1" value="${draft.stabAccuracy != null ? draft.stabAccuracy : 15}" data-mc="stabAccuracy">
                 </div>
-              </details>
-            </div>
+                <div class="field">
+                  <label class="lbl-row"><span>Step Size</span><span class="lbl-right"><span class="field-val-pill">${draft.stabStepSize != null ? draft.stabStepSize : 6} px</span><button type="button" class="i-btn" data-info="Stab Step Size" aria-label="Info about Step Size">i</button></span></label>
+                  <input type="range" class="cv-thumb-only-range" min="1" max="32" step="1" value="${draft.stabStepSize != null ? draft.stabStepSize : 6}" data-mc="stabStepSize">
+                </div>
+                <div class="field">
+                  <label class="lbl-row"><span>Min Contrast</span><button type="button" class="i-btn" data-info="Stab Min Contrast" aria-label="Info about Min Contrast">i</button></label>
+                  <select data-mc="stabMinContrast">
+                    <option value="0.1" ${String(draft.stabMinContrast) === '0.1' ? 'selected' : ''}>0.10 (Low-Light)</option>
+                    <option value="0.2" ${String(draft.stabMinContrast) === '0.2' ? 'selected' : ''}>0.20 (Soft Scenes)</option>
+                    <option value="0.25" ${String(draft.stabMinContrast || '0.25') === '0.25' ? 'selected' : ''}>0.25 (Balanced Default)</option>
+                    <option value="0.3" ${String(draft.stabMinContrast) === '0.3' ? 'selected' : ''}>0.30 (Daylight)</option>
+                    <option value="0.5" ${String(draft.stabMinContrast) === '0.5' ? 'selected' : ''}>0.50 (High Contrast)</option>
+                    <option value="0.7" ${String(draft.stabMinContrast) === '0.7' ? 'selected' : ''}>0.70 (Strict Edges)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label class="lbl-row"><span>Smoothing Algo</span><button type="button" class="i-btn" data-info="Stab Smoothing Algo" aria-label="Info about Smoothing Algorithm">i</button></label>
+                  <select data-mc="stabOptAlgo">
+                    <option value="gauss" ${(draft.stabOptAlgo || 'gauss') === 'gauss' ? 'selected' : ''}>Gaussian (Cinematic)</option>
+                    <option value="avg" ${draft.stabOptAlgo === 'avg' ? 'selected' : ''}>Moving Average</option>
+                  </select>
+                </div>
+
+                <div class="cv-stab-subhead">Pass 2 · Framing &amp; Sharpness</div>
+                <div class="field">
+                  <label class="lbl-row"><span>Manual Zoom</span><span class="lbl-right"><span class="field-val-pill">${(draft.stabZoom || 0) > 0 ? '+' : ''}${draft.stabZoom || 0}%</span><button type="button" class="i-btn" data-info="Stab Manual Zoom" aria-label="Info about Manual Zoom">i</button></span></label>
+                  <input type="range" class="cv-thumb-only-range" min="-10" max="20" step="1" value="${draft.stabZoom != null ? draft.stabZoom : 0}" data-mc="stabZoom">
+                </div>
+                <div class="field">
+                  <label class="lbl-row"><span>Zoom Speed</span><button type="button" class="i-btn" data-info="Stab Zoom Speed" aria-label="Info about Zoom Speed">i</button></label>
+                  <select data-mc="stabZoomSpeed">
+                    <option value="0.1" ${String(draft.stabZoomSpeed) === '0.1' ? 'selected' : ''}>0.10%/fr (Ultra Slow)</option>
+                    <option value="0.25" ${String(draft.stabZoomSpeed || '0.25') === '0.25' ? 'selected' : ''}>0.25%/fr (Natural Default)</option>
+                    <option value="0.5" ${String(draft.stabZoomSpeed) === '0.5' ? 'selected' : ''}>0.50%/fr (Responsive)</option>
+                    <option value="1.0" ${String(draft.stabZoomSpeed) === '1.0' ? 'selected' : ''}>1.00%/fr (Fast)</option>
+                    <option value="2.0" ${String(draft.stabZoomSpeed) === '2.0' ? 'selected' : ''}>2.00%/fr (Snappy)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label class="lbl-row"><span>Border Fill</span><button type="button" class="i-btn" data-info="Stab Border Fill" aria-label="Info about Border Fill">i</button></label>
+                  <select data-mc="stabCrop">
+                    <option value="keep" ${(draft.stabCrop || 'keep') === 'keep' ? 'selected' : ''}>Keep Border Pixels</option>
+                    <option value="black" ${draft.stabCrop === 'black' ? 'selected' : ''}>Black Edge Fill</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label class="lbl-row"><span>Interpolation</span><button type="button" class="i-btn" data-info="Stab Interpolation" aria-label="Info about Interpolation">i</button></label>
+                  <select data-mc="stabInterpol">
+                    <option value="bicubic" ${(draft.stabInterpol || 'bicubic') === 'bicubic' ? 'selected' : ''}>Bicubic (Sharpest Default)</option>
+                    <option value="bilinear" ${draft.stabInterpol === 'bilinear' ? 'selected' : ''}>Bilinear (Balanced)</option>
+                    <option value="linear" ${draft.stabInterpol === 'linear' ? 'selected' : ''}>Linear (Fast)</option>
+                    <option value="no" ${draft.stabInterpol === 'no' ? 'selected' : ''}>Nearest (Fastest)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label class="lbl-row"><span>Max Shift (px)</span><button type="button" class="i-btn" data-info="Stab Max Shift" aria-label="Info about Max Shift">i</button></label>
+                  <select data-mc="stabMaxShift">
+                    <option value="-1" ${String(draft.stabMaxShift || '-1') === '-1' ? 'selected' : ''}>Auto (Unlimited)</option>
+                    <option value="30" ${String(draft.stabMaxShift) === '30' ? 'selected' : ''}>30 px (Subtle)</option>
+                    <option value="60" ${String(draft.stabMaxShift) === '60' ? 'selected' : ''}>60 px (Moderate)</option>
+                    <option value="100" ${String(draft.stabMaxShift) === '100' ? 'selected' : ''}>100 px (Wide)</option>
+                    <option value="160" ${String(draft.stabMaxShift) === '160' ? 'selected' : ''}>160 px (Heavy Shake)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label class="lbl-row"><span>Max Angle</span><button type="button" class="i-btn" data-info="Stab Max Angle" aria-label="Info about Max Angle">i</button></label>
+                  <select data-mc="stabMaxAngle">
+                    <option value="-1" ${String(draft.stabMaxAngle || '-1') === '-1' ? 'selected' : ''}>Auto (Unlimited)</option>
+                    <option value="0.05" ${String(draft.stabMaxAngle) === '0.05' ? 'selected' : ''}>~3° (0.05 rad)</option>
+                    <option value="0.10" ${String(draft.stabMaxAngle) === '0.10' ? 'selected' : ''}>~6° (0.10 rad)</option>
+                    <option value="0.20" ${String(draft.stabMaxAngle) === '0.20' ? 'selected' : ''}>~11° (0.20 rad)</option>
+                    <option value="0.35" ${String(draft.stabMaxAngle) === '0.35' ? 'selected' : ''}>~20° (0.35 rad)</option>
+                  </select>
+                </div>
+              </div>
+            </details>
           </div>` : ''}
         </div>
 
@@ -1669,7 +1712,7 @@
           </div>
           <div class="field full">
             <label class="lbl-row"><span>Image Quality</span><span class="lbl-right"><span class="field-val-pill">${draft.qual}%</span><button type="button" class="i-btn" data-info="Image Quality">i</button></span></label>
-            <input type="range" min="15" max="100" value="${draft.qual}" data-mc="qual">
+            <input type="range" class="cv-thumb-only-range" min="15" max="100" value="${draft.qual}" data-mc="qual">
           </div>
           <div class="field"><label class="lbl-row"><span>Aspect Crop</span></label>
             <select data-mc="crop">
@@ -1694,7 +1737,7 @@
           </div>
           <div class="field full">
             <label class="lbl-row"><span>Brightness</span><span class="lbl-right"><span class="field-val-pill">${draft.brightness || 0}</span></span></label>
-            <input type="range" min="-20" max="20" step="2" value="${draft.brightness || 0}" data-mc="brightness">
+            <input type="range" class="cv-thumb-only-range" min="-20" max="20" step="2" value="${draft.brightness || 0}" data-mc="brightness">
           </div>
           <div class="meta-privacy-card">
             <div class="meta-privacy-head"><span>Metadata Remover & EXIF/GPS Privacy</span><span class="meta-privacy-pill">PRIVACY SHIELD</span></div>

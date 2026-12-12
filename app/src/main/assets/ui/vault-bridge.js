@@ -421,18 +421,18 @@
       const n = parseInt(v, 10);
       return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : def;
     };
-    const shakiness = clampInt(vCfg.stabShakiness, 1, 10, 5);
-    const accuracy = clampInt(vCfg.stabAccuracy, 1, 15, 12);
+    const shakiness = clampInt(vCfg.stabShakiness, 1, 10, 6);
+    const accuracy = clampInt(vCfg.stabAccuracy, 1, 15, 15);
     const stepsize = clampInt(vCfg.stabStepSize, 1, 32, 6);
-    const minc = ['0.1','0.2','0.3','0.5','0.7'].includes(String(vCfg.stabMinContrast)) ? String(vCfg.stabMinContrast) : '0.3';
+    const minc = ['0.1','0.2','0.25','0.3','0.5','0.7'].includes(String(vCfg.stabMinContrast)) ? String(vCfg.stabMinContrast) : '0.25';
     const tripod = !!vCfg.stabTripod;
-    const smoothing = clampInt(vCfg.stabSmoothing, 0, 60, 15);
+    const smoothing = clampInt(vCfg.stabSmoothing, 0, 60, 20);
     const optalgo = vCfg.stabOptAlgo === 'avg' ? 'avg' : 'gauss';
     const optzoom = ['0','1','2'].includes(String(vCfg.stabOptZoom)) ? String(vCfg.stabOptZoom) : '2';
     const zoom = clampInt(vCfg.stabZoom, -10, 20, 0);
     const zoomspeed = ['0.1','0.25','0.5','1.0','2.0'].includes(String(vCfg.stabZoomSpeed)) ? String(vCfg.stabZoomSpeed) : '0.25';
     const crop = vCfg.stabCrop === 'black' ? 'black' : 'keep';
-    const interpol = ['bicubic','bilinear','linear','no'].includes(String(vCfg.stabInterpol)) ? String(vCfg.stabInterpol) : 'bilinear';
+    const interpol = ['bicubic','bilinear','linear','no'].includes(String(vCfg.stabInterpol)) ? String(vCfg.stabInterpol) : 'bicubic';
     const maxshift = ['-1','30','60','100','160'].includes(String(vCfg.stabMaxShift)) ? String(vCfg.stabMaxShift) : '-1';
     const maxangle = ['-1','0.05','0.10','0.20','0.35'].includes(String(vCfg.stabMaxAngle)) ? String(vCfg.stabMaxAngle) : '-1';
     const sharpen = vCfg.stabSharpen !== false;
@@ -485,6 +485,7 @@
   }
 
   function clearActiveSelection() {
+    try { localStorage.removeItem('cv_direct_grade_handoff'); localStorage.removeItem('cv_single_back_to_grade_studio'); } catch (_) {}
     safeSet('cv_active_mode', 'single');
     safeSet('cv_active_files', '[]');
     safeSet('cv_last_probe', '{}');
@@ -1713,7 +1714,7 @@
           e.preventDefault(); e.stopImmediatePropagation();
           if (typeof window.onVaultSystemBack === 'function' && window.onVaultSystemBack() === true) return;
           if (defaultBack === 'conversion_vault_p1_home.html') { clearActiveSelection(); if (window.VaultPresets) window.VaultPresets.clearPendingPreset(); }
-          if (defaultBack === 'conversion_vault_grade_studio.html') { try { localStorage.removeItem('cv_single_back_to_grade_studio'); } catch (_) {} } if (defaultBack === 'conversion_vault_p5_queue_history.html') { safeSet('cv_reconvert_from_qh', ''); } navigateTo(defaultBack);
+          if (defaultBack === 'conversion_vault_grade_studio.html') { try { localStorage.removeItem('cv_single_back_to_grade_studio'); localStorage.removeItem('cv_direct_grade_handoff'); } catch (_) {} } if (defaultBack === 'conversion_vault_p5_queue_history.html') { safeSet('cv_reconvert_from_qh', ''); } navigateTo(defaultBack);
         }, true);
       }
     });
@@ -1722,7 +1723,7 @@
         e.preventDefault(); e.stopImmediatePropagation();
         if (typeof window.onVaultSystemBack === 'function' && window.onVaultSystemBack() === true) return;
         if (defaultBack === 'conversion_vault_p1_home.html') { clearActiveSelection(); if (window.VaultPresets) window.VaultPresets.clearPendingPreset(); }
-        if (defaultBack === 'conversion_vault_grade_studio.html') { try { localStorage.removeItem('cv_single_back_to_grade_studio'); } catch (_) {} } if (defaultBack === 'conversion_vault_p5_queue_history.html') { safeSet('cv_reconvert_from_qh', ''); } navigateTo(defaultBack);
+        if (defaultBack === 'conversion_vault_grade_studio.html') { try { localStorage.removeItem('cv_single_back_to_grade_studio'); localStorage.removeItem('cv_direct_grade_handoff'); } catch (_) {} } if (defaultBack === 'conversion_vault_p5_queue_history.html') { safeSet('cv_reconvert_from_qh', ''); } navigateTo(defaultBack);
       }, true);
     });
   }
@@ -1778,7 +1779,6 @@
       try {
         const rawHandoff = localStorage.getItem('cv_direct_grade_handoff');
         if (rawHandoff) {
-          localStorage.removeItem('cv_direct_grade_handoff');
           const ho = JSON.parse(rawHandoff);
           if (ho && ho.file && ho.file.path) {
             setActiveFiles('single', [ho.file]);
@@ -1813,7 +1813,10 @@
       } catch (_) {}
     }
     if (page === 'conversion_vault_p1_home.html' || page === 'conversion_vault_p2_select.html') {
-      try { localStorage.removeItem('cv_single_back_to_grade_studio'); localStorage.removeItem('cv_grade_studio_resume'); } catch (_) {}
+      try { localStorage.removeItem('cv_single_back_to_grade_studio'); localStorage.removeItem('cv_grade_studio_resume'); localStorage.removeItem('cv_direct_grade_handoff'); } catch (_) {}
+    }
+    if (page === 'conversion_vault_grade_studio.html') {
+      try { localStorage.removeItem('cv_single_back_to_grade_studio'); localStorage.removeItem('cv_direct_grade_handoff'); } catch (_) {}
     }
     if (page === 'conversion_vault_p1_home.html' || page === 'conversion_vault_p2_select.html') { safeSet('cv_reconvert_from_qh', ''); safeSet('cv_detach_on_reconvert_ids', ''); try { localStorage.removeItem('cv_detach_on_reconvert_ids'); } catch (_) {} }
     wireBackButtons(page);
@@ -2588,7 +2591,7 @@
                 if (scaleEl) scaleEl.value = 'original';
                 if (cropEl) cropEl.value = 'original';
                 if (orientEl) orientEl.value = 'auto';
-                if (qualEl) qualEl.value = matchedFmt === 'png' ? '100' : '95';
+                if (qualEl) qualEl.value = matchedFmt === 'png' ? '100' : '98';
                 photoTouched = true;
                 const fallbackMsg = handoffMode === 'custom_preset'
                   ? 'No Photo preset chosen — Match Source (original format & scale) pre-selected as fallback.'

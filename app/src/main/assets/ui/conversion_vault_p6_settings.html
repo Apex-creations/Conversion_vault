@@ -804,28 +804,7 @@
         <span>6. Color Lab</span>
       </div>
       <section class="set-card" aria-label="Color Lab">
-        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-          <div>
-            <span class="toggle-title set-lbl-row"><span class="set-ico ic-red" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l8 4.5v11L12 22l-8-4.5v-11L12 2z"/><path d="M12 22V11"/><path d="M20 6.5L12 11 4 6.5"/></svg></span><span>Color Lab Library</span></span>
-            <span class="toggle-sub" id="lbl-saved-grades-sub">Loading saved CV Grades &amp; LUTs...</span>
-          </div>
-          <span class="cap-badge cb-ok" id="badge-saved-grades">GRADES</span>
-        </div>
-        <div id="toolbar-grade-sel" class="sel-toolbar" style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; padding:6px 8px; background:var(--input); border:1px solid var(--border); border-radius:8px;">
-          <div style="display:flex; align-items:center; gap:8px;">
-            <button type="button" id="btn-grade-sel-all" class="btn-sm" style="padding:4px 9px; font-size:10px;">Select All</button>
-            <span id="lbl-grade-sel-count" style="font-family:var(--mono); font-size:10px; color:var(--muted);">0 selected</span>
-          </div>
-          <button type="button" id="btn-del-sel-grades" class="btn-sm" style="padding:4px 9px; font-size:10px; border-color:rgba(219,10,64,0.45); color:#fda4af;">Delete Selected</button>
-        </div>
-        <div id="settings-saved-grades-list" style="display:flex; flex-direction:column; gap:8px;"></div>
-        <div style="display:flex; flex-wrap:wrap; gap:8px; padding-top:8px; border-top:1px solid var(--border);">
-          <input type="file" id="inp-import-grades-file" accept=".cvgrade,.cube,application/json,text/plain,*/*" style="display:none;">
-          <button type="button" id="btn-import-grades" class="btn-sm" style="flex:1; min-width:96px; justify-content:center;">Import Grade</button>
-          <button type="button" id="btn-export-grades" class="btn-sm" style="flex:1; min-width:96px; justify-content:center;">Export All</button>
-          <button type="button" id="btn-export-selected-grades" class="btn-sm hidden" style="flex:1 1 100%; justify-content:center;">Export Selected (0)</button>
-        </div>
-        <div class="field border-top" style="margin-top:4px;">
+        <div class="field">
           <label for="sel-cvg-handoff-mode" class="set-lbl-row"><span class="set-ico ic-emerald" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg></span><span>Default Preset on Convert from Color Lab</span></label>
           <select id="sel-cvg-handoff-mode">
             <option value="match_source">Match Source (Default — Original Format &amp; Scale)</option>
@@ -850,6 +829,27 @@
           <div id="cvg-custom-fallback-note" style="padding:8px 10px; border-radius:8px; background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.4); font-size:11px; line-height:1.45; color:var(--gold);">
             Note: Any media type left unchosen will automatically use Match Source (original format &amp; scale) as default.
           </div>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding-top:10px; border-top:1px solid var(--border);">
+          <div>
+            <span class="toggle-title set-lbl-row"><span class="set-ico ic-red" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l8 4.5v11L12 22l-8-4.5v-11L12 2z"/><path d="M12 22V11"/><path d="M20 6.5L12 11 4 6.5"/></svg></span><span>Color Lab Library</span></span>
+            <span class="toggle-sub" id="lbl-saved-grades-sub">Loading saved CV Grades &amp; LUTs...</span>
+          </div>
+          <span class="cap-badge cb-ok" id="badge-saved-grades">GRADES</span>
+        </div>
+        <div id="toolbar-grade-sel" class="sel-toolbar" style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; padding:6px 8px; background:var(--input); border:1px solid var(--border); border-radius:8px;">
+          <div style="display:flex; align-items:center; gap:8px;">
+            <button type="button" id="btn-grade-sel-all" class="btn-sm" style="padding:4px 9px; font-size:10px;">Select All</button>
+            <span id="lbl-grade-sel-count" style="font-family:var(--mono); font-size:10px; color:var(--muted);">0 selected</span>
+          </div>
+          <button type="button" id="btn-del-sel-grades" class="btn-sm" style="padding:4px 9px; font-size:10px; border-color:rgba(219,10,64,0.45); color:#fda4af;">Delete Selected</button>
+        </div>
+        <div id="settings-saved-grades-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+        <div style="display:flex; flex-wrap:wrap; gap:8px; padding-top:8px; border-top:1px solid var(--border);">
+          <input type="file" id="inp-import-grades-file" accept=".cvgrade,.cube,application/json,text/plain,*/*" style="display:none;">
+          <button type="button" id="btn-import-grades" class="btn-sm" style="flex:1; min-width:96px; justify-content:center;">Import Grade</button>
+          <button type="button" id="btn-export-grades" class="btn-sm" style="flex:1; min-width:96px; justify-content:center;">Export All</button>
+          <button type="button" id="btn-export-selected-grades" class="btn-sm hidden" style="flex:1 1 100%; justify-content:center;">Export Selected (0)</button>
         </div>
       </section>
 
