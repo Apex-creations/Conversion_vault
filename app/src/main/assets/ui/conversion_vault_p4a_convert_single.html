@@ -81,12 +81,14 @@
     }
     .state-running { background: var(--crimson-soft); color: var(--crimson); border: 1px solid rgba(219, 10, 64, 0.45); }
     .state-paused { background: var(--gold-soft); color: var(--gold-text); border: 1px solid rgba(252, 209, 22, 0.45); }
+    .state-cancelled { background: var(--gold-soft); color: var(--gold-text); border: 1px solid rgba(252, 209, 22, 0.52); }
+    .state-failed { background: var(--crimson-soft); color: #fda4af; border: 1px solid rgba(219, 10, 64, 0.52); }
     .state-done { background: var(--emerald-soft); color: var(--emerald); border: 1px solid rgba(16, 185, 129, 0.45); }
     .pulse-dot {
       width: 7px; height: 7px; border-radius: 50%; background: currentColor;
       animation: pulse 1.1s infinite ease-in-out;
     }
-    .state-paused .pulse-dot, .state-done .pulse-dot { animation: none; }
+    .state-paused .pulse-dot, .state-cancelled .pulse-dot, .state-failed .pulse-dot, .state-done .pulse-dot { animation: none; }
     @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.35; transform: scale(0.8); } }
 
     .content { padding: 14px 16px; display: flex; flex-direction: column; gap: 14px; flex: 1; }
@@ -102,7 +104,18 @@
     }
     .pit-hero.is-done {
       background: linear-gradient(145deg, rgba(16, 185, 129, 0.14) 0%, var(--surface) 65%);
+      border-color: rgba(16, 185, 129, 0.48);
       border-top-color: var(--emerald);
+    }
+    .pit-hero.is-cancelled {
+      background: linear-gradient(145deg, rgba(252, 209, 22, 0.15) 0%, var(--surface) 65%);
+      border-color: rgba(252, 209, 22, 0.52);
+      border-top-color: var(--gold);
+    }
+    .pit-hero.is-failed {
+      background: linear-gradient(145deg, rgba(219, 10, 64, 0.16) 0%, var(--surface) 65%);
+      border-color: rgba(219, 10, 64, 0.52);
+      border-top-color: var(--crimson);
     }
 
     .file-pill-row {
@@ -133,6 +146,8 @@
       border-radius: 999px; transition: width 0.2s ease;
     }
     .master-fill.is-done { background: var(--emerald); }
+    .master-fill.is-cancelled { background: var(--gold); }
+    .master-fill.is-failed { background: var(--crimson); }
 
     /* 6-Tile Sporting Telemetry Grid */
     .telemetry-6 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
@@ -252,6 +267,7 @@
     }
     .oled-overlay.is-done .oled-arc { stroke: #0d9468; }
     .oled-overlay.is-failed .oled-arc { stroke: #b91c3c; }
+    .oled-overlay.is-stopped .oled-arc { stroke: var(--gold); }
     .oled-center {
       position: absolute; inset: 0; display: flex; flex-direction: column;
       align-items: center; justify-content: center; text-align: center;
@@ -267,6 +283,7 @@
     }
     .oled-overlay.is-done .oled-label { color: #10b981; }
     .oled-overlay.is-failed .oled-label { color: #db0a40; }
+    .oled-overlay.is-stopped .oled-label { color: var(--gold-text); }
     .oled-wake {
       position: fixed; bottom: 32px; left: 50%; transform: translateX(-50%);
       font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.08em;
@@ -611,6 +628,7 @@
       if (label) lblEl.textContent = label;
       ov.classList.toggle('is-done', stateKind === 'done');
       ov.classList.toggle('is-failed', stateKind === 'failed');
+      ov.classList.toggle('is-stopped', stateKind === 'stopped');
     }
 
     const OLED_ORBIT = [
@@ -666,7 +684,7 @@
       const isComp = mod === 'Target_Compressor' || window.location.search.includes('mode=compress');
       const isRec = mod === 'Integrity_Repair' || window.location.search.includes('mode=recover');
       if (st === 'DONE') return isComp ? 'COMPRESSION COMPLETE' : (isRec ? 'RECOVERY COMPLETE' : 'CONVERSION COMPLETE');
-      if (st === 'FAILED' || st === 'CANCELLED') return st === 'CANCELLED' ? 'STOPPED' : 'FAILED';
+      if (st === 'FAILED' || st === 'CANCELLED') return st === 'CANCELLED' ? 'CANCELLED' : 'FAILED';
       return isComp ? 'COMPRESSING' : (isRec ? 'RECOVERING' : 'CONVERTING');
     }
 
@@ -764,6 +782,39 @@
 
 
     const lastKnownPctMap = {};
+    const lastMoveStateMap = {};
+    function trackRealJobMovement(jobId, pct, timeMs, outBytes) {
+      const k = String(jobId || 'single');
+      const sig = String(pct || 0) + '|' + String(timeMs || 0) + '|' + String(outBytes || 0);
+      const now = Date.now();
+      const prev = lastMoveStateMap[k];
+      if (!prev || prev.sig !== sig) {
+        lastMoveStateMap[k] = { sig: sig, ts: now };
+        return 0;
+      }
+      return now - prev.ts;
+    }
+
+    function renderConsoleSmooth(consoleBody, lines) {
+      if (!consoleBody) return;
+      while (consoleBody.children.length > lines.length) {
+        consoleBody.removeChild(consoleBody.lastChild);
+      }
+      for (let idx = 0; idx < lines.length; idx++) {
+        const txt = String(lines[idx] || '');
+        const cls = idx === 0 ? 'log-line-cmd' : (txt.startsWith('Error:') ? 'log-line-err' : '');
+        let el = consoleBody.children[idx];
+        if (!el) {
+          el = document.createElement('div');
+          el.style.wordBreak = 'break-all';
+          el.style.marginBottom = '4px';
+          consoleBody.appendChild(el);
+        }
+        if (el.className !== cls) el.className = cls;
+        if (el.textContent !== txt) el.textContent = txt;
+      }
+    }
+
     function inferMediaType(j) {
       const raw = String((j && j.mediaType) || '').trim();
       if (raw && raw.toLowerCase() !== 'media' && raw.toLowerCase() !== 'unknown') {
@@ -812,9 +863,9 @@
 
       const pill = document.getElementById('engine-pill');
       const pillTxt = document.getElementById('engine-pill-txt');
-      if (pillTxt) pillTxt.textContent = (st === 'CANCELLED') ? 'STOPPED' : st;
+      if (pillTxt) pillTxt.textContent = st;
       if (pill) {
-        pill.className = 'engine-state-pill ' + (st === 'DONE' ? 'state-done' : (st === 'FAILED' || st === 'CANCELLED' ? 'state-paused' : 'state-running'));
+        pill.className = 'engine-state-pill ' + (st === 'DONE' ? 'state-done' : (st === 'CANCELLED' ? 'state-cancelled' : (st === 'FAILED' ? 'state-failed' : (st === 'PAUSED' ? 'state-paused' : 'state-running'))));
       }
 
       const outExtUp = (outPath.split('.').pop() || '').toUpperCase();
@@ -840,10 +891,21 @@
 
       const pctEl = document.getElementById('pit-pct');
       if (pctEl) pctEl.textContent = pct + '%';
-      updateOledOverlay(pct, getSingleOledLabel(st), st === 'DONE' ? 'done' : ((st === 'FAILED' || st === 'CANCELLED') ? 'failed' : 'running'));
+      updateOledOverlay(pct, getSingleOledLabel(st), st === 'DONE' ? 'done' : (st === 'CANCELLED' ? 'stopped' : (st === 'FAILED' ? 'failed' : 'running')));
 
+      const pitHeroEl = document.getElementById('pit-hero');
+      if (pitHeroEl) {
+        pitHeroEl.classList.toggle('is-done', st === 'DONE');
+        pitHeroEl.classList.toggle('is-cancelled', st === 'CANCELLED');
+        pitHeroEl.classList.toggle('is-failed', st === 'FAILED');
+      }
       const fillEl = document.getElementById('master-fill');
-      if (fillEl) fillEl.style.width = Math.max(st === 'RUNNING' ? 4 : 0, pct) + '%';
+      if (fillEl) {
+        fillEl.style.width = Math.max(st === 'RUNNING' ? 4 : 0, pct) + '%';
+        fillEl.classList.toggle('is-done', st === 'DONE');
+        fillEl.classList.toggle('is-cancelled', st === 'CANCELLED');
+        fillEl.classList.toggle('is-failed', st === 'FAILED');
+      }
 
       const jidElapKey = String(j.id || activeJobId || 'single');
       let elapsedSec = 0;
@@ -859,18 +921,31 @@
       const elapEl = document.getElementById('pit-elapsed');
       if (elapEl) elapEl.textContent = 'Elapsed ' + fmtClock(elapsedSec);
 
+      const liveMsCur = (window.__cvLiveTimeMs && window.__cvLiveTimeMs[j.id]) || 0;
+      const silentMs = (st === 'RUNNING')
+        ? trackRealJobMovement(j.id, pct, liveMsCur, Number(j.outputSizeBytes) || 0)
+        : 0;
+      const spdRawStr = String(j.speed || '');
+      const isEngineStalled = (st === 'RUNNING') && (
+        spdRawStr.includes('0.00x') ||
+        spdRawStr.includes('Stalled') ||
+        (silentMs >= 7000 && (!j.updatedAt || (Date.now() - Number(j.updatedAt)) >= 5500))
+      );
+
       const etaEl = document.getElementById('pit-eta');
       if (etaEl) {
         if (st === 'DONE') etaEl.textContent = 'Completed';
         else if (st === 'FAILED') etaEl.textContent = 'Conversion Failed';
-        else if (st === 'CANCELLED') etaEl.textContent = 'Stopped';
+        else if (st === 'CANCELLED') etaEl.textContent = 'Cancelled';
+        else if (st === 'PAUSED') etaEl.textContent = 'Paused';
         else if (st === 'QUEUED') etaEl.textContent = 'Queued · Waiting in background';
+        else if (isEngineStalled) etaEl.textContent = 'Waiting on engine...';
         else {
           const jidKey = String(j.id || activeJobId || 'single');
           if (!jobRunStartMap[jidKey]) jobRunStartMap[jidKey] = Date.now();
           const runElap = Math.max(1, Math.floor((Date.now() - jobRunStartMap[jidKey]) / 1000));
           etaEl.textContent = computeStableEta(jidKey, pct, runElap, {
-            timeMs: (window.__cvLiveTimeMs && window.__cvLiveTimeMs[j.id]) || 0,
+            timeMs: liveMsCur,
             durationMs: Number(j.durationMs) || 0,
             speedStr: j.speed || '',
             pipelineMode: j.pipelineMode || ''
@@ -882,7 +957,17 @@
 
       const pipeEl = document.getElementById('live-pipeline-badge');
       if (pipeEl) {
-        if (st === 'QUEUED') {
+        if (st === 'CANCELLED') {
+          pipeEl.textContent = '■ Cancelled';
+          pipeEl.style.color = 'var(--gold-text)';
+          pipeEl.style.borderColor = 'rgba(252,209,22,0.48)';
+          pipeEl.style.background = 'rgba(252,209,22,0.14)';
+        } else if (st === 'FAILED') {
+          pipeEl.textContent = '✗ Failed';
+          pipeEl.style.color = '#fda4af';
+          pipeEl.style.borderColor = 'rgba(219,10,64,0.48)';
+          pipeEl.style.background = 'rgba(219,10,64,0.14)';
+        } else if (st === 'QUEUED') {
           pipeEl.textContent = '⏳ Waiting in Queue';
           pipeEl.style.color = 'var(--gold-text)';
           pipeEl.style.borderColor = 'rgba(252,209,22,0.45)';
@@ -913,10 +998,13 @@
       const spdEl = document.getElementById('tele-speed');
       if (spdEl) {
         if (st === 'DONE') spdEl.textContent = 'Complete' + (j.fps ? (' · ' + Math.round(j.fps) + ' fps') : '');
-        else if (st === 'CANCELLED') spdEl.textContent = 'Stopped at ' + pct + '%';
+        else if (st === 'CANCELLED') spdEl.textContent = 'Cancelled at ' + pct + '%';
+        else if (st === 'PAUSED') spdEl.textContent = 'Paused at ' + pct + '%';
         else if (st === 'FAILED') spdEl.textContent = 'Failed';
         else if (st === 'QUEUED') spdEl.textContent = 'Waiting in queue';
-        else spdEl.textContent = (j.fps ? Math.round(j.fps) + ' fps · ' : '') + (j.speed || 'Encoding...');
+        else if (isEngineStalled) spdEl.textContent = '0 fps · Waiting on engine';
+        else spdEl.textContent = (Number(j.fps) > 0 ? Math.round(j.fps) + ' fps · ' : '0 fps · ') + (j.speed || 'Encoding...');
+        spdEl.style.color = (st === 'CANCELLED' || st === 'PAUSED' || isEngineStalled) ? 'var(--gold-text)' : (st === 'FAILED' ? '#fda4af' : '');
       }
 
       const frEl = document.getElementById('tele-frames');
@@ -927,7 +1015,7 @@
         if (durMs > 0) {
           frEl.textContent = (curMs / 1000).toFixed(1) + 's / ' + (durMs / 1000).toFixed(1) + 's';
         } else {
-          frEl.textContent = st === 'DONE' ? 'Complete' : (st === 'CANCELLED' ? 'Stopped' : 'Stream copy / auto');
+          frEl.textContent = st === 'DONE' ? 'Complete' : (st === 'CANCELLED' ? 'Cancelled' : 'Stream copy / auto');
         }
       }
 
@@ -939,9 +1027,10 @@
 
       const cpuEl = document.getElementById('tele-cpu');
       if (cpuEl) {
-        if (st === 'RUNNING') cpuEl.textContent = 'Active · ' + thLbl;
+        if (st === 'RUNNING') cpuEl.textContent = isEngineStalled ? 'Waiting · ' + thLbl : 'Active · ' + thLbl;
         else if (st === 'DONE') cpuEl.textContent = 'Completed ✓';
-        else if (st === 'CANCELLED') cpuEl.textContent = 'Stopped';
+        else if (st === 'CANCELLED') cpuEl.textContent = 'Cancelled';
+        else if (st === 'PAUSED') cpuEl.textContent = 'Paused';
         else if (st === 'FAILED') cpuEl.textContent = 'Failed';
         else if (st === 'QUEUED') cpuEl.textContent = 'Queued · Standby';
         else cpuEl.textContent = 'Standby';
@@ -977,7 +1066,7 @@
         } else if (st === 'CANCELLED') {
           doneSum.classList.remove('hidden', 'is-err');
           doneSum.classList.add('is-stopped');
-          doneSum.textContent = '■ Conversion Stopped — tap Start Again below to run it again.';
+          doneSum.textContent = '■ Conversion Cancelled — tap Restart below to run it again.';
         } else if (st === 'FAILED') {
           doneSum.classList.remove('hidden', 'is-stopped');
           doneSum.classList.add('is-err');
@@ -1000,10 +1089,7 @@
           'Output: ' + (j.outputPath || '—')
         ];
         if (j.errorLog) lines.push('Error:  ' + j.errorLog);
-        consoleBody.innerHTML = lines.map((l, idx) =>
-          '<div class="' + (idx === 0 ? 'log-line-cmd' : (l.startsWith('Error:') ? 'log-line-err' : '')) + '" style="word-break:break-all;margin-bottom:4px;">' +
-          l.replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</div>'
-        ).join('');
+        renderConsoleSmooth(consoleBody, lines);
       }
 
       const wNote = document.getElementById('warmup-note');
@@ -1095,7 +1181,13 @@
           fbEl.classList.toggle('hidden', !fb);
           if (fb) fbEl.textContent = '⚠ Auto-adjusted for this file: ' + fb;
         }
-        if (spdEl) spdEl.textContent = (ev.fps > 0 ? (Math.round(ev.fps) + ' fps · ') : '') + (ev.speed || 'Running');
+        trackRealJobMovement(activeJobId, pct, Number(ev.timeMs) || 0, Number(ev.outBytes) || 0);
+        const evSpdStr = String(ev.speed || '');
+        const evStalled = (Number(ev.fps) <= 0) && (evSpdStr.includes('0.00x') || evSpdStr.includes('Stalled'));
+        if (spdEl) {
+          if (evStalled) spdEl.textContent = '0 fps · Waiting on engine';
+          else spdEl.textContent = (ev.fps > 0 ? (Math.round(ev.fps) + ' fps · ') : '0 fps · ') + (evSpdStr || 'Running');
+        }
         if (szEl && lastJob) {
           if (ev.outBytes > 0) {
             szEl.textContent = fmtMB(lastJob.inputSizeBytes) + ' → ' + fmtMB(ev.outBytes);
@@ -1116,7 +1208,7 @@
           const elap = Math.max(1, Math.floor((Date.now() - jobRunStartMap[jidKey]) / 1000));
           const elapEl = document.getElementById('pit-elapsed');
           if (elapEl) elapEl.textContent = 'Elapsed ' + fmtClock(elap);
-          etaEl.textContent = computeStableEta(jidKey, pct, elap, {
+          etaEl.textContent = evStalled ? 'Waiting on engine...' : computeStableEta(jidKey, pct, elap, {
             timeMs: Number(ev.timeMs) || 0,
             durationMs: Number(ev.durationMs) || (lastJob && Number(lastJob.durationMs)) || 0,
             speedStr: ev.speed || '',
@@ -1230,7 +1322,8 @@
         showToast('No active job to stop');
       }
       pollJob();
-      setTimeout(pollJob, 300);
+      setTimeout(pollJob, 250);
+      setTimeout(pollJob, 700);
     });
 
     document.getElementById('btn-share')?.addEventListener('click', () => {

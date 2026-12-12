@@ -1949,16 +1949,16 @@
 
         if (!appliedCustom) {
           const matchCfg = Object.assign({}, DEFAULT_VIDEO_FALLBACK_CFG, {
-            presetName: 'Match Source (99% Universal)',
+            presetName: 'Match Source · Edit-Ready Fluid',
             container: matchedContainer,
             codec: matchedCodec,
             rcMode: 'crf_only',
-            crf: 14,
-            preset: 'medium',
-            gop: 'auto',
-            bframes: 2,
+            crf: 16,
+            preset: 'superfast',
+            gop: '15',
+            bframes: 0,
             fps: 'original',
-            fpsMode: 'auto',
+            fpsMode: 'cfr',
             scale: 'original',
             aspect: 'source',
             fitMode: 'crop',
@@ -1970,7 +1970,7 @@
             codecTag: matchedCodec === 'libx264' ? 'avc1' : 'auto',
             profile: matchedCodec === 'libx264' ? 'high' : 'auto',
             level: 'auto',
-            refs: 'auto',
+            refs: '1',
             audioCodec: 'copy',
             audioBr: 'lossless',
             audioAr: 'keep',
@@ -1993,8 +1993,8 @@
             state.modal.touched = true;
           }
           window.__cvDirectGradeBannerSub = handoffMode === 'custom_preset'
-            ? 'No Video preset chosen — Match Source (original format & scale) is pre-selected as fallback. Editable below.'
-            : 'Match Source (original format & scale) is pre-selected as default — tap Move to Convert or change any setting below.';
+            ? 'No Video preset chosen — Match Source · Edit-Ready Fluid (low-CPU, short-GOP, preserved quality) is pre-selected as fallback. Editable below.'
+            : 'Match Source · Edit-Ready Fluid (low-CPU, short-GOP, preserved quality) is pre-selected as default — tap Move to Convert or change any setting below.';
         }
       } else {
         state.cfg.lut = gradeId;
