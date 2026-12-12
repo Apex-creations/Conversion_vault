@@ -153,10 +153,10 @@
     .telemetry-6 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
     .tele-cell {
       background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-sm);
-      padding: 8px 10px;
+      padding: 8px 10px; min-height: 50px; min-width: 0;
     }
     .tele-k { font-family: var(--mono); font-size: 9.5px; color: var(--muted); text-transform: uppercase; display: block; }
-    .tele-v { font-family: var(--mono); font-size: 12px; font-weight: 700; color: var(--text); margin-top: 2px; display: block; }
+    .tele-v { font-family: var(--mono); font-size: 12px; font-weight: 700; color: var(--text); margin-top: 2px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .c-crimson { color: var(--crimson); }
     .c-gold { color: var(--gold-text); }
     .c-emerald { color: var(--emerald); }
@@ -974,13 +974,13 @@
           pipeEl.style.background = 'rgba(252,209,22,0.12)';
         } else if (j.pipelineMode) {
           const pm = String(j.pipelineMode);
-          const isHw = pm.includes('HW');
+          const isHw = pm.includes('HW') || pm.includes('Hardware');
           pipeEl.textContent = (isHw ? '⚡ ' : '') + pm;
           pipeEl.style.color = isHw ? 'var(--emerald)' : '#38bdf8';
           pipeEl.style.borderColor = isHw ? 'rgba(16,185,129,0.45)' : 'rgba(56,189,248,0.35)';
           pipeEl.style.background = isHw ? 'rgba(16,185,129,0.12)' : 'rgba(56,189,248,0.12)';
         } else if (st === 'RUNNING' && (pct > 0 || (Number(j.fps) || 0) > 0)) {
-          pipeEl.textContent = 'Decode: Active · Encode: Active';
+          const _cmd = String(j.commandArgs || ''); pipeEl.textContent = _cmd.startsWith('NATIVE_PHOTO:') ? 'Decode: Native · Encode: Native (Skia)' : ((_cmd.includes('-c copy') || (_cmd.includes('-c:v copy') && _cmd.includes('-c:a copy'))) ? 'Video: Copy · Audio: Copy (Direct)' : 'Decode: Software · Encode: Software');
           pipeEl.style.color = '#38bdf8';
           pipeEl.style.borderColor = 'rgba(56,189,248,0.35)';
           pipeEl.style.background = 'rgba(56,189,248,0.12)';
@@ -1020,7 +1020,14 @@
       }
 
       const brEl = document.getElementById('tele-br');
-      if (brEl) brEl.textContent = (j.commandArgs && j.commandArgs.startsWith('NATIVE_PHOTO:')) ? 'Native Photo Engine' : ('FFmpeg · ' + thLbl);
+      if (brEl) {
+        const _pm = String(j.pipelineMode || '');
+        if (j.commandArgs && j.commandArgs.startsWith('NATIVE_PHOTO:')) brEl.textContent = 'Native (Skia)';
+        else if (_pm.includes('Hardware') && _pm.includes('Software')) brEl.textContent = 'Hybrid HW/SW · ' + thLbl;
+        else if (_pm.includes('Hardware')) brEl.textContent = 'Hardware · ' + thLbl;
+        else if (_pm.includes('Copy')) brEl.textContent = 'Direct Copy';
+        else brEl.textContent = 'Software · ' + thLbl;
+      }
 
       const qEl = document.getElementById('tele-q');
       if (qEl) qEl.textContent = mediaLbl;
@@ -1038,10 +1045,17 @@
 
       const szEl = document.getElementById('tele-size');
       if (szEl) {
-        const outTxt = (st === 'CANCELLED' || st === 'FAILED') && !(Number(j.outputSizeBytes) > 0)
-          ? 'Removed'
-          : fmtMB(j.outputSizeBytes);
-        szEl.textContent = fmtMB(j.inputSizeBytes) + ' → ' + outTxt;
+        const isPass1Now = String(j.pipelineMode || '').includes('Pass 1/2');
+        const liveOutB = (window.__cvLiveOutBytes && window.__cvLiveOutBytes[j.id]) || 0;
+        const effOutB = Math.max(Number(j.outputSizeBytes) || 0, liveOutB);
+        if (st === 'RUNNING' && isPass1Now && effOutB <= 0) {
+          szEl.textContent = fmtMB(j.inputSizeBytes) + ' → Pass 1/2';
+        } else {
+          const outTxt = (st === 'CANCELLED' || st === 'FAILED') && !(effOutB > 0)
+            ? 'Removed'
+            : fmtMB(effOutB);
+          szEl.textContent = fmtMB(j.inputSizeBytes) + ' → ' + outTxt;
+        }
       }
 
       const doneSum = document.getElementById('done-summary');
@@ -1145,6 +1159,7 @@
         jobRunStartMap[activeJobId] = Date.now();
         delete etaCache[activeJobId];
         delete lastKnownPctMap[activeJobId];
+        if (window.__cvLiveOutBytes) delete window.__cvLiveOutBytes[activeJobId];
         try { if (window.AndroidBridge && window.AndroidBridge.setAppState) window.AndroidBridge.setAppState('cv_active_job_id', activeJobId); } catch (_) {}
         pollJob();
         return;
@@ -1169,7 +1184,7 @@
         const pipeEl = document.getElementById('live-pipeline-badge');
         if (pipeEl && ev.pipelineMode) {
           const pm = String(ev.pipelineMode);
-          const isHw = pm.includes('HW');
+          const isHw = pm.includes('HW') || pm.includes('Hardware');
           pipeEl.textContent = (isHw ? '⚡ ' : '') + pm;
           pipeEl.style.color = isHw ? 'var(--emerald)' : '#38bdf8';
           pipeEl.style.borderColor = isHw ? 'rgba(16,185,129,0.45)' : 'rgba(56,189,248,0.35)';
@@ -1188,11 +1203,16 @@
           if (evStalled) spdEl.textContent = '0 fps · Waiting on engine';
           else spdEl.textContent = (ev.fps > 0 ? (Math.round(ev.fps) + ' fps · ') : '0 fps · ') + (evSpdStr || 'Running');
         }
+        if (ev.outBytes > 0) {
+          window.__cvLiveOutBytes = window.__cvLiveOutBytes || {};
+          window.__cvLiveOutBytes[activeJobId] = Math.max(window.__cvLiveOutBytes[activeJobId] || 0, Number(ev.outBytes) || 0);
+        }
         if (szEl && lastJob) {
-          if (ev.outBytes > 0) {
-            szEl.textContent = fmtMB(lastJob.inputSizeBytes) + ' → ' + fmtMB(ev.outBytes);
+          const liveOutNow = (window.__cvLiveOutBytes && window.__cvLiveOutBytes[activeJobId]) || Number(ev.outBytes) || 0;
+          if (liveOutNow > 0) {
+            szEl.textContent = fmtMB(lastJob.inputSizeBytes) + ' → ' + fmtMB(liveOutNow);
           } else if (String(ev.pipelineMode || '').includes('Pass 1/2')) {
-            szEl.textContent = fmtMB(lastJob.inputSizeBytes) + ' · Analyzing motion (Pass 1/2)';
+            szEl.textContent = fmtMB(lastJob.inputSizeBytes) + ' → Pass 1/2';
           }
         }
         if (ev.durationMs > 0) {

@@ -120,10 +120,32 @@ class MainActivity : AppCompatActivity() {
 
     private val storagePermLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { _ -> }
 
+    private val exitReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == ConversionForegroundService.ACTION_FINISH_APP) {
+                try { finishAndRemoveTask() } catch (_: Exception) {}
+                try { finishAffinity() } catch (_: Exception) {}
+            }
+        }
+    }
+
+    private fun openActiveConversionEngine() {
+        try {
+            val sp = getSharedPreferences("vault_app_state", Context.MODE_PRIVATE)
+            val batchRaw = sp.getString("cv_batch_job_ids", "[]") ?: "[]"
+            val isBatch = try { org.json.JSONArray(batchRaw).length() > 1 } catch (_: Exception) { false }
+            val page = if (isBatch) "conversion_vault_p4_convert_batch.html" else "conversion_vault_p4a_convert_single.html"
+            runOnUiThread { navigateToAssetPage(page) }
+        } catch (_: Exception) {
+            runOnUiThread { navigateToAssetPage("conversion_vault_p4a_convert_single.html") }
+        }
+    }
+
     private val progressReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == ConversionForegroundService.ACTION_FINISH_APP) {
-                finishAndRemoveTask()
+                try { finishAndRemoveTask() } catch (_: Exception) {}
+                try { finishAffinity() } catch (_: Exception) {}
                 return
             }
             val json = intent?.getStringExtra(ConversionForegroundService.EXTRA_EVENT_JSON) ?: return
@@ -143,6 +165,12 @@ class MainActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled", "SourceLockedOrientationActivity")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ContextCompat.registerReceiver(
+            this,
+            exitReceiver,
+            IntentFilter(ConversionForegroundService.ACTION_FINISH_APP),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
         try { requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT } catch (_: Throwable) {}
 
         getSharedPreferences("vault_app_state", Context.MODE_PRIVATE).edit()
@@ -383,6 +411,11 @@ class MainActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (intent.getBooleanExtra(ConversionForegroundService.EXTRA_OPEN_ENGINE, false)) {
+            intent.removeExtra(ConversionForegroundService.EXTRA_OPEN_ENGINE)
+            openActiveConversionEngine()
+            return
+        }
         handleIncomingShareIntent(intent)
     }
 
