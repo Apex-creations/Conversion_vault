@@ -28,6 +28,7 @@ import com.arthenica.ffmpegkit.ReturnCode
 import com.conversionvault.app.MainActivity
 import com.conversionvault.app.data.JobEntity
 import com.conversionvault.app.data.VaultDatabase
+import com.conversionvault.app.storage.VaultStorageManager
 import kotlinx.coroutines.*
 import org.json.JSONObject
 import java.io.File
