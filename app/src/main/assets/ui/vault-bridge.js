@@ -7133,42 +7133,45 @@
     const existing = document.getElementById('cv-term-cmd-sheet');
     if (existing) existing.remove();
 
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
     const overlay = document.createElement('div');
     overlay.id = 'cv-term-cmd-sheet';
     overlay.className = 'modal-overlay';
-    overlay.style.cssText = 'position:fixed;inset:0;z-index:99990;background:rgba(4,7,14,0.82);backdrop-filter:blur(8px);display:flex;align-items:flex-end;justify-content:center;padding:12px;';
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:99990;background:rgba(4,6,12,0.78);backdrop-filter:blur(8px);display:flex;align-items:flex-end;justify-content:center;padding:12px;touch-action:none;';
 
     const card = document.createElement('div');
-    card.style.cssText = 'width:100%;max-width:520px;background:#0f1624;border:1px solid rgba(56,189,248,0.32);border-radius:18px;padding:16px;color:#f1f5f9;box-shadow:0 18px 48px rgba(0,0,0,0.65);display:flex;flex-direction:column;gap:12px;max-height:86vh;overflow-y:auto;';
+    card.style.cssText = 'width:100%;max-width:520px;background:var(--surface, #111622);border:1px solid var(--border, rgba(255,255,255,0.12));border-top:2px solid var(--crimson, #db0a40);border-radius:16px;padding:16px;color:var(--text, #f8fafc);box-shadow:0 18px 48px rgba(0,0,0,0.65);display:flex;flex-direction:column;gap:12px;max-height:86vh;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;';
 
     card.innerHTML = [
       '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">',
       '  <div>',
-      '    <div style="font-size:15px;font-weight:800;color:#f8fafc;">Terminal Command &amp; Script</div>',
-      '    <div style="font-size:11px;color:#94a3b8;">Copy text or save .txt / .sh into 13_Terminal_Commands/</div>',
+      '    <div style="font-size:15px;font-weight:800;color:var(--text, #f8fafc);letter-spacing:0.01em;">Export Command &amp; .sh Script</div>',
+      '    <div style="font-size:11px;color:var(--muted, #94a3b8);">Copy text or save .txt / .sh into 13_Terminal_Commands/</div>',
       '  </div>',
-      '  <button type="button" id="cv-tc-close" style="background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.14);color:#e2e8f0;border-radius:10px;padding:6px 10px;font-size:12px;font-weight:700;cursor:pointer;">✕</button>',
+      '  <button type="button" id="cv-tc-close" style="background:var(--card-elev, rgba(255,255,255,0.06));border:1px solid var(--border, rgba(255,255,255,0.14));color:var(--text, #f8fafc);border-radius:9px;padding:6px 10px;font-size:12px;font-weight:700;cursor:pointer;">✕</button>',
       '</div>',
-      '<div style="display:flex;gap:6px;background:#090d16;padding:4px;border-radius:12px;border:1px solid rgba(255,255,255,0.08);">',
-      '  <button type="button" id="cv-tc-with-path" style="flex:1;padding:8px 10px;border-radius:9px;border:none;font-size:12px;font-weight:700;cursor:pointer;background:rgba(56,189,248,0.2);color:#38bdf8;">With Full Paths</button>',
-      '  <button type="button" id="cv-tc-no-path" style="flex:1;padding:8px 10px;border-radius:9px;border:none;font-size:12px;font-weight:700;cursor:pointer;background:transparent;color:#94a3b8;">Without Paths (Names Only)</button>',
+      '<div style="display:flex;gap:5px;background:var(--bg, #090d16);padding:4px;border-radius:10px;border:1px solid var(--border, rgba(255,255,255,0.1));">',
+      '  <button type="button" id="cv-tc-with-path" style="flex:1;padding:8px 10px;border-radius:8px;border:1px solid transparent;font-size:11.5px;font-weight:800;cursor:pointer;">With Full Paths</button>',
+      '  <button type="button" id="cv-tc-no-path" style="flex:1;padding:8px 10px;border-radius:8px;border:1px solid transparent;font-size:11.5px;font-weight:800;cursor:pointer;">Without Paths (Names Only)</button>',
       '</div>',
-      '<pre id="cv-tc-preview" style="margin:0;padding:10px 12px;border-radius:11px;background:#070b12;border:1px solid rgba(255,255,255,0.08);color:#bae6fd;font-family:monospace;font-size:11px;line-height:1.45;white-space:pre-wrap;word-break:break-all;max-height:160px;overflow-y:auto;"></pre>',
+      '<pre id="cv-tc-preview" style="margin:0;padding:10px 12px;border-radius:10px;background:var(--bg, #070b12);border:1px solid var(--border, rgba(255,255,255,0.1));color:var(--text, #e2e8f0);font-family:var(--mono, monospace);font-size:11px;line-height:1.45;white-space:pre-wrap;word-break:break-all;max-height:160px;overflow-y:auto;"></pre>',
       '<div style="display:flex;flex-direction:column;gap:5px;">',
-      '  <label for="cv-tc-name" style="font-size:11px;font-weight:700;color:#cbd5e1;">Export File Name (saved in /ConversionVault/13_Terminal_Commands/)</label>',
-      '  <input id="cv-tc-name" type="text" style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;background:#090d16;border:1px solid rgba(255,255,255,0.16);color:#f8fafc;font-size:13px;font-weight:600;outline:none;" />',
+      '  <label for="cv-tc-name" style="font-size:11px;font-weight:700;color:var(--muted, #94a3b8);">File Name (saved in /ConversionVault/13_Terminal_Commands/)</label>',
+      '  <input id="cv-tc-name" type="text" style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:9px;background:var(--bg, #090d16);border:1px solid var(--border, rgba(255,255,255,0.16));color:var(--text, #f8fafc);font-family:var(--mono, monospace);font-size:12.5px;font-weight:600;outline:none;" />',
       '</div>',
       '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;">',
-      '  <button type="button" id="cv-tc-copy" style="padding:11px 8px;border-radius:11px;border:1px solid rgba(56,189,248,0.45);background:rgba(56,189,248,0.16);color:#38bdf8;font-size:12px;font-weight:800;cursor:pointer;">Copy Text</button>',
-      '  <button type="button" id="cv-tc-save-txt" style="padding:11px 8px;border-radius:11px;border:1px solid rgba(252,209,22,0.42);background:rgba(252,209,22,0.14);color:#fde047;font-size:12px;font-weight:800;cursor:pointer;">Save .txt</button>',
-      '  <button type="button" id="cv-tc-save-sh" style="padding:11px 8px;border-radius:11px;border:1px solid rgba(16,185,129,0.45);background:rgba(16,185,129,0.16);color:#34d399;font-size:12px;font-weight:800;cursor:pointer;">Save .sh</button>',
+      '  <button type="button" id="cv-tc-copy" style="padding:11px 8px;border-radius:10px;border:1px solid var(--border, rgba(255,255,255,0.18));background:var(--card-elev, rgba(255,255,255,0.06));color:var(--text, #f8fafc);font-size:12px;font-weight:800;cursor:pointer;">Copy Text</button>',
+      '  <button type="button" id="cv-tc-save-txt" style="padding:11px 8px;border-radius:10px;border:1px solid rgba(252,209,22,0.45);background:rgba(252,209,22,0.12);color:var(--gold-text, #fcd116);font-size:12px;font-weight:800;cursor:pointer;">Save .txt</button>',
+      '  <button type="button" id="cv-tc-save-sh" style="padding:11px 8px;border-radius:10px;border:1px solid rgba(219,10,64,0.55);background:rgba(219,10,64,0.16);color:var(--crimson, #db0a40);font-size:12px;font-weight:800;cursor:pointer;">Save .sh</button>',
       '</div>'
     ].join('');
 
     overlay.appendChild(card);
     document.body.appendChild(overlay);
 
-    let includePaths = true;
+    let includePaths = (typeof o.initialIncludePaths === 'boolean') ? o.initialIncludePaths : true;
     const prevEl = card.querySelector('#cv-tc-preview');
     const nameInp = card.querySelector('#cv-tc-name');
     const btnWith = card.querySelector('#cv-tc-with-path');
@@ -7186,14 +7189,19 @@
     }
     function syncUi() {
       prevEl.textContent = getActiveCmd();
-      btnWith.style.background = includePaths ? 'rgba(56,189,248,0.2)' : 'transparent';
-      btnWith.style.color = includePaths ? '#38bdf8' : '#94a3b8';
-      btnNo.style.background = !includePaths ? 'rgba(56,189,248,0.2)' : 'transparent';
-      btnNo.style.color = !includePaths ? '#38bdf8' : '#94a3b8';
+      btnWith.style.background = includePaths ? 'rgba(219,10,64,0.18)' : 'transparent';
+      btnWith.style.borderColor = includePaths ? 'rgba(219,10,64,0.55)' : 'transparent';
+      btnWith.style.color = includePaths ? 'var(--crimson, #db0a40)' : 'var(--muted, #94a3b8)';
+      btnNo.style.background = !includePaths ? 'rgba(219,10,64,0.18)' : 'transparent';
+      btnNo.style.borderColor = !includePaths ? 'rgba(219,10,64,0.55)' : 'transparent';
+      btnNo.style.color = !includePaths ? 'var(--crimson, #db0a40)' : 'var(--muted, #94a3b8)';
     }
     syncUi();
 
-    const closeSheet = () => { try { overlay.remove(); } catch (_) {} };
+    const closeSheet = () => {
+      try { overlay.remove(); } catch (_) {}
+      document.body.style.overflow = prevOverflow || '';
+    };
     card.querySelector('#cv-tc-close').addEventListener('click', closeSheet);
     overlay.addEventListener('click', (e) => { if (e.target === overlay) closeSheet(); });
     btnWith.addEventListener('click', () => { includePaths = true; syncUi(); });
@@ -7201,7 +7209,7 @@
 
     card.querySelector('#cv-tc-copy').addEventListener('click', () => {
       const txt = getActiveCmd();
-      copyText(txt, includePaths ? 'Copied command (with paths) ✓' : 'Copied command (no paths) ✓');
+      copyText(txt, includePaths ? 'Copied command (with paths) ✓' : 'Copied command (names only) ✓');
       closeSheet();
     });
 

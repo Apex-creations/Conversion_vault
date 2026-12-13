@@ -474,8 +474,8 @@
             <span>Include Directory Paths</span>
           </label>
           <div class="cmd-btn-group">
-            <button type="button" id="btn-copy-cmd" class="btn-cmd-act">Copy / Text</button>
-            <button type="button" id="btn-export-sh" class="btn-cmd-act">Save .txt / .sh</button>
+            <button type="button" id="btn-copy-cmd" class="btn-cmd-act">Copy Text</button>
+            <button type="button" id="btn-export-sh" class="btn-cmd-act">Export Command &amp; .sh</button>
           </div>
         </div>
         <div class="console-body" id="console-body"></div>
@@ -1344,27 +1344,39 @@
       if (ico && body) ico.textContent = body.classList.contains('hidden') ? '▾' : '▴';
     });
 
-    function openSingleTermCmdSheet() {
-      if (!lastJob) { showToast('No active job yet'); return; }
-      const cmd = (window.VaultBridge && window.VaultBridge.buildTermuxCommand)
+    function getSingleCmdRaw() {
+      if (!lastJob) return '';
+      return (window.VaultBridge && window.VaultBridge.buildTermuxCommand)
         ? window.VaultBridge.buildTermuxCommand(lastJob)
         : ('ffmpeg ' + String(lastJob.commandArgs || ''));
-      if (!cmd) { showToast('No command available'); return; }
+    }
+    document.getElementById('btn-copy-cmd')?.addEventListener('click', () => {
+      const cmd = getSingleCmdRaw();
+      if (!cmd) { showToast('No command available yet'); return; }
+      const incPath = !!document.getElementById('chk-inc-path')?.checked;
+      const out = (!incPath && window.VaultBridge && window.VaultBridge.stripPathsFromTermuxCommand)
+        ? window.VaultBridge.stripPathsFromTermuxCommand(cmd)
+        : cmd;
+      if (window.VaultBridge && window.VaultBridge.copyText) {
+        window.VaultBridge.copyText(out, incPath ? 'Copied command (with paths) ✓' : 'Copied command (names only) ✓');
+      }
+    });
+    document.getElementById('btn-export-sh')?.addEventListener('click', () => {
+      const cmd = getSingleCmdRaw();
+      if (!cmd) { showToast('No command available yet'); return; }
+      const incPath = !!document.getElementById('chk-inc-path')?.checked;
       const base = ((lastJob.outputPath || lastJob.inputPath || 'vault_job').split('/').pop() || 'vault_job').replace(/\.[^/.]+$/, '');
       if (window.VaultBridge && typeof window.VaultBridge.openTerminalCommandSheet === 'function') {
         window.VaultBridge.openTerminalCommandSheet({
           command: cmd,
           defaultName: base,
+          initialIncludePaths: incPath,
           scriptBuilder: () => (window.VaultBridge && window.VaultBridge.buildTermuxScript)
             ? window.VaultBridge.buildTermuxScript(lastJob)
             : ('#!/data/data/com.termux/files/usr/bin/bash\nset -e\n' + cmd + '\n')
         });
-      } else if (window.VaultBridge && window.VaultBridge.copyText) {
-        window.VaultBridge.copyText(cmd, 'Copied FFmpeg command ✓');
       }
-    }
-    document.getElementById('btn-copy-cmd')?.addEventListener('click', openSingleTermCmdSheet);
-    document.getElementById('btn-export-sh')?.addEventListener('click', openSingleTermCmdSheet);
+    });
 
     document.getElementById('btn-pause')?.addEventListener('click', () => {
       if (window.VaultBridge) window.VaultBridge.navigateTo('conversion_vault_p5_queue_history.html');

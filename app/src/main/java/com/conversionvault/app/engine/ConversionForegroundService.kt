@@ -845,7 +845,7 @@ class ConversionForegroundService : Service() {
                 updateActiveNotification(pass1MaxPct, false, "Stage 2/3 · Stabilizing video...")
                 emitEvent("job_progress", job.id, pass1MaxPct, 0f, "Stage 2/3 · Applying stabilization...")
 
-                val stabPassCmd = "-nostdin -y -threads $stabDecThreads -filter_threads 2 -filter_complex_threads 2 $trimPart -i \"$escapedInPass1\" -vf \"$builtStabFilter\" -threads $stabEncThreads -c:v libx264 -preset superfast -crf 17 -g 15 -bf 0 -pix_fmt yuv420p -x264-params rc-lookahead=6:sync-lookahead=0 -an -sn -dn \"$escapedStabTmp\""
+                val stabPassCmd = "-nostdin -y -threads $stabDecThreads -filter_threads 1 -filter_complex_threads 1 $trimPart -i \"$escapedInPass1\" -vf \"$builtStabFilter\" -threads $stabEncThreads -c:v libx264 -preset ultrafast -tune zerolatency -crf 17 -g 15 -bf 0 -pix_fmt yuv420p -an -sn -dn \"$escapedStabTmp\""
                     .replace(Regex("\\s+"), " ").trim()
                 var stabRes = executeFfmpegBlocking(job, stabPassCmd, pctMin = pass1MaxPct, pctMax = 68, passLabel = "Stage 2/3", isStabTransform = true)
                 if (isJobCancelledDirect(job.id) || queuePaused.get()) {
@@ -863,7 +863,7 @@ class ConversionForegroundService : Service() {
                     jobPipelineModes[job.id] = activePipelineMode
                     updateActiveNotification(pass1MaxPct, true, "Stage 2/3 · Retrying safe stabilization...")
                     emitEvent("job_progress", job.id, pass1MaxPct, 0f, "Stage 2/3 · Retrying safe stabilization...")
-                    val stabSafeCmd = "-nostdin -y -threads 2 -filter_threads 1 -filter_complex_threads 1 $trimPart -i \"$escapedInPass1\" -vf \"$minimalSafeStabFilter\" -threads 2 -c:v libx264 -preset ultrafast -crf 17 -g 15 -bf 0 -pix_fmt yuv420p -x264-params rc-lookahead=4:sync-lookahead=0 -an -sn -dn \"$escapedStabTmp\""
+                    val stabSafeCmd = "-nostdin -y -threads 2 -filter_threads 1 -filter_complex_threads 1 $trimPart -i \"$escapedInPass1\" -vf \"$minimalSafeStabFilter\" -threads 2 -c:v libx264 -preset ultrafast -tune zerolatency -crf 17 -g 15 -bf 0 -pix_fmt yuv420p -an -sn -dn \"$escapedStabTmp\""
                         .replace(Regex("\\s+"), " ").trim()
                     stabRes = executeFfmpegBlocking(job, stabSafeCmd, pctMin = pass1MaxPct, pctMax = 68, passLabel = "Stage 2/3", isStabTransform = true)
                 }
@@ -1232,7 +1232,7 @@ class ConversionForegroundService : Service() {
         val hasLut3d = normalizedArgs.contains("lut3d=")
         val isStabPipeline = isTwoPassStab || decoupledStabUsed
         if (isVideoReencode && (is4KVideo || isStabPipeline)) {
-            val safeFilterThreads = 2
+            val safeFilterThreads = if (isStabPipeline) 1 else 2
             if (!normalizedArgs.contains("-filter_threads")) {
                 normalizedArgs = normalizedArgs.replaceFirst(" -i ", " -filter_threads $safeFilterThreads -filter_complex_threads $safeFilterThreads -i ")
             }
@@ -1268,7 +1268,7 @@ class ConversionForegroundService : Service() {
                 normalizedArgs = normalizedArgs.replaceFirst("-c:v ", "-max_muxing_queue_size 1024 -c:v ")
             }
             if (is4KVideo && !useHwEncode) {
-                val lookaheadVal = if (isStabPipeline) 8 else 12
+                val lookaheadVal = if (isStabPipeline) 4 else 12
                 if (normalizedArgs.contains("-c:v libx264")) {
                     if (!normalizedArgs.contains("-x264-params")) {
                         normalizedArgs = normalizedArgs.replaceFirst(
@@ -1883,16 +1883,38 @@ class ConversionForegroundService : Service() {
                             } catch (_: Throwable) {}
                         }
                     }
-                    val effZeroTimeout = if (zeroFrameTimeoutMs > 0L) zeroFrameTimeoutMs else if (isStabTransform) 45_000L else 0L
+                    val effZeroTimeout = if (zeroFrameTimeoutMs > 0L) zeroFrameTimeoutMs else if (isStabTransform) 35_000L else 0L
                     val zeroFrameStalled = effZeroTimeout > 0L && lastFrameRef.get() <= 0L && lastTimeMsRef.get() <= 0L && silentMs >= effZeroTimeout
-                    if (silentMs >= hardTimeoutMs || zeroFrameStalled) {
+                    val midStabStalled = isStabTransform && silentMs >= 35_000L
+                    if (silentMs >= hardTimeoutMs || zeroFrameStalled || midStabStalled) {
                         if (watchdogTimedOut.compareAndSet(false, true)) {
                             try { FFmpegKit.cancel(sess.sessionId) } catch (_: Throwable) {}
-                            try { delay(750L) } catch (_: Throwable) {}
-                            val tailLog = try { liveLogRing.toList().takeLast(6).joinToString(" | ").takeLast(240) } catch (_: Throwable) { "" }
+                            // Wait up to 3s for native FFmpegKit session to finish tearing down before any retry starts
+                            var waited = 0
+                            while (waited < 3000) {
+                                val stName = try { sess.state?.name ?: "" } catch (_: Throwable) { "" }
+                                if (stName == "COMPLETED" || stName == "FAILED") break
+                                try { delay(250L) } catch (_: Throwable) {}
+                                waited += 250
+                            }
+                            val tailLog = try { liveLogRing.toList().takeLast(6).joinToString(" | ").takeLast(260) } catch (_: Throwable) { "" }
+                            if (isStabTransform) {
+                                try {
+                                    val logDir = VaultStorageManager.getModuleDir(applicationContext, "Logs")
+                                    val safeId = job.id.replace(Regex("[^a-zA-Z0-9_-]"), "_").take(24)
+                                    val diagFile = VaultStorageManager.resolveNonConflictingFile(logDir, "stab_stall_${safeId}", "log")
+                                    diagFile.writeText("Command:
+$resolvedCmdArgs
+
+Live Log Tail:
+" + liveLogRing.toList().joinToString("
+"))
+                                } catch (_: Throwable) {}
+                            }
                             val reason = when {
                                 isHwAttempt -> "Hardware pipeline stalled (no progress for 18s) — switching to Software CPU"
                                 zeroFrameStalled -> "Engine stalled at 0 frames for ${effZeroTimeout / 1000L}s" + (if (tailLog.isNotBlank()) " ($tailLog)" else "")
+                                midStabStalled -> "Stabilization stalled mid-pass (no progress for 35s)" + (if (tailLog.isNotBlank()) " ($tailLog)" else "")
                                 else -> "Conversion stalled with no progress for 5 minutes" + (if (tailLog.isNotBlank()) " ($tailLog)" else "")
                             }
                             if (cont.isActive) cont.resumeWith(Result.success(Pair(false, reason)))
