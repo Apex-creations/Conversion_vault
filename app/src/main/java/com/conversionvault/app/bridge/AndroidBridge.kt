@@ -3795,6 +3795,21 @@ class AndroidBridge(
         }
     }
 
+    @JavascriptInterface
+    fun exportHardwareReport(baseName: String, ext: String, content: String): String {
+        return try {
+            val safeExt = ext.lowercase(Locale.US).replace(Regex("[^a-z0-9]"), "").ifBlank { "txt" }
+            val safeBase = baseName.replace(Regex("[^a-zA-Z0-9_-]"), "_").ifBlank { "device_report" }.take(48)
+            val dir = VaultStorageManager.getModuleDir(context, "Hardware_Details")
+            val target = VaultStorageManager.resolveNonConflictingFile(dir, safeBase, safeExt)
+            target.writeText(content)
+            try { MediaScannerConnection.scanFile(context, arrayOf(target.absolutePath), null, null) } catch (_: Throwable) {}
+            JSONObject().put("ok", true).put("path", target.absolutePath).put("name", target.name).toString()
+        } catch (t: Throwable) {
+            JSONObject().put("ok", false).put("error", "${t.javaClass.simpleName}: ${t.message}").toString()
+        }
+    }
+
 
 
     @JavascriptInterface
@@ -4971,7 +4986,7 @@ class AndroidBridge(
                 "md" -> "# Deep Hardware Codec Inspector Report\n\n```text\n" + rep.optString("reportText", "") + "\n```\n"
                 else -> rep.optString("reportText", "")
             }
-            val dir = VaultStorageManager.getModuleDir(context, "Reports")
+            val dir = VaultStorageManager.getModuleDir(context, "Hardware_Details")
             val modelSlug = Build.MODEL.replace(Regex("[^a-zA-Z0-9_-]"), "_").take(24).ifBlank { "device" }
             val target = VaultStorageManager.resolveNonConflictingFile(dir, "deep_codecs_${modelSlug}", safeExt)
             target.writeText(content)

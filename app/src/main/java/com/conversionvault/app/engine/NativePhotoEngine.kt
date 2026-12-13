@@ -729,7 +729,7 @@ object NativePhotoEngine {
             val editOn = obj.optBoolean("editOn", false)
             val edits = obj.optJSONObject("edits")
             val ext = outFile.extension.lowercase()
-            val supportsExifWrite = ext in setOf("jpg", "jpeg", "png", "webp", "dng")
+            val supportsExifWrite = ext in setOf("jpg", "jpeg", "png", "webp")
 
             if (!supportsExifWrite) {
                 onProgress(100, "Lossless byte-exact copy complete")
@@ -741,29 +741,28 @@ object NativePhotoEngine {
             val origOrient = exif.getAttribute(ExifInterface.TAG_ORIENTATION)
 
             val allGpsTags = GPS_EXIF_TAGS + listOf(
-                ExifInterface.TAG_GPS_IMG_DIRECTION,
-                ExifInterface.TAG_GPS_IMG_DIRECTION_REF,
-                ExifInterface.TAG_GPS_SPEED,
-                ExifInterface.TAG_GPS_SPEED_REF,
-                ExifInterface.TAG_GPS_AREA_INFORMATION,
-                ExifInterface.TAG_GPS_DEST_LATITUDE,
-                ExifInterface.TAG_GPS_DEST_LATITUDE_REF,
-                ExifInterface.TAG_GPS_DEST_LONGITUDE,
-                ExifInterface.TAG_GPS_DEST_LONGITUDE_REF
+                "GPSImgDirection",
+                "GPSImgDirectionRef",
+                "GPSSpeed",
+                "GPSSpeedRef",
+                "GPSAreaInformation",
+                "GPSDestLatitude",
+                "GPSDestLatitudeRef",
+                "GPSDestLongitude",
+                "GPSDestLongitudeRef"
             )
             val extraPrivacyTags = listOf(
-                ExifInterface.TAG_USER_COMMENT,
-                ExifInterface.TAG_XMP,
-                ExifInterface.TAG_MAKER_NOTE,
-                ExifInterface.TAG_CAMERA_OWNER_NAME,
-                ExifInterface.TAG_BODY_SERIAL_NUMBER,
-                ExifInterface.TAG_LENS_SERIAL_NUMBER,
-                ExifInterface.TAG_SUBSEC_TIME,
-                ExifInterface.TAG_SUBSEC_TIME_ORIGINAL,
-                ExifInterface.TAG_SUBSEC_TIME_DIGITIZED,
-                ExifInterface.TAG_OFFSET_TIME,
-                ExifInterface.TAG_OFFSET_TIME_ORIGINAL,
-                ExifInterface.TAG_OFFSET_TIME_DIGITIZED
+                "UserComment",
+                "MakerNote",
+                "CameraOwnerName",
+                "BodySerialNumber",
+                "LensSerialNumber",
+                "SubSecTime",
+                "SubSecTimeOriginal",
+                "SubSecTimeDigitized",
+                "OffsetTime",
+                "OffsetTimeOriginal",
+                "OffsetTimeDigitized"
             )
 
             when (wipeMode) {

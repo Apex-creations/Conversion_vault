@@ -36,7 +36,8 @@ object VaultStorageManager {
         "11_Custom_Modules",
         "12_Vault_Backups",
         "13_Terminal_Commands",
-        "14_Engine_Logs"
+        "14_Engine_Logs",
+        "15_Hardware_Details"
     )
 
     private val MODULE_ALIAS_MAP = mapOf(
@@ -73,7 +74,11 @@ object VaultStorageManager {
         "Terminal_Commands" to "13_Terminal_Commands",
         "13_Terminal_Commands" to "13_Terminal_Commands",
         "Logs" to "14_Engine_Logs",
-        "14_Engine_Logs" to "14_Engine_Logs"
+        "14_Engine_Logs" to "14_Engine_Logs",
+        "Hardware_Details" to "15_Hardware_Details",
+        "Hardware_Reports" to "15_Hardware_Details",
+        "Hardware_Encode" to "15_Hardware_Details",
+        "15_Hardware_Details" to "15_Hardware_Details"
     )
 
     private val LEGACY_UNUSED_FOLDERS = listOf(

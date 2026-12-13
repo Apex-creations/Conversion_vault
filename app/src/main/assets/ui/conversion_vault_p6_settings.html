@@ -1337,7 +1337,7 @@
           const res = JSON.parse(window.AndroidBridge.exportDeepCodecReport(ext || 'txt') || '{}');
           if (res && res.ok && res.path) {
             lastExportPath = res.path;
-            if (lbl) lbl.textContent = '✓ Saved: ' + (res.name || res.path);
+            if (lbl) lbl.textContent = '✓ Saved ' + (res.name || res.path) + ' → 15_Hardware_Details/';
             if (bar) bar.classList.remove('hidden');
             notify('Exported ' + (res.name || 'deep codec report') + ' ✓');
           } else {

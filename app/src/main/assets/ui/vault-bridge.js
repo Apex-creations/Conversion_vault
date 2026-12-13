@@ -4521,10 +4521,13 @@
             const content = formatDeviceReport(data, fmt);
             const safeModel = String(data.model || 'device').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 28) || 'device';
             try {
-              const res = JSON.parse(window.AndroidBridge.exportInspectorReport('device_report_' + safeModel, fmt, content) || '{}');
+              const expFn = typeof window.AndroidBridge.exportHardwareReport === 'function'
+                ? window.AndroidBridge.exportHardwareReport('device_report_' + safeModel, fmt, content)
+                : window.AndroidBridge.exportInspectorReport('device_report_' + safeModel, fmt, content);
+              const res = JSON.parse(expFn || '{}');
               if (res && res.ok) {
                 lastHwExportPath = res.path || '';
-                if (hwExpLbl) hwExpLbl.textContent = '✓ Saved ' + (res.name || ('device_report.' + fmt)) + ' → Reports/';
+                if (hwExpLbl) hwExpLbl.textContent = '✓ Saved ' + (res.name || ('device_report.' + fmt)) + ' → 15_Hardware_Details/';
                 if (hwExpBar) hwExpBar.classList.remove('hidden');
                 toast('Exported ' + (res.name || ('.' + fmt)) + ' ✓');
               } else {

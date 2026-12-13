@@ -1444,7 +1444,7 @@ class ConversionForegroundService : Service() {
             if (!safeArgs.contains("-svtav1-params")) {
                 safeArgs = safeArgs.replaceFirst("libsvtav1", "libsvtav1 -svtav1-params $svtExtra")
             } else if (!safeArgs.contains("lookahead=")) {
-                safeArgs = safeArgs.replaceFirst(Regex("-svtav1-params\\s+(\\S+)"), "-svtav1-params \$1:$svtExtra")
+                safeArgs = Regex("-svtav1-params\\s+(\\S+)").replaceFirst(safeArgs, "-svtav1-params \$1:$svtExtra")
             }
             safeArgs = safeArgs.replace(Regex("\\s+"), " ").trim()
         }
@@ -1889,7 +1889,7 @@ class ConversionForegroundService : Service() {
                         if (watchdogTimedOut.compareAndSet(false, true)) {
                             try { FFmpegKit.cancel(sess.sessionId) } catch (_: Throwable) {}
                             try { delay(750L) } catch (_: Throwable) {}
-                            val tailLog = try { liveLogRing.takeLast(6).joinToString(" | ").takeLast(240) } catch (_: Throwable) { "" }
+                            val tailLog = try { liveLogRing.toList().takeLast(6).joinToString(" | ").takeLast(240) } catch (_: Throwable) { "" }
                             val reason = when {
                                 isHwAttempt -> "Hardware pipeline stalled (no progress for 18s) — switching to Software CPU"
                                 zeroFrameStalled -> "Engine stalled at 0 frames for ${effZeroTimeout / 1000L}s" + (if (tailLog.isNotBlank()) " ($tailLog)" else "")
