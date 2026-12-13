@@ -1903,12 +1903,7 @@ class ConversionForegroundService : Service() {
                                     val logDir = VaultStorageManager.getModuleDir(applicationContext, "Logs")
                                     val safeId = job.id.replace(Regex("[^a-zA-Z0-9_-]"), "_").take(24)
                                     val diagFile = VaultStorageManager.resolveNonConflictingFile(logDir, "stab_stall_${safeId}", "log")
-                                    diagFile.writeText("Command:
-$resolvedCmdArgs
-
-Live Log Tail:
-" + liveLogRing.toList().joinToString("
-"))
+                                    diagFile.writeText("Command:\n$resolvedCmdArgs\n\nLive Log Tail:\n" + liveLogRing.toList().joinToString("\n"))
                                 } catch (_: Throwable) {}
                             }
                             val reason = when {
