@@ -2635,9 +2635,9 @@
         const br = document.getElementById('wf-banner-routes');
         if (bt) bt.textContent = 'Workflow: ' + activeWf.name;
         if (br) {
-          const vDir = (activeWf.video && activeWf.video.outputDir) || 'Media Engine Conversion/Videos';
-          const aDir = (activeWf.audio && activeWf.audio.outputDir) || 'Media Engine Conversion/Audios';
-          const iDir = (activeWf.image && activeWf.image.outputDir) || 'Media Engine Conversion/Images';
+          const vDir = (activeWf.video && activeWf.video.outputDir) || '01_Media_Engine/Videos';
+          const aDir = (activeWf.audio && activeWf.audio.outputDir) || '01_Media_Engine/Audios';
+          const iDir = (activeWf.image && activeWf.image.outputDir) || '01_Media_Engine/Images';
           br.textContent = 'Video → ' + vDir + ' · Audio → ' + aDir + ' · Image → ' + iDir + ' (Select files below, then press Continue)';
         }
         if (new URLSearchParams(window.location.search).get('wf_quickdrop') === '1') {
@@ -3884,8 +3884,10 @@
       if (savedSettings.defaultVaultFolder) {
         const cleanRoot = savedSettings.defaultVaultFolder.replace(/\/$/, '');
         window.__cvVaultRoot = cleanRoot;
+        const _isColorLabSrc = (localStorage.getItem('cv_single_source_module') === 'Color_Lab') && window.location.pathname.includes('p3b_output_single');
+        const _vaultFolderName = _isColorLabSrc ? '02_Color_Lab_Exports' : '01_Media_Engine';
         document.querySelectorAll('[data-mode="vault"] .loc-path, [data-loc="vault"] .loc-path').forEach(el => {
-          el.textContent = cleanRoot + '/Media Engine Conversion/';
+          el.textContent = cleanRoot + '/' + _vaultFolderName + '/';
         });
       }
       // Update Date pill label to today's actual date
@@ -4191,8 +4193,9 @@
           const conflictSel = document.getElementById('sel-conflict');
           const conflictPolicy = (conflictSel && conflictSel.value) || 'rename';
 
+          const _isColorLabJob = (files.length === 1 && localStorage.getItem('cv_single_source_module') === 'Color_Lab');
           jobSpecs.push({
-            module: 'Media Engine Conversion',
+            module: _isColorLabJob ? 'Color_Lab' : 'Media Engine Conversion',
             presetName: usedPresetName,
             presetCfg: (usedPresetCfg && typeof usedPresetCfg === 'object') ? JSON.stringify(usedPresetCfg) : '',
             outputDir: customOutDir,
@@ -4232,6 +4235,7 @@
           if (res && res.ok) {
             queuedCount = res.count || jobSpecs.length;
             if (res.firstJobId) safeSet('cv_active_job_id', res.firstJobId);
+              try { localStorage.removeItem('cv_single_source_module'); } catch (_) {}
             const jIds = res.jobIds || [];
             safeSet('cv_batch_job_ids', JSON.stringify(jIds));
             consumePendingDetachOnReconvert(jIds.length === 1 ? jIds[0] : '');
@@ -6223,7 +6227,7 @@
         'conversion_vault_t5_trim_gif.html': 'Trim_GIF',
         'conversion_vault_t6_thumbnail.html': 'Thumbnail_Capturer',
         'conversion_vault_t7_suggestor.html': 'Media Engine Conversion',
-        'conversion_vault_t8_integrity.html': 'Media Engine Conversion'
+        'conversion_vault_t8_integrity.html': 'Integrity_Repair'
       };
       const bFm = document.getElementById('btn-fm');
       if (bFm) bFm.addEventListener('click', (e) => {
@@ -6255,7 +6259,7 @@
           if (!rawTxt || /^No /i.test(rawTxt)) { toast('Nothing to export yet'); return; }
           const scriptBody = buildTermuxScript(rawTxt);
           const res = JSON.parse(window.AndroidBridge.exportShellScript('vault_tool.sh', scriptBody));
-          toast(res && res.ok ? ('Saved: ' + (res.path || 'SH_Scripts')) : 'Export failed');
+          toast(res && res.ok ? ('Saved: ' + (res.path || '13_Terminal_Commands')) : 'Export failed');
         }, true);
       }
 
@@ -7093,6 +7097,136 @@
     wirePage(page);
   });
 
+
+  function stripPathsFromTermuxCommand(cmd) {
+    const raw = String(cmd || '');
+    if (!raw) return '';
+    // Replace quoted full filesystem paths ("/storage/.../name.ext") with quoted basenames ("name.ext")
+    // Preserve /dev/null and /tmp/cv_stab_XXXXXX.trf temp variables
+    let out = raw.replace(/"((?:\/[^"\n]+)+\/([^"\/\n]+))"/g, function (full, fullPath, base) {
+      if (fullPath === '/dev/null' || fullPath.startsWith('/tmp/') || fullPath.startsWith('/data/data/com.termux/')) return full;
+      return '"' + base + '"';
+    });
+    // Also handle single-quoted LUT paths like file='/data/.../look.cube'
+    out = out.replace(/file='((?:\/[^'\n]+)+\/([^'\/\n]+))'/g, function (full, fullPath, base) {
+      return "file='" + base + "'";
+    });
+    // Handle unquoted /storage/... paths
+    out = out.replace(/(^|\s)(\/(?:storage|sdcard|data\/user)\/[^\s"']+\/([^\s"'\/]+))/g, function (full, sp, fullPath, base) {
+      return sp + base;
+    });
+    return out;
+  }
+
+  function openTerminalCommandSheet(opts) {
+    const o = opts || {};
+    const rawCmd = String(o.command || '').trim();
+    if (!rawCmd) { toast('No command available yet'); return; }
+    const defaultName = String(o.defaultName || 'vault_command')
+      .replace(/\.[^/.]+$/, '')
+      .replace(/[^a-zA-Z0-9._-]+/g, '_')
+      .replace(/^_+|_+$/g, '') || 'vault_command';
+
+    const existing = document.getElementById('cv-term-cmd-sheet');
+    if (existing) existing.remove();
+
+    const overlay = document.createElement('div');
+    overlay.id = 'cv-term-cmd-sheet';
+    overlay.className = 'modal-overlay';
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:99990;background:rgba(4,7,14,0.82);backdrop-filter:blur(8px);display:flex;align-items:flex-end;justify-content:center;padding:12px;';
+
+    const card = document.createElement('div');
+    card.style.cssText = 'width:100%;max-width:520px;background:#0f1624;border:1px solid rgba(56,189,248,0.32);border-radius:18px;padding:16px;color:#f1f5f9;box-shadow:0 18px 48px rgba(0,0,0,0.65);display:flex;flex-direction:column;gap:12px;max-height:86vh;overflow-y:auto;';
+
+    card.innerHTML = [
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">',
+      '  <div>',
+      '    <div style="font-size:15px;font-weight:800;color:#f8fafc;">Terminal Command &amp; Script</div>',
+      '    <div style="font-size:11px;color:#94a3b8;">Copy text or save .txt / .sh into 13_Terminal_Commands/</div>',
+      '  </div>',
+      '  <button type="button" id="cv-tc-close" style="background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.14);color:#e2e8f0;border-radius:10px;padding:6px 10px;font-size:12px;font-weight:700;cursor:pointer;">✕</button>',
+      '</div>',
+      '<div style="display:flex;gap:6px;background:#090d16;padding:4px;border-radius:12px;border:1px solid rgba(255,255,255,0.08);">',
+      '  <button type="button" id="cv-tc-with-path" style="flex:1;padding:8px 10px;border-radius:9px;border:none;font-size:12px;font-weight:700;cursor:pointer;background:rgba(56,189,248,0.2);color:#38bdf8;">With Full Paths</button>',
+      '  <button type="button" id="cv-tc-no-path" style="flex:1;padding:8px 10px;border-radius:9px;border:none;font-size:12px;font-weight:700;cursor:pointer;background:transparent;color:#94a3b8;">Without Paths (Names Only)</button>',
+      '</div>',
+      '<pre id="cv-tc-preview" style="margin:0;padding:10px 12px;border-radius:11px;background:#070b12;border:1px solid rgba(255,255,255,0.08);color:#bae6fd;font-family:monospace;font-size:11px;line-height:1.45;white-space:pre-wrap;word-break:break-all;max-height:160px;overflow-y:auto;"></pre>',
+      '<div style="display:flex;flex-direction:column;gap:5px;">',
+      '  <label for="cv-tc-name" style="font-size:11px;font-weight:700;color:#cbd5e1;">Export File Name (saved in /ConversionVault/13_Terminal_Commands/)</label>',
+      '  <input id="cv-tc-name" type="text" style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;background:#090d16;border:1px solid rgba(255,255,255,0.16);color:#f8fafc;font-size:13px;font-weight:600;outline:none;" />',
+      '</div>',
+      '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;">',
+      '  <button type="button" id="cv-tc-copy" style="padding:11px 8px;border-radius:11px;border:1px solid rgba(56,189,248,0.45);background:rgba(56,189,248,0.16);color:#38bdf8;font-size:12px;font-weight:800;cursor:pointer;">Copy Text</button>',
+      '  <button type="button" id="cv-tc-save-txt" style="padding:11px 8px;border-radius:11px;border:1px solid rgba(252,209,22,0.42);background:rgba(252,209,22,0.14);color:#fde047;font-size:12px;font-weight:800;cursor:pointer;">Save .txt</button>',
+      '  <button type="button" id="cv-tc-save-sh" style="padding:11px 8px;border-radius:11px;border:1px solid rgba(16,185,129,0.45);background:rgba(16,185,129,0.16);color:#34d399;font-size:12px;font-weight:800;cursor:pointer;">Save .sh</button>',
+      '</div>'
+    ].join('');
+
+    overlay.appendChild(card);
+    document.body.appendChild(overlay);
+
+    let includePaths = true;
+    const prevEl = card.querySelector('#cv-tc-preview');
+    const nameInp = card.querySelector('#cv-tc-name');
+    const btnWith = card.querySelector('#cv-tc-with-path');
+    const btnNo = card.querySelector('#cv-tc-no-path');
+    nameInp.value = defaultName;
+
+    function getActiveCmd() {
+      return includePaths ? rawCmd : stripPathsFromTermuxCommand(rawCmd);
+    }
+    function getActiveScript() {
+      const baseScript = (typeof o.scriptBuilder === 'function')
+        ? String(o.scriptBuilder(includePaths) || '')
+        : ('#!/data/data/com.termux/files/usr/bin/bash\nset -e\n' + getActiveCmd() + '\n');
+      return includePaths ? baseScript : stripPathsFromTermuxCommand(baseScript);
+    }
+    function syncUi() {
+      prevEl.textContent = getActiveCmd();
+      btnWith.style.background = includePaths ? 'rgba(56,189,248,0.2)' : 'transparent';
+      btnWith.style.color = includePaths ? '#38bdf8' : '#94a3b8';
+      btnNo.style.background = !includePaths ? 'rgba(56,189,248,0.2)' : 'transparent';
+      btnNo.style.color = !includePaths ? '#38bdf8' : '#94a3b8';
+    }
+    syncUi();
+
+    const closeSheet = () => { try { overlay.remove(); } catch (_) {} };
+    card.querySelector('#cv-tc-close').addEventListener('click', closeSheet);
+    overlay.addEventListener('click', (e) => { if (e.target === overlay) closeSheet(); });
+    btnWith.addEventListener('click', () => { includePaths = true; syncUi(); });
+    btnNo.addEventListener('click', () => { includePaths = false; syncUi(); });
+
+    card.querySelector('#cv-tc-copy').addEventListener('click', () => {
+      const txt = getActiveCmd();
+      copyText(txt, includePaths ? 'Copied command (with paths) ✓' : 'Copied command (no paths) ✓');
+      closeSheet();
+    });
+
+    card.querySelector('#cv-tc-save-txt').addEventListener('click', () => {
+      const fn = (nameInp.value || defaultName).trim() || defaultName;
+      const txt = getActiveCmd();
+      if (window.AndroidBridge && typeof window.AndroidBridge.exportTerminalCommandText === 'function') {
+        const res = JSON.parse(window.AndroidBridge.exportTerminalCommandText(fn, txt) || '{}');
+        toast(res.ok ? ('Saved → ' + (res.path || '13_Terminal_Commands/')) : ('Export failed: ' + (res.error || 'Error')));
+      } else {
+        copyText(txt, 'Copied command (.txt bridge unavailable)');
+      }
+      closeSheet();
+    });
+
+    card.querySelector('#cv-tc-save-sh').addEventListener('click', () => {
+      const fn = (nameInp.value || defaultName).trim() || defaultName;
+      const body = getActiveScript();
+      if (window.AndroidBridge && typeof window.AndroidBridge.exportShellScript === 'function') {
+        const res = JSON.parse(window.AndroidBridge.exportShellScript(fn, body) || '{}');
+        toast(res.ok ? ('Saved → ' + (res.path || '13_Terminal_Commands/')) : ('Export failed: ' + (res.error || 'Error')));
+      } else {
+        copyText(body, 'Copied script (.sh bridge unavailable)');
+      }
+      closeSheet();
+    });
+  }
+
   window.VaultBridge = {
     isNative: hasBridge,
     navigateTo,
@@ -7100,6 +7234,8 @@
     escapeBashDoubleQuoted,
     buildTermuxCommand,
     buildTermuxScript,
+    stripPathsFromTermuxCommand,
+    openTerminalCommandSheet,
     resolveLogicalBackTarget,
     handleLogicalBack: () => performLogicalBack(currentPage()),
     raw: hasBridge ? window.AndroidBridge : null

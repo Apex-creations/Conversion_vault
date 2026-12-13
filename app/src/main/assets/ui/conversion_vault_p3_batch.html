@@ -3747,9 +3747,9 @@
       if (sumCard && sumTitle && sumRoutes) {
         sumTitle.textContent = wf.name || 'Active Workflow';
         const lines = [];
-        lines.push('VIDEO: ' + (vP ? vP.name : 'Skip') + ' → ' + ((wf.video && wf.video.outputDir) || 'Media Engine Conversion/Videos'));
-        lines.push('AUDIO: ' + (aP ? aP.name : 'Skip') + ' → ' + ((wf.audio && wf.audio.outputDir) || 'Media Engine Conversion/Audios'));
-        lines.push('IMAGE: ' + (iP ? iP.name : 'Skip') + ' → ' + ((wf.image && wf.image.outputDir) || 'Media Engine Conversion/Images'));
+        lines.push('VIDEO: ' + (vP ? vP.name : 'Skip') + ' → ' + ((wf.video && wf.video.outputDir) || '01_Media_Engine/Videos'));
+        lines.push('AUDIO: ' + (aP ? aP.name : 'Skip') + ' → ' + ((wf.audio && wf.audio.outputDir) || '01_Media_Engine/Audios'));
+        lines.push('IMAGE: ' + (iP ? iP.name : 'Skip') + ' → ' + ((wf.image && wf.image.outputDir) || '01_Media_Engine/Images'));
         if (wfGrade && (vCfg || iCfg)) {
           const gTgtLbl = wfGrade.applyTo === 'video' ? 'Videos' : (wfGrade.applyTo === 'image' ? 'Photos' : 'Videos & Photos');
           lines.push('COLOR GRADE OVERRIDE: ' + (wfGrade.lutName || wfGrade.lutId) + ' (' + gTgtLbl + ')');
@@ -3760,7 +3760,7 @@
         }
         ['video', 'audio', 'image'].forEach(cat => {
           (resolvedExtrasByCat[cat] || []).forEach((eo, i) => {
-            lines.push('+ EXTRA ' + cat.toUpperCase() + ' #' + (i + 1) + ': ' + eo.presetName + (eo.suffix ? (' [' + eo.suffix + ']') : '') + ' → ' + (eo.outputDir || ('Media Engine Conversion/' + (cat === 'audio' ? 'Audios' : (cat === 'image' ? 'Images' : 'Videos')))));
+            lines.push('+ EXTRA ' + cat.toUpperCase() + ' #' + (i + 1) + ': ' + eo.presetName + (eo.suffix ? (' [' + eo.suffix + ']') : '') + ' → ' + (eo.outputDir || ('01_Media_Engine/' + (cat === 'audio' ? 'Audios' : (cat === 'image' ? 'Images' : 'Videos')))));
           });
         });
         sumRoutes.innerHTML = lines.map(l => '<div>' + l.replace(/&/g,'&amp;').replace(/</g,'&lt;') + '</div>').join('');

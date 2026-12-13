@@ -583,6 +583,7 @@
 
   </style>
   <script>
+  try { localStorage.removeItem('cv_single_source_module'); } catch (_) {}
     (function(){
       try {
         var t = (window.AndroidBridge && window.AndroidBridge.getAppState && window.AndroidBridge.getAppState('cv_theme')) || localStorage.getItem('cv_theme') || 'dark';

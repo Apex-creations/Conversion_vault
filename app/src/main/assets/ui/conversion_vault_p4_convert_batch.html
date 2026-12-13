@@ -585,8 +585,8 @@
             <span>Include Directory Paths</span>
           </label>
           <div class="cmd-btn-group">
-            <button type="button" id="btn-copy-cmd" class="btn-cmd-act">Copy Command</button>
-            <button type="button" id="btn-export-sh" class="btn-cmd-act">Export .sh</button>
+            <button type="button" id="btn-copy-cmd" class="btn-cmd-act">Copy / Text</button>
+            <button type="button" id="btn-export-sh" class="btn-cmd-act">Save .txt / .sh</button>
           </div>
         </div>
         <div class="console-body" id="console-body"></div>
@@ -1913,30 +1913,30 @@
       return lastJob ? [lastJob] : [];
     }
 
-    document.getElementById('btn-copy-cmd')?.addEventListener('click', () => {
+    function openBatchTermCmdSheet() {
       const jobs = getBatchJobsForExport();
       if (!jobs.length) { showToast('No active jobs yet'); return; }
       const cmds = jobs.map(j => (window.VaultBridge && window.VaultBridge.buildTermuxCommand)
         ? window.VaultBridge.buildTermuxCommand(j)
         : ('ffmpeg ' + String((j && j.commandArgs) || ''))).filter(Boolean);
       if (!cmds.length) { showToast('No command available'); return; }
-      const label = cmds.length > 1 ? ('Copied ' + cmds.length + ' FFmpeg commands ✓') : 'Copied FFmpeg command ✓';
-      if (window.VaultBridge && window.VaultBridge.copyText) window.VaultBridge.copyText(cmds.join('\n'), label);
-      else showToast(label);
-    });
-
-    document.getElementById('btn-export-sh')?.addEventListener('click', () => {
-      const jobs = getBatchJobsForExport();
-      if (!jobs.length || !window.AndroidBridge || !window.AndroidBridge.exportShellScript) return;
       const base = jobs.length > 1
         ? ('vault_batch_' + jobs.length + '_files')
-        : ((jobs[0].outputPath || 'vault_job').split('/').pop());
-      const scriptBody = (window.VaultBridge && window.VaultBridge.buildTermuxScript)
-        ? window.VaultBridge.buildTermuxScript(jobs)
-        : ('#!/data/data/com.termux/files/usr/bin/bash\nset -e\n' + jobs.map(j => 'ffmpeg ' + String(j.commandArgs || '')).join('\n') + '\n');
-      const res = JSON.parse(window.AndroidBridge.exportShellScript(base, scriptBody) || '{}');
-      showToast(res.ok ? ('Saved (' + jobs.length + (jobs.length === 1 ? ' job): ' : ' jobs): ') + (res.path || 'SH_Scripts')) : ('Export failed: ' + (res.error || 'Error')));
-    });
+        : (((jobs[0].outputPath || jobs[0].inputPath || 'vault_job').split('/').pop() || 'vault_job').replace(/\.[^/.]+$/, ''));
+      if (window.VaultBridge && typeof window.VaultBridge.openTerminalCommandSheet === 'function') {
+        window.VaultBridge.openTerminalCommandSheet({
+          command: cmds.join('\n\n'),
+          defaultName: base,
+          scriptBuilder: () => (window.VaultBridge && window.VaultBridge.buildTermuxScript)
+            ? window.VaultBridge.buildTermuxScript(jobs)
+            : ('#!/data/data/com.termux/files/usr/bin/bash\nset -e\n' + cmds.join('\n') + '\n')
+        });
+      } else if (window.VaultBridge && window.VaultBridge.copyText) {
+        window.VaultBridge.copyText(cmds.join('\n'), 'Copied FFmpeg commands ✓');
+      }
+    }
+    document.getElementById('btn-copy-cmd')?.addEventListener('click', openBatchTermCmdSheet);
+    document.getElementById('btn-export-sh')?.addEventListener('click', openBatchTermCmdSheet);
 
     document.getElementById('btn-pause')?.addEventListener('click', () => {
       if (window.VaultBridge) window.VaultBridge.navigateTo('conversion_vault_p5_queue_history.html');

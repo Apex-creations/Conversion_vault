@@ -211,7 +211,7 @@
             <span>Extract &amp; Backup Metadata</span>
             <span class="backup-pill">SAFE EXPORT</span>
           </div>
-          <div class="backup-sub">Export detected tags to <strong>/Metadata_Modifier/Extracted_Metadata/</strong> before wiping:</div>
+          <div class="backup-sub">Export detected tags to <strong>/03_Metadata_Modifier/Extracted_Metadata/</strong> before wiping:</div>
           <div class="backup-btns">
             <button type="button" class="backup-fmt-btn" id="btn-dl-json" disabled>
               <strong>.JSON</strong>
@@ -309,7 +309,7 @@
         <div class="cmd-wrap"><div class="cmd-box" id="cmd-box"></div></div>
         <div style="display:flex; gap:8px;">
           <button type="button" id="btn-copy" class="btn-sm" style="flex:1;">Copy Command</button>
-          <button type="button" id="btn-sh" class="btn-sm" style="flex:1;">Export .sh (/SH_Scripts/)</button>
+          <button type="button" id="btn-sh" class="btn-sm" style="flex:1;">Save .txt / .sh</button>
         </div>
       </section>
       <section class="card-box" aria-label="Output Location">
@@ -347,10 +347,10 @@
       try {
         if (window.AndroidBridge && typeof window.AndroidBridge.getSettings === 'function') {
           const s = JSON.parse(window.AndroidBridge.getSettings() || '{}');
-          if (s.defaultVaultFolder) return s.defaultVaultFolder.replace(/\/$/, '') + '/Metadata_Modifier';
+          if (s.defaultVaultFolder) return s.defaultVaultFolder.replace(/\/$/, '') + '/03_Metadata_Modifier';
         }
       } catch (_) {}
-      return '/storage/emulated/0/ConversionVault/Metadata_Modifier';
+      return '/storage/emulated/0/ConversionVault/03_Metadata_Modifier';
     }
     const VAULT_MOD_DIR = getVaultModDir();
 
@@ -362,37 +362,65 @@
       setTimeout(() => t.classList.remove('show'), 1800);
     }
 
+    function collectMetadataEdits() {
+      const pairs = [
+        ['title', 'ed-title'], ['artist', 'ed-artist'], ['album', 'ed-album'],
+        ['album_artist', 'ed-album-artist'], ['composer', 'ed-composer'], ['genre', 'ed-genre'],
+        ['track', 'ed-track'], ['disc', 'ed-disc'], ['date', 'ed-year'],
+        ['language', 'ed-lang'], ['copyright', 'ed-copyright'], ['publisher', 'ed-publisher'],
+        ['make', 'ed-make'], ['model', 'ed-device'], ['location', 'ed-gps'],
+        ['creation_time', 'ed-time'], ['software', 'ed-software'], ['encoder', 'ed-init'],
+        ['description', 'ed-desc'], ['comment', 'ed-comment']
+      ];
+      const map = {};
+      pairs.forEach(([k, id]) => {
+        const val = (document.getElementById(id)?.value || '').trim().replace(/"/g, '');
+        if (val) map[k] = val;
+      });
+      const cKey = (document.getElementById('ed-custom-key')?.value || '').trim().replace(/[^a-zA-Z0-9_.-]/g, '');
+      const cVal = (document.getElementById('ed-custom-val')?.value || '').trim().replace(/"/g, '');
+      if (cKey && cVal) {
+        map.customKey = cKey;
+        map.customVal = cVal;
+      }
+      return map;
+    }
+
     function buildFlags() {
+      const ext = (state.ext || '').toLowerCase();
+      const isMp4Family = ['mp4', 'mov', 'm4a', 'm4v', '3gp'].includes(ext);
+      const isMp3 = ext === 'mp3';
       let wipeFlags = '';
       if (state.wipeMode === 'forensic') {
-        wipeFlags = '-map 0:v? -map 0:a? -map_metadata -1 -map_chapters -1 -fflags +bitexact -flags:v +bitexact -flags:a +bitexact -metadata encoder=""';
+        // Keep all video/audio/subtitle streams bit-exact; drop +bitexact when writing new user tags so muxer never suppresses them
+        wipeFlags = state.editOn
+          ? '-map_metadata -1 -map_metadata:s -1 -map_chapters -1'
+          : '-map_metadata -1 -map_metadata:s -1 -map_chapters -1 -fflags +bitexact -flags:v +bitexact -flags:a +bitexact -metadata encoder=""';
       } else if (state.wipeMode === 'wipe') {
-        wipeFlags = '-map_metadata -1';
+        wipeFlags = '-map_metadata -1 -map_metadata:s -1';
       } else if (state.wipeMode === 'gps') {
-        wipeFlags = '-metadata location="" -metadata location-eng="" -metadata com.apple.quicktime.location.ISO6709=""';
+        wipeFlags = '-metadata location="" -metadata location-eng="" -metadata com.apple.quicktime.location.ISO6709="" -metadata GPSCoordinates=""';
       }
 
       let editFlags = '';
       if (state.editOn) {
-        const pairs = [
-          ['title', 'ed-title'], ['artist', 'ed-artist'], ['album', 'ed-album'],
-          ['album_artist', 'ed-album-artist'], ['composer', 'ed-composer'], ['genre', 'ed-genre'],
-          ['track', 'ed-track'], ['disc', 'ed-disc'], ['date', 'ed-year'],
-          ['language', 'ed-lang'], ['copyright', 'ed-copyright'], ['publisher', 'ed-publisher'],
-          ['make', 'ed-make'], ['model', 'ed-device'], ['location', 'ed-gps'],
-          ['creation_time', 'ed-time'], ['software', 'ed-software'], ['encoder', 'ed-init'],
-          ['description', 'ed-desc'], ['comment', 'ed-comment']
-        ];
-        const flagParts = pairs.map(([k, id]) => {
-          const val = (document.getElementById(id)?.value || '').trim().replace(/"/g, '');
-          return val ? `-metadata ${k}="${val}"` : '';
-        }).filter(Boolean);
-        const cKey = (document.getElementById('ed-custom-key')?.value || '').trim().replace(/[^a-zA-Z0-9_.-]/g, '');
-        const cVal = (document.getElementById('ed-custom-val')?.value || '').trim().replace(/"/g, '');
-        if (cKey && cVal) flagParts.push(`-metadata ${cKey}="${cVal}"`);
+        const edits = collectMetadataEdits();
+        const flagParts = [];
+        Object.keys(edits).forEach(k => {
+          if (k === 'customKey' || k === 'customVal') return;
+          flagParts.push(`-metadata ${k}="${edits[k]}"`);
+        });
+        if (edits.customKey && edits.customVal) {
+          flagParts.push(`-metadata ${edits.customKey}="${edits.customVal}"`);
+        }
         editFlags = flagParts.join(' ');
       }
-      return [wipeFlags, editFlags].filter(Boolean).join(' ');
+      if (!wipeFlags && !editFlags) return '';
+
+      const containerFlags = [];
+      if (isMp4Family) containerFlags.push('-movflags +use_metadata_tags+faststart');
+      if (isMp3) containerFlags.push('-id3v2_version 3');
+      return [wipeFlags, containerFlags.join(' '), editFlags].filter(Boolean).join(' ');
     }
 
     function getOutputDir() {
@@ -418,7 +446,7 @@
           : (state.fname + '_clean');
         outFull = outDir + '/' + safeName;
       }
-      const rawCmd = `ffmpeg -y -i "${escBashDq(inFull)}" -c copy ${flags} "${escBashDq(outFull)}"`;
+      const rawCmd = `ffmpeg -y -i "${escBashDq(inFull)}" -map 0:v? -map 0:a? -map 0:s? -c copy ${flags} "${escBashDq(outFull)}"`;
       return (window.VaultBridge && window.VaultBridge.buildTermuxCommand)
         ? window.VaultBridge.buildTermuxCommand(rawCmd)
         : rawCmd;
@@ -709,12 +737,17 @@
     window.getMetadataJobSpec = function() {
       const flags = buildFlags();
       if (!state.inputPath || !flags) return null;
-      const isImg = ['jpg','jpeg','png','webp','avif','heic','heif','bmp'].includes(state.ext);
-      const isAud = ['mp3','flac','opus','m4a','wav','ogg','aac'].includes(state.ext);
-      let cmdArgs = `-y -i {INPUT} -c copy ${flags} {OUTPUT}`;
-      if (isImg && !state.editOn) {
-        const photoMeta = state.wipeMode === 'forensic' ? 'deep' : (state.wipeMode === 'gps' ? 'gps' : 'wipe');
-        cmdArgs = 'NATIVE_PHOTO:' + JSON.stringify({ format: state.ext === 'jpeg' ? 'jpg' : state.ext, quality: 96, scale: 'original', orient: 'auto', meta: photoMeta, colorSpace: 'srgb_444' });
+      const extLow = (state.ext || '').toLowerCase();
+      const isImg = ['jpg','jpeg','png','webp','avif','heic','heif','bmp','tiff','dng'].includes(extLow);
+      const isAud = ['mp3','flac','opus','m4a','wav','ogg','aac','ac3','wma'].includes(extLow);
+      let cmdArgs = `-y -i {INPUT} -map 0:v? -map 0:a? -map 0:s? -c copy ${flags} {OUTPUT}`;
+      if (isImg) {
+        // Bit-exact byte copy + in-place AndroidX ExifInterface wipe/edit (0% quality loss — never re-encodes pixels!)
+        cmdArgs = 'LOSSLESS_IMAGE_META:' + JSON.stringify({
+          wipeMode: state.wipeMode || 'none',
+          editOn: !!state.editOn,
+          edits: state.editOn ? collectMetadataEdits() : {}
+        });
       }
       return {
         module: 'Metadata_Modifier',
@@ -749,29 +782,24 @@
       }
     });
 
-    document.getElementById('btn-copy').addEventListener('click', () => {
+    function openMetaTermCmdSheet() {
       if (!buildFlags() || !state.fname) { showToast('Pick a file and choose a wipe or edit action first'); return; }
       const cmd = buildCmd();
-      if (window.VaultBridge && window.VaultBridge.copyText) {
+      const base = (state.baseName || 'metadata_clean') + '_meta';
+      if (window.VaultBridge && typeof window.VaultBridge.openTerminalCommandSheet === 'function') {
+        window.VaultBridge.openTerminalCommandSheet({
+          command: cmd,
+          defaultName: base,
+          scriptBuilder: () => (window.VaultBridge && window.VaultBridge.buildTermuxScript)
+            ? window.VaultBridge.buildTermuxScript(cmd, { label: state.fname })
+            : ('#!/data/data/com.termux/files/usr/bin/bash\nset -e\n' + cmd + '\n')
+        });
+      } else if (window.VaultBridge && window.VaultBridge.copyText) {
         window.VaultBridge.copyText(cmd, 'Copied FFmpeg metadata command ✓');
-      } else {
-        showToast('Copied FFmpeg metadata command ✓');
       }
-    });
-    document.getElementById('btn-sh')?.addEventListener('click', () => {
-      if (!buildFlags() || !state.fname) { showToast('Pick a file and choose a wipe or edit action first'); return; }
-      const cmd = buildCmd();
-      const body = (window.VaultBridge && window.VaultBridge.buildTermuxScript)
-        ? window.VaultBridge.buildTermuxScript(cmd, { label: state.fname })
-        : ('#!/data/data/com.termux/files/usr/bin/bash\nset -e\n' + cmd + '\n');
-      const base = (state.baseName || 'metadata_clean') + '_meta.sh';
-      if (window.AndroidBridge && typeof window.AndroidBridge.exportShellScript === 'function') {
-        const r = JSON.parse(window.AndroidBridge.exportShellScript(base, body) || '{}');
-        showToast(r.ok ? ('Saved → ' + (r.path || 'SH_Scripts/')) : ('Export failed: ' + (r.error || 'Error')));
-      } else {
-        showToast('Saved to /SH_Scripts/' + base);
-      }
-    });
+    }
+    document.getElementById('btn-copy').addEventListener('click', openMetaTermCmdSheet);
+    document.getElementById('btn-sh')?.addEventListener('click', openMetaTermCmdSheet);
     document.getElementById('btn-toggle-20meta')?.addEventListener('click', () => {
       const wrap = document.getElementById('meta-extended-wrap');
       const arr = document.getElementById('arr-toggle-20meta');

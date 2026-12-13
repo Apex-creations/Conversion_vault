@@ -2420,12 +2420,29 @@ class AndroidBridge(
     @JavascriptInterface
     fun exportShellScript(filename: String, content: String): String {
         return try {
-            val dir = VaultStorageManager.getModuleDir(context, "SH_Scripts")
+            val dir = VaultStorageManager.getModuleDir(context, "Terminal_Commands")
             val base = File(filename).nameWithoutExtension
                 .replace(Regex("[^a-zA-Z0-9._-]+"), "_")
                 .trim('_')
-                .ifBlank { "vault_batch" }
+                .ifBlank { "vault_command" }
             val target = VaultStorageManager.resolveNonConflictingFile(dir, base, "sh")
+            val normalized = content.replace("\r\n", "\n").replace("\r", "\n")
+            target.writeText(if (normalized.endsWith("\n")) normalized else "$normalized\n", Charsets.UTF_8)
+            JSONObject().put("ok", true).put("path", target.absolutePath).toString()
+        } catch (t: Throwable) {
+            JSONObject().put("ok", false).put("error", "${t.javaClass.simpleName}: ${t.message}").toString()
+        }
+    }
+
+    @JavascriptInterface
+    fun exportTerminalCommandText(filename: String, content: String): String {
+        return try {
+            val dir = VaultStorageManager.getModuleDir(context, "Terminal_Commands")
+            val base = File(filename).nameWithoutExtension
+                .replace(Regex("[^a-zA-Z0-9._-]+"), "_")
+                .trim('_')
+                .ifBlank { "vault_command" }
+            val target = VaultStorageManager.resolveNonConflictingFile(dir, base, "txt")
             val normalized = content.replace("\r\n", "\n").replace("\r", "\n")
             target.writeText(if (normalized.endsWith("\n")) normalized else "$normalized\n", Charsets.UTF_8)
             JSONObject().put("ok", true).put("path", target.absolutePath).toString()

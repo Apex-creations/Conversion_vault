@@ -269,7 +269,7 @@
             </span>
             <div style="min-width:0;">
               <span class="loc-name">Vault Folder (Default)</span>
-              <span class="loc-path">/storage/emulated/0/ConversionVault/Media Engine Conversion/</span>
+              <span class="loc-path">/storage/emulated/0/ConversionVault/01_Media_Engine/</span>
             </div>
           </div>
           <span class="loc-check">✓</span>
@@ -417,7 +417,7 @@
     }
 
     function getBasePath() {
-      if (state.mode === 'vault') return (window.__cvVaultRoot || '/storage/emulated/0/ConversionVault') + '/Media Engine Conversion/';
+      if (state.mode === 'vault') return (window.__cvVaultRoot || '/storage/emulated/0/ConversionVault') + '/01_Media_Engine/';
       if (state.mode === 'source') return window.__cvSourceDir || 'Source Directory/';
       return state.customPath || 'Custom Folder (Not Selected)/';
     }

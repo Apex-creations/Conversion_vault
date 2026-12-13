@@ -701,4 +701,142 @@ object NativePhotoEngine {
         }
         return "-y -i \"$inputPath\" ${streamMapFlag}${vfFlag}${metaFlag}${codecFlag}-frames:v 1 \"$outputPath\""
     }
+
+    /**
+     * Bit-exact lossless image copy + in-place EXIF wipe/edit via AndroidX ExifInterface.
+     * Never decodes or re-encodes a single pixel (0% quality loss).
+     */
+    fun applyLosslessImageMetadata(
+        inputPath: String,
+        outputPath: String,
+        specJson: String,
+        onProgress: (Int, String) -> Unit
+    ): Pair<Boolean, String> {
+        return try {
+            val inFile = File(inputPath)
+            if (!inFile.exists() || !inFile.canRead()) {
+                return Pair(false, "Input image not found: $inputPath")
+            }
+            val outFile = File(outputPath)
+            outFile.parentFile?.mkdirs()
+            onProgress(20, "Copying exact image bytes (lossless)...")
+            if (inFile.canonicalPath != outFile.canonicalPath) {
+                inFile.copyTo(outFile, overwrite = true)
+            }
+
+            val obj = JSONObject(specJson.removePrefix("LOSSLESS_IMAGE_META:").trim())
+            val wipeMode = obj.optString("wipeMode", "none").lowercase()
+            val editOn = obj.optBoolean("editOn", false)
+            val edits = obj.optJSONObject("edits")
+            val ext = outFile.extension.lowercase()
+            val supportsExifWrite = ext in setOf("jpg", "jpeg", "png", "webp", "dng")
+
+            if (!supportsExifWrite) {
+                onProgress(100, "Lossless byte-exact copy complete")
+                return Pair(true, "")
+            }
+
+            onProgress(55, "Updating EXIF metadata in place (0% quality loss)...")
+            val exif = ExifInterface(outFile.absolutePath)
+            val origOrient = exif.getAttribute(ExifInterface.TAG_ORIENTATION)
+
+            val allGpsTags = GPS_EXIF_TAGS + listOf(
+                ExifInterface.TAG_GPS_IMG_DIRECTION,
+                ExifInterface.TAG_GPS_IMG_DIRECTION_REF,
+                ExifInterface.TAG_GPS_SPEED,
+                ExifInterface.TAG_GPS_SPEED_REF,
+                ExifInterface.TAG_GPS_AREA_INFORMATION,
+                ExifInterface.TAG_GPS_DEST_LATITUDE,
+                ExifInterface.TAG_GPS_DEST_LATITUDE_REF,
+                ExifInterface.TAG_GPS_DEST_LONGITUDE,
+                ExifInterface.TAG_GPS_DEST_LONGITUDE_REF
+            )
+            val extraPrivacyTags = listOf(
+                ExifInterface.TAG_USER_COMMENT,
+                ExifInterface.TAG_XMP,
+                ExifInterface.TAG_MAKER_NOTE,
+                ExifInterface.TAG_CAMERA_OWNER_NAME,
+                ExifInterface.TAG_BODY_SERIAL_NUMBER,
+                ExifInterface.TAG_LENS_SERIAL_NUMBER,
+                ExifInterface.TAG_SUBSEC_TIME,
+                ExifInterface.TAG_SUBSEC_TIME_ORIGINAL,
+                ExifInterface.TAG_SUBSEC_TIME_DIGITIZED,
+                ExifInterface.TAG_OFFSET_TIME,
+                ExifInterface.TAG_OFFSET_TIME_ORIGINAL,
+                ExifInterface.TAG_OFFSET_TIME_DIGITIZED
+            )
+
+            when (wipeMode) {
+                "gps" -> {
+                    allGpsTags.forEach { tag -> exif.setAttribute(tag, null) }
+                }
+                "wipe", "forensic" -> {
+                    (SAFE_EXIF_TAGS + allGpsTags + extraPrivacyTags).forEach { tag ->
+                        exif.setAttribute(tag, null)
+                    }
+                    if (!origOrient.isNullOrBlank()) {
+                        exif.setAttribute(ExifInterface.TAG_ORIENTATION, origOrient)
+                    }
+                }
+            }
+
+            if (editOn && edits != null) {
+                fun setIfPresent(key: String, exifTag: String) {
+                    val v = edits.optString(key, "").trim()
+                    if (v.isNotEmpty()) exif.setAttribute(exifTag, v)
+                }
+                setIfPresent("artist", ExifInterface.TAG_ARTIST)
+                setIfPresent("copyright", ExifInterface.TAG_COPYRIGHT)
+                setIfPresent("make", ExifInterface.TAG_MAKE)
+                setIfPresent("model", ExifInterface.TAG_MODEL)
+                val sw = edits.optString("software", "").trim().ifEmpty { edits.optString("encoder", "").trim() }
+                if (sw.isNotEmpty()) exif.setAttribute(ExifInterface.TAG_SOFTWARE, sw)
+
+                val dt = edits.optString("creation_time", "").trim().ifEmpty { edits.optString("date", "").trim() }
+                if (dt.isNotEmpty()) {
+                    // Normalize ISO "YYYY-MM-DDTHH:MM:SS" -> EXIF "YYYY:MM:DD HH:MM:SS"
+                    val exifDt = dt.replace("T", " ").replace("Z", "").replace(Regex("^(\\d{4})-(\\d{2})-(\\d{2})"), "\$1:\$2:\$3")
+                    exif.setAttribute(ExifInterface.TAG_DATETIME, exifDt)
+                    exif.setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, exifDt)
+                    exif.setAttribute(ExifInterface.TAG_DATETIME_DIGITIZED, exifDt)
+                }
+
+                val descParts = listOf(
+                    edits.optString("title", "").trim(),
+                    edits.optString("description", "").trim()
+                ).filter { it.isNotEmpty() }.distinct()
+                if (descParts.isNotEmpty()) {
+                    exif.setAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION, descParts.joinToString(" — "))
+                }
+
+                val commentParts = mutableListOf<String>()
+                edits.optString("comment", "").trim().takeIf { it.isNotEmpty() }?.let { commentParts.add(it) }
+                edits.optString("album", "").trim().takeIf { it.isNotEmpty() }?.let { commentParts.add("Album: $it") }
+                edits.optString("publisher", "").trim().takeIf { it.isNotEmpty() }?.let { commentParts.add("Publisher: $it") }
+                val ck = edits.optString("customKey", "").trim()
+                val cv = edits.optString("customVal", "").trim()
+                if (ck.isNotEmpty() && cv.isNotEmpty()) commentParts.add("$ck=$cv")
+                if (commentParts.isNotEmpty()) {
+                    exif.setAttribute(ExifInterface.TAG_USER_COMMENT, commentParts.joinToString(" | "))
+                }
+
+                val loc = edits.optString("location", "").trim()
+                if (loc.isNotEmpty()) {
+                    val mComma = Regex("(-?\\d+(?:\\.\\d+)?)\\s*,\\s*(-?\\d+(?:\\.\\d+)?)").find(loc)
+                    val mIso = Regex("([+-]\\d+(?:\\.\\d+)?)([+-]\\d+(?:\\.\\d+)?)").find(loc)
+                    val lat = (mComma?.groupValues?.getOrNull(1) ?: mIso?.groupValues?.getOrNull(1))?.toDoubleOrNull()
+                    val lon = (mComma?.groupValues?.getOrNull(2) ?: mIso?.groupValues?.getOrNull(2))?.toDoubleOrNull()
+                    if (lat != null && lon != null && lat in -90.0..90.0 && lon in -180.0..180.0) {
+                        exif.setLatLong(lat, lon)
+                    }
+                }
+            }
+
+            exif.saveAttributes()
+            onProgress(100, "Lossless EXIF update complete")
+            Pair(true, "")
+        } catch (t: Throwable) {
+            Pair(false, "Lossless image metadata error: ${t.javaClass.simpleName}: ${t.message}")
+        }
+    }
 }

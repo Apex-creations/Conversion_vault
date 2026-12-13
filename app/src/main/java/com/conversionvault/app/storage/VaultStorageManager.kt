@@ -23,6 +23,65 @@ object VaultStorageManager {
     const val DEFAULT_ROOT_NAME = "ConversionVault"
 
     val MODULE_SUBFOLDERS = listOf(
+        "01_Media_Engine",
+        "02_Color_Lab_Exports",
+        "03_Metadata_Modifier",
+        "04_Media_Analysis_Reports",
+        "05_Recovered_Files",
+        "06_Target_Compressor",
+        "07_Sample_Test_Clips",
+        "08_Saved_Presets",
+        "09_Color_LUTs_and_Grades",
+        "10_Saved_Workflows",
+        "11_Custom_Modules",
+        "12_Vault_Backups",
+        "13_Terminal_Commands",
+        "14_Engine_Logs"
+    )
+
+    private val MODULE_ALIAS_MAP = mapOf(
+        "Media Engine Conversion" to "01_Media_Engine",
+        "Vault_Core" to "01_Media_Engine",
+        "Master Vault Conversion" to "01_Media_Engine",
+        "01_Media_Engine" to "01_Media_Engine",
+        "Color_Lab" to "02_Color_Lab_Exports",
+        "Color Lab" to "02_Color_Lab_Exports",
+        "02_Color_Lab_Exports" to "02_Color_Lab_Exports",
+        "Metadata_Modifier" to "03_Metadata_Modifier",
+        "03_Metadata_Modifier" to "03_Metadata_Modifier",
+        "Reports" to "04_Media_Analysis_Reports",
+        "04_Media_Analysis_Reports" to "04_Media_Analysis_Reports",
+        "Integrity_Repair" to "05_Recovered_Files",
+        "Recovered_Files" to "05_Recovered_Files",
+        "Repaired_Files" to "05_Recovered_Files",
+        "05_Recovered_Files" to "05_Recovered_Files",
+        "Target_Compressor" to "06_Target_Compressor",
+        "06_Target_Compressor" to "06_Target_Compressor",
+        "Samples" to "07_Sample_Test_Clips",
+        "07_Sample_Test_Clips" to "07_Sample_Test_Clips",
+        "Presets" to "08_Saved_Presets",
+        "08_Saved_Presets" to "08_Saved_Presets",
+        "LUTs" to "09_Color_LUTs_and_Grades",
+        "09_Color_LUTs_and_Grades" to "09_Color_LUTs_and_Grades",
+        "Workflows" to "10_Saved_Workflows",
+        "10_Saved_Workflows" to "10_Saved_Workflows",
+        "Custom_Modules" to "11_Custom_Modules",
+        "11_Custom_Modules" to "11_Custom_Modules",
+        "Backups" to "12_Vault_Backups",
+        "12_Vault_Backups" to "12_Vault_Backups",
+        "SH_Scripts" to "13_Terminal_Commands",
+        "Terminal_Commands" to "13_Terminal_Commands",
+        "13_Terminal_Commands" to "13_Terminal_Commands",
+        "Logs" to "14_Engine_Logs",
+        "14_Engine_Logs" to "14_Engine_Logs"
+    )
+
+    private val LEGACY_UNUSED_FOLDERS = listOf(
+        "Audio_Extract_Mute",
+        "Trim_GIF",
+        "Thumbnail_Capturer",
+        "Vault_Core",
+        "Master Vault Conversion",
         "Media Engine Conversion",
         "Metadata_Modifier",
         "Target_Compressor",
@@ -35,14 +94,6 @@ object VaultStorageManager {
         "Backups",
         "Reports",
         "SH_Scripts"
-    )
-
-    private val LEGACY_UNUSED_FOLDERS = listOf(
-        "Audio_Extract_Mute",
-        "Trim_GIF",
-        "Thumbnail_Capturer",
-        "Vault_Core",
-        "Master Vault Conversion"
     )
 
     fun getRootDir(context: Context, customRootPath: String? = null): File {
@@ -80,8 +131,7 @@ object VaultStorageManager {
 
     fun getModuleDir(context: Context, moduleName: String, subBucket: String? = null): File {
         val root = ensureVaultFolders(context)
-        val normalized = if (moduleName == "Vault_Core" || moduleName == "Master Vault Conversion") "Media Engine Conversion" else moduleName
-        val safeModule = if (MODULE_SUBFOLDERS.contains(normalized)) normalized else "Media Engine Conversion"
+        val safeModule = MODULE_ALIAS_MAP[moduleName] ?: if (MODULE_SUBFOLDERS.contains(moduleName)) moduleName else "01_Media_Engine"
         val modDir = File(root, safeModule)
         val target = if (!subBucket.isNullOrBlank()) File(modDir, subBucket) else modDir
         if (!target.exists()) target.mkdirs()

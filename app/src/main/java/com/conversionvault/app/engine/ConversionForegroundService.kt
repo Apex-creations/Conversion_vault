@@ -542,6 +542,31 @@ class ConversionForegroundService : Service() {
     }
 
     private suspend fun executeJobBlocking(job: JobEntity): Pair<Boolean, String> {
+        if (job.commandArgs.trim().startsWith("LOSSLESS_IMAGE_META:")) {
+            activePipelineMode = "Image: Byte-Exact Copy · EXIF In-Place (0% Loss)"
+            jobPipelineModes[job.id] = activePipelineMode
+            val dao = VaultDatabase.getInstance(applicationContext).jobDao()
+            return NativePhotoEngine.applyLosslessImageMetadata(
+                inputPath = job.inputPath,
+                outputPath = job.outputPath,
+                specJson = job.commandArgs
+            ) { pct, stage ->
+                try {
+                    updateActiveNotification(pct, false, stage.ifBlank { "Updating image metadata..." })
+                    emitEvent("job_progress", job.id, pct, 0f, stage)
+                    val now = System.currentTimeMillis()
+                    serviceScope.launch {
+                        try {
+                            dao.getJobById(job.id)?.let { cur ->
+                                if (cur.status == "RUNNING") {
+                                    dao.upsertJob(cur.copy(progressPct = pct, speed = "Lossless", updatedAt = now))
+                                }
+                            }
+                        } catch (_: Throwable) {}
+                    }
+                } catch (_: Throwable) {}
+            }
+        }
         val inExt = File(job.inputPath).extension
         val outExt = File(job.outputPath).extension
         val isNativePhoto = job.commandArgs.trim().startsWith("NATIVE_PHOTO:") ||
@@ -687,6 +712,7 @@ class ConversionForegroundService : Service() {
         }
 
         var vidStabTransformFilter: String? = null
+        var vidStabSafeFallbackFilter: String? = null
         var isTwoPassStab = false
         var decoupledStabUsed = false
         var decoupledStabTmpFile: File? = null
@@ -747,8 +773,8 @@ class ConversionForegroundService : Service() {
             val useDecoupledStab = ffmpegArgs.contains("lut3d=")
             val pass1MaxPct = if (useDecoupledStab) 35 else 45
 
-            // Cap Pass 1 threads to keep Android UI completely responsive
-            val pass1Threads = minOf(4, maxOf(2, cpuCoresAvail / 2))
+            // Cap Pass 1 decoder threads tightly on 4K (10-bit HEVC frame-threads eat ~25 MB each)
+            val pass1Threads = if (is4KStab) 2 else minOf(4, maxOf(2, cpuCoresAvail / 2))
             var safeDetectOpts = stabDetectOpts
             if (is4KStab) {
                 safeDetectOpts = Regex("stepsize=(\\d+)").replace(safeDetectOpts) { m ->
@@ -765,7 +791,7 @@ class ConversionForegroundService : Service() {
             jobPipelineModes[job.id] = activePipelineMode
             emitEvent("job_progress", job.id, 1, 0f, if (useDecoupledStab) "Stage 1/3 · Analyzing motion..." else "Pass 1/2 · Analyzing motion...")
 
-            val pass1Cmd = "-nostdin -y -filter_threads 1 -threads $pass1Threads $trimPart -i \"$escapedInPass1\" -vf \"${pass1PrePrefix}format=yuv420p,vidstabdetect=$safeDetectOpts:result=$escapedTrf\" -an -sn -dn -f null -"
+            val pass1Cmd = "-nostdin -y -filter_threads 2 -threads $pass1Threads $trimPart -i \"$escapedInPass1\" -vf \"${pass1PrePrefix}format=yuv420p,vidstabdetect=$safeDetectOpts:result=$escapedTrf\" -an -sn -dn -f null -"
                 .replace(Regex("\\s+"), " ").trim()
             updateActiveNotification(1, false, if (useDecoupledStab) "Stage 1/3 · Analyzing motion..." else "Pass 1/2 · Analyzing motion...")
             val pass1Res = executeFfmpegBlocking(job, pass1Cmd, pctMin = 0, pctMax = pass1MaxPct, passLabel = "Pass 1/2")
@@ -780,14 +806,18 @@ class ConversionForegroundService : Service() {
                 val detail = pass1Res.second.ifBlank { "trfExists=$trfExists, trfBytes=$trfLen" }
                 return Pair(false, "Video Stabilization Pass 1 failed: ${detail.takeLast(240)}")
             }
-            // Free Pass 1 native FFmpegKit session logs & memory before starting Pass 2
+            // Free Pass 1 native FFmpegKit session logs & memory before starting Pass 2 / Stage 2
             try { FFmpegKitConfig.clearSessions() } catch (_: Throwable) {}
             try { System.gc() } catch (_: Throwable) {}
             delay(250L)
 
-            // Sanitize vidstabtransform options for Android libvidstab stability:
-            // optzoom=2 (adaptive zoom) can trigger native libvidstab crashes/hangs on mobile VFR/4K clips -> use optzoom=1
-            var safeTransformOpts = stabTransformOpts.replace("optzoom=2", "optzoom=1")
+            // Sanitize vidstabtransform options for Android ARM64 libvidstab stability:
+            // optzoom=2 (adaptive zoom) can hang/crash on mobile 4K/VFR -> use optzoom=1 and strip zoomspeed
+            var safeTransformOpts = stabTransformOpts
+                .replace("optzoom=2", "optzoom=1")
+                .replace(Regex(":?zoomspeed=[0-9.]+"), "")
+                .replace(Regex("::+"), ":")
+                .trim(':')
             if (is4KStab) {
                 safeTransformOpts = Regex("smoothing=(\\d+)").replace(safeTransformOpts) { m ->
                     val v = m.groupValues[1].toIntOrNull() ?: 8
@@ -797,24 +827,46 @@ class ConversionForegroundService : Service() {
             }
             val alreadyHasSharpen = ffmpegArgs.contains("unsharp=") || ffmpegArgs.contains("cas=")
             val hasDenoise = ffmpegArgs.contains("hqdn3d")
-            val applyStabSharpen = stabSharpen && !alreadyHasSharpen && !hasDenoise
+            // Skip heavy 5x5 unsharp on 4K (cuts ~36% per-frame latency & ~57 MB RAM while keeping 4K detail crisp)
+            val applyStabSharpen = stabSharpen && !alreadyHasSharpen && !hasDenoise && !is4KStab
             val builtStabFilter = "${pass2PrePrefix}format=yuv420p,vidstabtransform=input=$escapedTrf:$safeTransformOpts" +
                 (if (applyStabSharpen) ",unsharp=5:5:0.8:3:3:0.4" else "")
+            val minimalSafeStabFilter = "${pass2PrePrefix}format=yuv420p,vidstabtransform=input=$escapedTrf:smoothing=6:optalgo=avg:optzoom=0:zoom=0:crop=black:interpol=linear"
 
             if (useDecoupledStab) {
-                // Stage 2/3: Stabilize ONLY into a fast, near-lossless intermediate file (no LUT/RGB conversion, tiny RAM)
+                // Stage 2/3: Stabilize ONLY into a fast, near-lossless intermediate file (capped pre-input decoder threads for 4K 10-bit RAM safety)
                 val stabTmp = File(cacheDir, "cv_stab_tmp_${job.id.replace(Regex("[^a-zA-Z0-9_-]"), "_")}.mp4")
                 try { if (stabTmp.exists()) stabTmp.delete() } catch (_: Throwable) {}
                 val escapedStabTmp = stabTmp.absolutePath.replace("\\", "\\\\").replace("\"", "\\\"")
-                val stabThreads = minOf(3, maxOf(2, cpuCoresAvail / 2))
+                val stabDecThreads = if (is4KStab) 2 else minOf(3, maxOf(2, cpuCoresAvail / 2))
+                val stabEncThreads = minOf(3, maxOf(2, cpuCoresAvail / 2))
                 activePipelineMode = "Stage 2/3 · Decode: Software · Stabilizing Video"
                 jobPipelineModes[job.id] = activePipelineMode
                 updateActiveNotification(pass1MaxPct, false, "Stage 2/3 · Stabilizing video...")
                 emitEvent("job_progress", job.id, pass1MaxPct, 0f, "Stage 2/3 · Applying stabilization...")
 
-                val stabPassCmd = "-nostdin -y -filter_threads 1 -filter_complex_threads 1 $trimPart -i \"$escapedInPass1\" -vf \"$builtStabFilter\" -threads $stabThreads -c:v libx264 -preset superfast -crf 17 -g 15 -bf 0 -pix_fmt yuv420p -x264-params rc-lookahead=6:sync-lookahead=0 -an -sn -dn \"$escapedStabTmp\""
+                val stabPassCmd = "-nostdin -y -threads $stabDecThreads -filter_threads 2 -filter_complex_threads 2 $trimPart -i \"$escapedInPass1\" -vf \"$builtStabFilter\" -threads $stabEncThreads -c:v libx264 -preset superfast -crf 17 -g 15 -bf 0 -pix_fmt yuv420p -x264-params rc-lookahead=6:sync-lookahead=0 -an -sn -dn \"$escapedStabTmp\""
                     .replace(Regex("\\s+"), " ").trim()
-                val stabRes = executeFfmpegBlocking(job, stabPassCmd, pctMin = pass1MaxPct, pctMax = 68, passLabel = "Stage 2/3")
+                var stabRes = executeFfmpegBlocking(job, stabPassCmd, pctMin = pass1MaxPct, pctMax = 68, passLabel = "Stage 2/3", isStabTransform = true)
+                if (isJobCancelledDirect(job.id) || queuePaused.get()) {
+                    try { trfFile.delete() } catch (_: Throwable) {}
+                    try { stabTmp.delete() } catch (_: Throwable) {}
+                    return Pair(false, "Stopped during stabilization pass")
+                }
+                // Tier-2 automatic safe-mode retry if Stage 2 vidstabtransform stalled or failed
+                if ((!stabRes.first || !stabTmp.exists() || stabTmp.length() < 4096L) && trfFile.exists()) {
+                    try { stabTmp.delete() } catch (_: Throwable) {}
+                    try { FFmpegKitConfig.clearSessions() } catch (_: Throwable) {}
+                    try { System.gc() } catch (_: Throwable) {}
+                    delay(300L)
+                    activePipelineMode = "Stage 2/3 · Safe Stabilization Retry"
+                    jobPipelineModes[job.id] = activePipelineMode
+                    updateActiveNotification(pass1MaxPct, true, "Stage 2/3 · Retrying safe stabilization...")
+                    emitEvent("job_progress", job.id, pass1MaxPct, 0f, "Stage 2/3 · Retrying safe stabilization...")
+                    val stabSafeCmd = "-nostdin -y -threads 2 -filter_threads 1 -filter_complex_threads 1 $trimPart -i \"$escapedInPass1\" -vf \"$minimalSafeStabFilter\" -threads 2 -c:v libx264 -preset ultrafast -crf 17 -g 15 -bf 0 -pix_fmt yuv420p -x264-params rc-lookahead=4:sync-lookahead=0 -an -sn -dn \"$escapedStabTmp\""
+                        .replace(Regex("\\s+"), " ").trim()
+                    stabRes = executeFfmpegBlocking(job, stabSafeCmd, pctMin = pass1MaxPct, pctMax = 68, passLabel = "Stage 2/3", isStabTransform = true)
+                }
                 try { trfFile.delete() } catch (_: Throwable) {}
                 if (isJobCancelledDirect(job.id) || queuePaused.get()) {
                     try { stabTmp.delete() } catch (_: Throwable) {}
@@ -822,7 +874,7 @@ class ConversionForegroundService : Service() {
                 }
                 if (!stabRes.first || !stabTmp.exists() || stabTmp.length() < 4096L) {
                     try { stabTmp.delete() } catch (_: Throwable) {}
-                    return Pair(false, "Video Stabilization Stage 2 failed: ${stabRes.second.takeLast(180)}")
+                    return Pair(false, "Video Stabilization Stage 2 failed: ${stabRes.second.takeLast(240)}")
                 }
                 try { FFmpegKitConfig.clearSessions() } catch (_: Throwable) {}
                 try { System.gc() } catch (_: Throwable) {}
@@ -866,6 +918,7 @@ class ConversionForegroundService : Service() {
                 updateActiveNotification(68, false, "Stage 3/3 · Color & final encode...")
             } else {
                 vidStabTransformFilter = builtStabFilter
+                vidStabSafeFallbackFilter = minimalSafeStabFilter
                 updateActiveNotification(45, false, "Pass 2/2 · Stabilizing & encoding...")
             }
         }
@@ -1179,7 +1232,7 @@ class ConversionForegroundService : Service() {
         val hasLut3d = normalizedArgs.contains("lut3d=")
         val isStabPipeline = isTwoPassStab || decoupledStabUsed
         if (isVideoReencode && (is4KVideo || isStabPipeline)) {
-            val safeFilterThreads = if (isTwoPassStab) 1 else 2
+            val safeFilterThreads = 2
             if (!normalizedArgs.contains("-filter_threads")) {
                 normalizedArgs = normalizedArgs.replaceFirst(" -i ", " -filter_threads $safeFilterThreads -filter_complex_threads $safeFilterThreads -i ")
             }
@@ -1198,6 +1251,18 @@ class ConversionForegroundService : Service() {
                 }
             } else if (normalizedArgs.contains("-c:v ")) {
                 normalizedArgs = normalizedArgs.replaceFirst("-c:v ", "-threads $safeThreads -c:v ")
+            }
+            // On ALL 4K software-decoded videos (HEVC, AV1/dav1d, VP9, H.264, ProRes), strictly cap pre-input decoder
+            // threads to 2 so the decoder doesn't allocate 8-16 giant 4K frame buffers alongside the encoder/filters
+            if (is4KVideo && !useHwDecode && normalizedArgs.contains(" -i ")) {
+                val preInPart = normalizedArgs.substringBefore(" -i ")
+                val postInPart = normalizedArgs.substringAfter(" -i ")
+                val cappedPreIn = if (Regex("(?<!\\S)-threads\\s+\\d+").containsMatchIn(preInPart)) {
+                    Regex("(?<!\\S)-threads\\s+\\d+").replace(preInPart, "-threads 2")
+                } else {
+                    "$preInPart -threads 2"
+                }
+                normalizedArgs = "$cappedPreIn -i $postInPart".replace(Regex("\\s+"), " ").trim()
             }
             if (!normalizedArgs.contains("-max_muxing_queue_size") && normalizedArgs.contains("-c:v ")) {
                 normalizedArgs = normalizedArgs.replaceFirst("-c:v ", "-max_muxing_queue_size 1024 -c:v ")
@@ -1360,29 +1425,49 @@ class ConversionForegroundService : Service() {
             .replace("-deadline realtime", "-deadline good -cpu-used 5 -row-mt 1")
 
         if (safeArgs.contains("libsvtav1")) {
-            // SVT-AV1 requires numeric presets (0-13), not x264 string names, and does not support yuv422p or -tune
+            // SVT-AV1 requires numeric presets (0-13), not x264 string names, and rejects yuv422p / -tune / -profile:v / -refs / -bf
             safeArgs = safeArgs
                 .replace(Regex("-preset\\s+(ultrafast|superfast|veryfast)"), "-preset 9")
                 .replace(Regex("-preset\\s+(faster|fast)"), "-preset 8")
-                .replace(Regex("-preset\\s+medium"), "-preset 6")
-                .replace(Regex("-preset\\s+(slow|slower|veryslow)"), "-preset 5")
+                .replace(Regex("-preset\\s+medium"), if (is4KVideo) "-preset 8" else "-preset 6")
+                .replace(Regex("-preset\\s+(slow|slower|veryslow)"), if (is4KVideo) "-preset 7" else "-preset 5")
                 .replace(Regex("-tune\\s+\\S+"), "")
+                .replace(Regex("-profile:v\\s+\\S+"), "")
+                .replace(Regex("-level:v\\s+\\S+"), "")
+                .replace(Regex("-refs\\s+\\d+"), "")
+                .replace(Regex("-bf\\s+\\d+"), "")
                 .replace("yuv422p", "yuv420p")
+            // Bound SVT-AV1 lookahead & logical processors (lp) so 4K/stabilized AV1 never OOMs or stalls on Android
+            val svtLp = minOf(if (is4KVideo) 3 else 4, maxOf(2, cpuCoresAvail / 2))
+            val svtLookahead = if (is4KVideo || isStabPipeline) 8 else 16
+            val svtExtra = "lp=$svtLp:lookahead=$svtLookahead:fast-decode=1"
+            if (!safeArgs.contains("-svtav1-params")) {
+                safeArgs = safeArgs.replaceFirst("libsvtav1", "libsvtav1 -svtav1-params $svtExtra")
+            } else if (!safeArgs.contains("lookahead=")) {
+                safeArgs = safeArgs.replaceFirst(Regex("-svtav1-params\\s+(\\S+)"), "-svtav1-params \$1:$svtExtra")
+            }
+            safeArgs = safeArgs.replace(Regex("\\s+"), " ").trim()
         }
         if (safeArgs.contains("libvpx-vp9")) {
             // VP9 uses -b:v 0 ONLY in CRF/CQ mode; in CBR/VBR bitrate mode preserve user's -b:v!
             val vp9HasExplicitBitrate = Regex("(?<!\\S)-b:v\\s+(?!0\\b)\\S+").containsMatchIn(safeArgs)
-            val vp9PresetRepl = if (vp9HasExplicitBitrate) "-deadline good -cpu-used 5 -row-mt 1" else "-b:v 0 -deadline good -cpu-used 5 -row-mt 1"
+            val vp9Tiles = if (is4KVideo) " -tile-columns 2 -lag-in-frames 8" else " -tile-columns 1 -lag-in-frames 12"
+            val vp9PresetRepl = (if (vp9HasExplicitBitrate) "-deadline good -cpu-used 5 -row-mt 1" else "-b:v 0 -deadline good -cpu-used 5 -row-mt 1") + vp9Tiles
             safeArgs = safeArgs
                 .replace(Regex("-preset\\s+\\S+"), vp9PresetRepl)
                 .replace(Regex("-tune\\s+\\S+"), "")
+                .replace(Regex("-refs\\s+\\d+"), "")
+                .replace(Regex("-bf\\s+\\d+"), "")
                 .replace("yuv422p", "yuv420p")
             if (!vp9HasExplicitBitrate && !safeArgs.contains("-b:v 0")) {
-                safeArgs = safeArgs.replace("libvpx-vp9", "libvpx-vp9 -b:v 0 -deadline good -cpu-used 5 -row-mt 1")
+                safeArgs = safeArgs.replace("libvpx-vp9", "libvpx-vp9 -b:v 0 -deadline good -cpu-used 5 -row-mt 1$vp9Tiles")
+            } else if (!safeArgs.contains("-lag-in-frames")) {
+                safeArgs = safeArgs.replace("libvpx-vp9", "libvpx-vp9$vp9Tiles")
             }
             if (safeArgs.contains("yuv420p10le") && !safeArgs.contains("-profile:v")) {
                 safeArgs = safeArgs.replace("libvpx-vp9", "libvpx-vp9 -profile:v 2")
             }
+            safeArgs = safeArgs.replace(Regex("\\s+"), " ").trim()
         }
         if (safeArgs.contains("libopus") && (job.outputPath.endsWith(".mp4", ignoreCase = true) || job.outputPath.endsWith(".mov", ignoreCase = true)) && !safeArgs.contains("-strict -2")) {
             safeArgs = safeArgs.replace("-c:a libopus", "-strict -2 -c:a libopus")
@@ -1487,39 +1572,80 @@ class ConversionForegroundService : Service() {
         }
 
         val hardenedArgs = if (safeArgs.contains("-nostdin")) safeArgs else "-nostdin $safeArgs"
-        val firstRes = executeFfmpegBlocking(job, hardenedArgs, pctMin = encodePctMin, pctMax = 99, passLabel = encodePassLabel)
+        val firstZeroTimeout = when {
+            isTwoPassStab -> 45_000L
+            safeArgs.contains("libsvtav1") -> 60_000L
+            else -> 0L
+        }
+        val firstRes = executeFfmpegBlocking(job, hardenedArgs, pctMin = encodePctMin, pctMax = 99, passLabel = encodePassLabel, isStabTransform = isTwoPassStab, zeroFrameTimeoutMs = firstZeroTimeout)
         if (firstRes.first) return firstRes
 
-        // Automatic fallback if libsvtav1 is missing/unsupported -> try libaom-av1 (clean flags), then av1_mediacodec
-        if (safeArgs.contains("libsvtav1")) {
+        var usedSafeStabFallback = false
+        // Tier-2 automatic safe-mode retry if Pass 2/2 vidstabtransform stalled or failed
+        if (isTwoPassStab && !isJobCancelledDirect(job.id) && !queuePaused.get() && !vidStabTransformFilter.isNullOrBlank() && !vidStabSafeFallbackFilter.isNullOrBlank() && hardenedArgs.contains(vidStabTransformFilter!!)) {
+            usedSafeStabFallback = true
             try { File(job.outputPath).delete() } catch (_: Throwable) {}
-            val aomHasCrf = Regex("-crf\\s+\\d+").containsMatchIn(safeArgs)
-            val aomHasBv = Regex("(?<!\\S)-b:v\\s+\\S+").containsMatchIn(safeArgs)
-            var aomArgs = safeArgs
+            try { FFmpegKitConfig.clearSessions() } catch (_: Throwable) {}
+            try { System.gc() } catch (_: Throwable) {}
+            delay(300L)
+            activePipelineMode = "Pass 2/2 · Safe Stabilization Retry"
+            jobPipelineModes[job.id] = activePipelineMode
+            updateActiveNotification(maxOf(1, encodePctMin), true, "Pass 2/2 · Retrying safe stabilization...")
+            emitEvent("job_progress", job.id, maxOf(1, encodePctMin), 0f, "Pass 2/2 · Retrying safe stabilization...")
+            var safeStabPass2Args = hardenedArgs
+                .replace(vidStabTransformFilter!!, vidStabSafeFallbackFilter!!)
+                .replace(Regex("-filter_threads\\s+\\d+"), "-filter_threads 1")
+                .replace(Regex("-filter_complex_threads\\s+\\d+"), "-filter_complex_threads 1")
+                .replace(Regex("(?<!\\S)-threads\\s+\\d+"), "-threads 2")
+            val retryRes = executeFfmpegBlocking(job, safeStabPass2Args, pctMin = encodePctMin, pctMax = 99, passLabel = encodePassLabel, isStabTransform = true)
+            if (retryRes.first) return retryRes
+        }
+
+        // Automatic fallback if libsvtav1 is missing/unsupported/stalled -> try libaom-av1 (4K-safe tiles & lag), then av1_mediacodec
+        if (safeArgs.contains("libsvtav1")) {
+            val av1BaseArgs = if (usedSafeStabFallback && !vidStabTransformFilter.isNullOrBlank() && !vidStabSafeFallbackFilter.isNullOrBlank()) {
+                safeArgs.replace(vidStabTransformFilter!!, vidStabSafeFallbackFilter!!)
+            } else safeArgs
+            try { File(job.outputPath).delete() } catch (_: Throwable) {}
+            val aomHasCrf = Regex("-crf\\s+\\d+").containsMatchIn(av1BaseArgs)
+            val aomHasBv = Regex("(?<!\\S)-b:v\\s+\\S+").containsMatchIn(av1BaseArgs)
+            val aomTiles = if (is4KVideo) "-tiles 2x2 -lag-in-frames 8" else "-tiles 2x1 -lag-in-frames 12"
+            var aomArgs = av1BaseArgs
                 .replace("libsvtav1", "libaom-av1")
                 .replace(Regex("-svtav1-params\\s+\\S+"), "")
-                .replace(Regex("-preset\\s+\\S+"), "-cpu-used 8 -row-mt 1")
+                .replace(Regex("-preset\\s+\\S+"), "-cpu-used 8 -row-mt 1 $aomTiles")
+                .replace(Regex("-profile:v\\s+\\S+"), "")
+                .replace(Regex("-level:v\\s+\\S+"), "")
+                .replace(Regex("-refs\\s+\\d+"), "")
                 .replace(Regex("-bf\\s+\\d+"), "")
                 .replace(Regex("-maxrate\\s+\\S+"), "")
                 .replace(Regex("-bufsize\\s+\\S+"), "")
             if (aomHasCrf && !aomHasBv) {
                 aomArgs = aomArgs.replace("libaom-av1", "libaom-av1 -b:v 0")
             }
+            if (!aomArgs.contains("-lag-in-frames")) {
+                aomArgs = aomArgs.replace("libaom-av1", "libaom-av1 -cpu-used 8 -row-mt 1 $aomTiles")
+            }
             aomArgs = aomArgs.replace(Regex("\\s+"), " ").trim()
-            val aomRes = executeFfmpegBlocking(job, aomArgs, pctMin = encodePctMin, pctMax = 99, passLabel = encodePassLabel)
+            val aomRes = executeFfmpegBlocking(job, aomArgs, pctMin = encodePctMin, pctMax = 99, passLabel = encodePassLabel, isStabTransform = isTwoPassStab, zeroFrameTimeoutMs = 60_000L)
             if (aomRes.first) return aomRes
 
             try { File(job.outputPath).delete() } catch (_: Throwable) {}
             val av1MaxDim = maxOf(srcWidth, srcHeight)
             val av1HwBr = if (av1MaxDim >= 2500) "36M" else if (av1MaxDim in 1..1300) "10M" else "18M"
-            val mcArgs = safeArgs
+            val mcArgs = av1BaseArgs
                 .replace("libsvtav1", "av1_mediacodec -bitrate_mode vbr")
                 .replace(Regex("-svtav1-params\\s+\\S+"), "")
                 .replace(Regex("-crf\\s+\\d+"), "-b:v $av1HwBr")
                 .replace(Regex("-preset\\s+\\S+"), "")
+                .replace(Regex("-tune\\s+\\S+"), "")
+                .replace(Regex("-profile:v\\s+\\S+"), "")
+                .replace(Regex("-level:v\\s+\\S+"), "")
+                .replace(Regex("-refs\\s+\\d+"), "")
                 .replace(Regex("-bf\\s+\\d+"), "")
                 .replace(Regex("-maxrate\\s+\\S+"), "")
                 .replace(Regex("-bufsize\\s+\\S+"), "")
+                .replace("-pix_fmt yuv420p10le", "-pix_fmt p010le")
                 .replace("-pix_fmt yuv420p", "-pix_fmt nv12")
                 .replace(Regex("\\s+"), " ")
                 .trim()
@@ -1559,7 +1685,9 @@ class ConversionForegroundService : Service() {
         pctMin: Int = 0,
         pctMax: Int = 99,
         passLabel: String = "",
-        isHwAttempt: Boolean = false
+        isHwAttempt: Boolean = false,
+        isStabTransform: Boolean = false,
+        zeroFrameTimeoutMs: Long = 0L
     ): Pair<Boolean, String> = suspendCancellableCoroutine { cont ->
         activeFfmpegCont = cont
         val realDurationMs = resolveRealDurationMs(job.inputPath, job.durationMs)
@@ -1588,6 +1716,7 @@ class ConversionForegroundService : Service() {
         val stalledUiReported = java.util.concurrent.atomic.AtomicBoolean(false)
         val watchdogTimedOut = java.util.concurrent.atomic.AtomicBoolean(false)
         var watchdogJob: kotlinx.coroutines.Job? = null
+        val liveLogRing = java.util.concurrent.ConcurrentLinkedDeque<String>()
 
         try {
             outFileRef.parentFile?.mkdirs()
@@ -1599,10 +1728,12 @@ class ConversionForegroundService : Service() {
                     val rc = session.returnCode
                     val ok = ReturnCode.isSuccess(rc)
                     val rawLogs = try { session.allLogsAsString?.trim().orEmpty() } catch (_: Throwable) { "" }
+                    val ringLogs = try { liveLogRing.joinToString("\n").trim() } catch (_: Throwable) { "" }
                     val rawStack = try { session.failStackTrace?.trim().orEmpty() } catch (_: Throwable) { "" }
                     val err = if (ok || ReturnCode.isCancel(rc)) "" else {
                         (when {
                             rawLogs.isNotBlank() -> rawLogs
+                            ringLogs.isNotBlank() -> ringLogs
                             rawStack.isNotBlank() -> rawStack
                             else -> "FFmpeg failed (code $rc)"
                         }).takeLast(800)
@@ -1610,7 +1741,15 @@ class ConversionForegroundService : Service() {
                     if (activeFfmpegCont === cont) activeFfmpegCont = null
                     if (cont.isActive) cont.resumeWith(Result.success(Pair(ok, err)))
                 },
-                { _ -> },
+                { log ->
+                    try {
+                        val msg = log?.message?.trim().orEmpty()
+                        if (msg.isNotBlank()) {
+                            liveLogRing.addLast(msg)
+                            while (liveLogRing.size > 30) liveLogRing.pollFirst()
+                        }
+                    } catch (_: Throwable) {}
+                },
                 { stats ->
                     try {
                         val timeMs = stats.time.toLong().coerceAtLeast(0L)
@@ -1744,14 +1883,17 @@ class ConversionForegroundService : Service() {
                             } catch (_: Throwable) {}
                         }
                     }
-                    if (silentMs >= hardTimeoutMs) {
+                    val effZeroTimeout = if (zeroFrameTimeoutMs > 0L) zeroFrameTimeoutMs else if (isStabTransform) 45_000L else 0L
+                    val zeroFrameStalled = effZeroTimeout > 0L && lastFrameRef.get() <= 0L && lastTimeMsRef.get() <= 0L && silentMs >= effZeroTimeout
+                    if (silentMs >= hardTimeoutMs || zeroFrameStalled) {
                         if (watchdogTimedOut.compareAndSet(false, true)) {
                             try { FFmpegKit.cancel(sess.sessionId) } catch (_: Throwable) {}
                             try { delay(750L) } catch (_: Throwable) {}
-                            val reason = if (isHwAttempt) {
-                                "Hardware pipeline stalled (no progress for 18s) — switching to Software CPU"
-                            } else {
-                                "Conversion stalled with no progress for 5 minutes"
+                            val tailLog = try { liveLogRing.takeLast(6).joinToString(" | ").takeLast(240) } catch (_: Throwable) { "" }
+                            val reason = when {
+                                isHwAttempt -> "Hardware pipeline stalled (no progress for 18s) — switching to Software CPU"
+                                zeroFrameStalled -> "Engine stalled at 0 frames for ${effZeroTimeout / 1000L}s" + (if (tailLog.isNotBlank()) " ($tailLog)" else "")
+                                else -> "Conversion stalled with no progress for 5 minutes" + (if (tailLog.isNotBlank()) " ($tailLog)" else "")
                             }
                             if (cont.isActive) cont.resumeWith(Result.success(Pair(false, reason)))
                         }

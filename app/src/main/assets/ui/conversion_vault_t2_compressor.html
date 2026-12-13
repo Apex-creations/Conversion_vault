@@ -171,7 +171,7 @@
         <div class="cmd-wrap"><div class="cmd-box" id="cmd-box"></div></div>
         <div style="display:flex; gap:8px;">
           <button type="button" id="btn-copy" class="btn-sm" style="flex:1;">Copy Command</button>
-          <button type="button" id="btn-sh" class="btn-sm" style="flex:1;">Export .sh</button>
+          <button type="button" id="btn-sh" class="btn-sm" style="flex:1;">Save .txt / .sh</button>
         </div>
       </section>
 
@@ -333,7 +333,7 @@
       if (state.destMode === 'custom' && state.customDestDir) {
         return state.customDestDir.replace(/\/$/, '');
       }
-      return getVaultRoot() + '/Target_Compressor';
+      return getVaultRoot() + '/06_Target_Compressor';
     }
 
     function getOutputFileName() {
@@ -785,33 +785,23 @@
       }
     });
 
-    document.getElementById('btn-copy').addEventListener('click', () => {
+    function openCompTermCmdSheet() {
       if (!state.loaded || !state.lastTermuxCmd) { showToast('Pick a file first'); return; }
-      if (window.VaultBridge && window.VaultBridge.copyText) {
+      const base = (getOutputFileName().replace(/\.[^.]+$/, '') || 'target_compress');
+      if (window.VaultBridge && typeof window.VaultBridge.openTerminalCommandSheet === 'function') {
+        window.VaultBridge.openTerminalCommandSheet({
+          command: state.lastTermuxCmd,
+          defaultName: base,
+          scriptBuilder: () => (window.VaultBridge && window.VaultBridge.buildTermuxScript)
+            ? window.VaultBridge.buildTermuxScript(state.lastTermuxCmd, { label: state.fname })
+            : ('#!/data/data/com.termux/files/usr/bin/bash\nset -e\n' + state.lastTermuxCmd + '\n')
+        });
+      } else if (window.VaultBridge && window.VaultBridge.copyText) {
         window.VaultBridge.copyText(state.lastTermuxCmd, 'Copied FFmpeg command ✓');
-      } else if (window.AndroidBridge && typeof window.AndroidBridge.copyToClipboard === 'function') {
-        window.AndroidBridge.copyToClipboard(state.lastTermuxCmd);
-        showToast('Copied FFmpeg command ✓');
-      } else if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(state.lastTermuxCmd).then(() => showToast('Copied FFmpeg command ✓')).catch(() => {});
-      } else {
-        showToast('Copied FFmpeg command ✓');
       }
-    });
-
-    document.getElementById('btn-sh').addEventListener('click', () => {
-      if (!state.loaded || !state.lastTermuxCmd) { showToast('Pick a file first'); return; }
-      const body = (window.VaultBridge && window.VaultBridge.buildTermuxScript)
-        ? window.VaultBridge.buildTermuxScript(state.lastTermuxCmd, { label: state.fname })
-        : ('#!/data/data/com.termux/files/usr/bin/bash\nset -e\n' + state.lastTermuxCmd + '\n');
-      const base = (getOutputFileName().replace(/\.[^.]+$/, '') || 'target_compress') + '.sh';
-      if (window.AndroidBridge && typeof window.AndroidBridge.exportShellScript === 'function') {
-        const r = JSON.parse(window.AndroidBridge.exportShellScript(base, body) || '{}');
-        showToast(r.ok ? ('Saved → ' + (r.path || 'SH_Scripts/')) : ('Export failed: ' + (r.error || 'Error')));
-      } else {
-        showToast('Saved to /SH_Scripts/' + base);
-      }
-    });
+    }
+    document.getElementById('btn-copy').addEventListener('click', openCompTermCmdSheet);
+    document.getElementById('btn-sh').addEventListener('click', openCompTermCmdSheet);
 
     document.getElementById('btn-fm').addEventListener('click', (e) => {
       e.preventDefault();

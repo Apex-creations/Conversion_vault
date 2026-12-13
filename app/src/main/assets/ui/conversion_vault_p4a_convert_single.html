@@ -474,8 +474,8 @@
             <span>Include Directory Paths</span>
           </label>
           <div class="cmd-btn-group">
-            <button type="button" id="btn-copy-cmd" class="btn-cmd-act">Copy Command</button>
-            <button type="button" id="btn-export-sh" class="btn-cmd-act">Export .sh</button>
+            <button type="button" id="btn-copy-cmd" class="btn-cmd-act">Copy / Text</button>
+            <button type="button" id="btn-export-sh" class="btn-cmd-act">Save .txt / .sh</button>
           </div>
         </div>
         <div class="console-body" id="console-body"></div>
@@ -934,6 +934,8 @@
           engSub.textContent = 'FILE COMPRESSION';
         } else if (isRecJob) {
           engSub.textContent = 'FILE RECOVERY';
+        } else if (modStr === 'Color_Lab') {
+          engSub.textContent = 'COLOR LAB EXPORT';
         } else {
           engSub.textContent = 'SINGLE FILE PROCESSING';
         }
@@ -1009,11 +1011,12 @@
           const jidKey = String(j.id || activeJobId || 'single');
           if (!jobRunStartMap[jidKey]) jobRunStartMap[jidKey] = Date.now();
           const runElap = Math.max(1, Math.floor((Date.now() - jobRunStartMap[jidKey]) / 1000));
+          const _cachedPmEta = (window.__cvLivePipelineMode && window.__cvLivePipelineMode[j.id]) || '';
           etaEl.textContent = computeStableEta(jidKey, pct, runElap, {
             timeMs: liveMsCur,
             durationMs: Number(j.durationMs) || 0,
             speedStr: j.speed || '',
-            pipelineMode: j.pipelineMode || ''
+            pipelineMode: j.pipelineMode || _cachedPmEta
           });
         }
       }
@@ -1037,8 +1040,8 @@
           pipeEl.style.color = 'var(--gold-text)';
           pipeEl.style.borderColor = 'rgba(252,209,22,0.45)';
           pipeEl.style.background = 'rgba(252,209,22,0.12)';
-        } else if (j.pipelineMode) {
-          const pm = String(j.pipelineMode);
+        } else if (j.pipelineMode || (window.__cvLivePipelineMode && window.__cvLivePipelineMode[j.id])) {
+          const pm = String(j.pipelineMode || (window.__cvLivePipelineMode && window.__cvLivePipelineMode[j.id]) || '');
           const isHw = pm.includes('HW') || pm.includes('Hardware');
           pipeEl.textContent = (isHw ? '⚡ ' : '') + pm;
           pipeEl.style.color = isHw ? 'var(--emerald)' : '#38bdf8';
@@ -1086,7 +1089,7 @@
 
       const brEl = document.getElementById('tele-br');
       if (brEl) {
-        const _pm = String(j.pipelineMode || '');
+        const _pm = String(j.pipelineMode || (window.__cvLivePipelineMode && window.__cvLivePipelineMode[j.id]) || '');
         if (j.commandArgs && j.commandArgs.startsWith('NATIVE_PHOTO:')) brEl.textContent = 'Native (Skia)';
         else if (_pm.includes('Hardware') && _pm.includes('Software')) brEl.textContent = 'Hybrid HW/SW · ' + thLbl;
         else if (_pm.includes('Hardware')) brEl.textContent = 'Hardware · ' + thLbl;
@@ -1110,7 +1113,8 @@
 
       const szEl = document.getElementById('tele-size');
       if (szEl) {
-        const isPass1Now = String(j.pipelineMode || '').includes('Pass 1/2');
+        const _pmSz = String(j.pipelineMode || (window.__cvLivePipelineMode && window.__cvLivePipelineMode[j.id]) || '');
+        const isPass1Now = _pmSz.includes('Pass 1/2') || _pmSz.includes('Stage 1/3') || _pmSz.includes('Stage 2/3');
         const liveOutB = (window.__cvLiveOutBytes && window.__cvLiveOutBytes[j.id]) || 0;
         const effOutB = Math.max(Number(j.outputSizeBytes) || 0, liveOutB);
         if (st === 'RUNNING' && isPass1Now && effOutB <= 0) {
@@ -1255,6 +1259,10 @@
         const qBox = document.getElementById('queue-wait-banner');
         if (qBox) qBox.classList.add('hidden');
         document.querySelectorAll('.pit-top, .master-track, .batch-track').forEach(el => el.classList.remove('is-queued-shadow'));
+        if (ev.pipelineMode && activeJobId) {
+          window.__cvLivePipelineMode = window.__cvLivePipelineMode || {};
+          window.__cvLivePipelineMode[activeJobId] = String(ev.pipelineMode);
+        }
         const pipeEl = document.getElementById('live-pipeline-badge');
         if (pipeEl && ev.pipelineMode) {
           const pm = String(ev.pipelineMode);
@@ -1336,25 +1344,27 @@
       if (ico && body) ico.textContent = body.classList.contains('hidden') ? '▾' : '▴';
     });
 
-    document.getElementById('btn-copy-cmd')?.addEventListener('click', () => {
+    function openSingleTermCmdSheet() {
       if (!lastJob) { showToast('No active job yet'); return; }
       const cmd = (window.VaultBridge && window.VaultBridge.buildTermuxCommand)
         ? window.VaultBridge.buildTermuxCommand(lastJob)
         : ('ffmpeg ' + String(lastJob.commandArgs || ''));
       if (!cmd) { showToast('No command available'); return; }
-      if (window.VaultBridge && window.VaultBridge.copyText) window.VaultBridge.copyText(cmd, 'Copied FFmpeg command ✓');
-      else showToast('Copied FFmpeg command ✓');
-    });
-
-    document.getElementById('btn-export-sh')?.addEventListener('click', () => {
-      if (!lastJob || !window.AndroidBridge || !window.AndroidBridge.exportShellScript) return;
-      const base = (lastJob.outputPath || 'vault_job').split('/').pop();
-      const scriptBody = (window.VaultBridge && window.VaultBridge.buildTermuxScript)
-        ? window.VaultBridge.buildTermuxScript(lastJob)
-        : ('#!/data/data/com.termux/files/usr/bin/bash\nset -e\nffmpeg ' + String(lastJob.commandArgs || '') + '\n');
-      const res = JSON.parse(window.AndroidBridge.exportShellScript(base, scriptBody) || '{}');
-      showToast(res.ok ? ('Saved: ' + (res.path || 'SH_Scripts')) : ('Export failed: ' + (res.error || 'Error')));
-    });
+      const base = ((lastJob.outputPath || lastJob.inputPath || 'vault_job').split('/').pop() || 'vault_job').replace(/\.[^/.]+$/, '');
+      if (window.VaultBridge && typeof window.VaultBridge.openTerminalCommandSheet === 'function') {
+        window.VaultBridge.openTerminalCommandSheet({
+          command: cmd,
+          defaultName: base,
+          scriptBuilder: () => (window.VaultBridge && window.VaultBridge.buildTermuxScript)
+            ? window.VaultBridge.buildTermuxScript(lastJob)
+            : ('#!/data/data/com.termux/files/usr/bin/bash\nset -e\n' + cmd + '\n')
+        });
+      } else if (window.VaultBridge && window.VaultBridge.copyText) {
+        window.VaultBridge.copyText(cmd, 'Copied FFmpeg command ✓');
+      }
+    }
+    document.getElementById('btn-copy-cmd')?.addEventListener('click', openSingleTermCmdSheet);
+    document.getElementById('btn-export-sh')?.addEventListener('click', openSingleTermCmdSheet);
 
     document.getElementById('btn-pause')?.addEventListener('click', () => {
       if (window.VaultBridge) window.VaultBridge.navigateTo('conversion_vault_p5_queue_history.html');

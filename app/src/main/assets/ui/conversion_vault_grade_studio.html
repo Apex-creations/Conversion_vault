@@ -4166,7 +4166,7 @@
               haptic('confirm'); refreshLutList(); closeExportModal();
               if (alsoExportToStorage && typeof window.AndroidBridge.exportGradeToStorage === 'function') {
                 const er = JSON.parse(window.AndroidBridge.exportGradeToStorage(res.id, 'cube') || '{}');
-                toast(er && er.ok ? ('Saved + Exported LUTs/' + er.name + ' (Color Only) ✓') : ('Saved .cube (Color Only) ✓'));
+                toast(er && er.ok ? ('Saved + Exported 09_Color_LUTs_and_Grades/' + er.name + ' (Color Only) ✓') : ('Saved .cube (Color Only) ✓'));
               } else {
                 toast('Saved "' + res.name + '" (.cube · Color Only) ✓');
               }
@@ -4195,6 +4195,7 @@
                     gradeName: res.name || cleanName,
                     file: fileObj
                   }));
+                  localStorage.setItem('cv_single_source_module', 'Color_Lab');
                   localStorage.setItem('cv_grade_studio_resume', JSON.stringify({
                     file: fileObj,
                     frameMs: frameMs,
@@ -4216,7 +4217,7 @@
               refreshLutList(); closeExportModal();
               if (alsoExportToStorage && typeof window.AndroidBridge.exportGradeToStorage === 'function') {
                 const er = JSON.parse(window.AndroidBridge.exportGradeToStorage(res.id, 'cvgrade') || '{}');
-                toast(er && er.ok ? ('Saved + Exported LUTs/' + er.name + ' ✓') : ('Saved .cvgrade ✓'));
+                toast(er && er.ok ? ('Saved + Exported 09_Color_LUTs_and_Grades/' + er.name + ' ✓') : ('Saved .cvgrade ✓'));
               } else {
                 toast('Saved "' + res.name + '" (.cvgrade · Color + FX) ✓');
               }
