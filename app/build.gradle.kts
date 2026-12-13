@@ -12,11 +12,51 @@ android {
         applicationId = "com.conversionvault.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 357
-        versionName = "2.3.37"
+        versionCode = 360
+        versionName = "2.4.0"
+    }
 
-        ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+    buildFeatures {
+        buildConfig = true
+    }
+
+    flavorDimensions += "tier"
+    productFlavors {
+        create("universalSmart") {
+            dimension = "tier"
+            minSdk = 26
+            ndk {
+                abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            }
+            buildConfigField("String", "VAULT_PERF_TIER", "\"universal\"")
+            buildConfigField("String", "VAULT_FLAVOR_LABEL", "\"Universal Smart\"")
+        }
+        create("flagshipArm64") {
+            dimension = "tier"
+            minSdk = 34
+            ndk {
+                abiFilters += listOf("arm64-v8a")
+            }
+            buildConfigField("String", "VAULT_PERF_TIER", "\"flagship\"")
+            buildConfigField("String", "VAULT_FLAVOR_LABEL", "\"Flagship ARM64 (A14+ MaxPerf)\"")
+        }
+        create("standardArm64") {
+            dimension = "tier"
+            minSdk = 26
+            ndk {
+                abiFilters += listOf("arm64-v8a")
+            }
+            buildConfigField("String", "VAULT_PERF_TIER", "\"standard\"")
+            buildConfigField("String", "VAULT_FLAVOR_LABEL", "\"Standard ARM64 (A8+)\"")
+        }
+        create("legacyArmV7") {
+            dimension = "tier"
+            minSdk = 26
+            ndk {
+                abiFilters += listOf("armeabi-v7a")
+            }
+            buildConfigField("String", "VAULT_PERF_TIER", "\"legacy\"")
+            buildConfigField("String", "VAULT_FLAVOR_LABEL", "\"Legacy ARMv7 (32-bit)\"")
         }
     }
 
@@ -83,7 +123,7 @@ dependencies {
     implementation("androidx.room:room-ktx:$roomVersion")
     ksp("androidx.room:room-compiler:$roomVersion")
 
-    // FFmpegKit 6.1.4 GPL with 16 KB page-size support for Android 15+
+    // FFmpegKit Full-GPL with 16 KB page-size support for Android 15+
     implementation("dev.ffmpegkit-maintained:ffmpeg-kit-full-gpl:8.1.9")
     implementation("com.arthenica:smart-exception-java:0.2.1")
     implementation("com.arthenica:smart-exception-java9:0.2.1")

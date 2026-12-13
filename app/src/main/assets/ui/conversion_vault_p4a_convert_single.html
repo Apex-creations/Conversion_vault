@@ -540,6 +540,7 @@
     const jobRunStartMap = {};
 
     function computeStableEta(jobKey, pct, elapsedSec, meta) {
+      if (window.__cvOledActive) return '';
       const k = String(jobKey || 'single');
       const m = meta || {};
       const pm = String(m.pipelineMode || '');
@@ -662,6 +663,7 @@
       ov.classList.remove('hidden');
       try { if (window.AndroidBridge && window.AndroidBridge.setOledImmersive) window.AndroidBridge.setOledImmersive(true); } catch (_) {}
       window.__cvOledActive = true;
+      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
       if (oledBattCtrl) oledBattCtrl.start();
       if (oledShiftTimer) clearInterval(oledShiftTimer);
       const stepDrift = () => {
@@ -689,6 +691,10 @@
             window.__cvOledActive = false;
             try { pollJob(); } catch (_) {}
           },
+          onHoldCancel: () => {
+            window.__cvOledActive = true;
+            if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+          },
           onWake: () => closeOledFocus()
         });
       }
@@ -708,6 +714,7 @@
       if (oledShiftTimer) { clearInterval(oledShiftTimer); oledShiftTimer = null; }
       if (wasOpen) {
         try { pollJob(); } catch (_) {}
+        if (!pollTimer) pollTimer = setInterval(() => { if (!document.hidden && !window.__cvOledActive) pollJob(); }, 1000);
       }
     }
 
@@ -722,7 +729,7 @@
     window.onVaultSystemBack = function() {
       const ov = document.getElementById('oled-overlay');
       if (ov && !ov.classList.contains('hidden')) {
-        closeOledFocus();
+        // Locked during OLED Focus Mode (OELV): ignore Back, require 2.5s hold-to-wake
         return true;
       }
       return false;
@@ -895,6 +902,7 @@
     }
 
     function renderJobTelemetry(j) {
+      if (window.__cvOledActive) return;
       if (!j || !j.id) return;
       lastJob = j;
 

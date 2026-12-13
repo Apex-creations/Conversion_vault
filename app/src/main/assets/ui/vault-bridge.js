@@ -2179,6 +2179,11 @@
   }
 
   function closeTopmostVisibleDialog() {
+    // While OLED Focus Mode (OELV) is active, swallow Back completely (exit ONLY via 2.5s hold-to-wake)
+    const activeOled = document.querySelector('.oled-overlay:not(.hidden), .cv-oled-overlay:not(.hidden)');
+    if (activeOled || window.__cvOledActive) {
+      return true;
+    }
     const selectors = [
       '.info-pop-backdrop:not(.hidden)',
       '.modal-backdrop:not(.hidden)',
@@ -2186,18 +2191,12 @@
       '.vp-backdrop:not(.hidden)',
       '.help-backdrop:not(.hidden)',
       '.cm-modal-backdrop:not(.hidden)',
-      '.oled-overlay:not(.hidden)',
-      '.cv-oled-overlay:not(.hidden)',
       '[role="dialog"]:not(.hidden)'
     ];
     for (let i = 0; i < selectors.length; i++) {
       const els = Array.from(document.querySelectorAll(selectors[i]));
       if (els.length > 0) {
         const top = els[els.length - 1];
-        if (top.id === 'oled-overlay' || top.id === 'cv-tool-oled-overlay') {
-          window.__cvOledActive = false;
-          try { if (window.AndroidBridge && window.AndroidBridge.setOledImmersive) window.AndroidBridge.setOledImmersive(false); } catch (_) {}
-        }
         top.classList.add('hidden');
         return true;
       }
@@ -6658,13 +6657,17 @@
         let startY = 0;
         let preWoke = false;
 
-        function resetHold() {
+        function resetHold(completedWake) {
+          const wasPreWoke = preWoke;
           holding = false;
           preWoke = false;
           if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
           if (wakeWrapEl) wakeWrapEl.classList.remove('is-holding');
           if (fillEl) fillEl.style.width = '0%';
           if (txtEl) txtEl.textContent = idleText;
+          if (wasPreWoke && !completedWake && !overlayEl.classList.contains('hidden')) {
+            try { if (opts && typeof opts.onHoldCancel === 'function') opts.onHoldCancel(); } catch (_) {}
+          }
         }
 
         function tick() {
@@ -6681,7 +6684,7 @@
             txtEl.textContent = 'Hold to wake · ' + rem + 's';
           }
           if (elapsed >= holdMs) {
-            resetHold();
+            resetHold(true);
             window.__cvOledJustClosedAt = Date.now();
             try { if (hasBridge && typeof window.AndroidBridge.haptic === 'function') window.AndroidBridge.haptic('light'); } catch (_) {}
             try { if (opts && typeof opts.onWake === 'function') opts.onWake(); } catch (_) {}

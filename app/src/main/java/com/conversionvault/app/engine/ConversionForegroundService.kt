@@ -25,6 +25,7 @@ import com.arthenica.ffmpegkit.FFprobeKit
 import com.conversionvault.app.hardware.HardwareProfiler
 import com.arthenica.ffmpegkit.FFmpegSession
 import com.arthenica.ffmpegkit.ReturnCode
+import com.conversionvault.app.BuildConfig
 import com.conversionvault.app.MainActivity
 import com.conversionvault.app.data.JobEntity
 import com.conversionvault.app.data.VaultDatabase
@@ -774,19 +775,16 @@ class ConversionForegroundService : Service() {
             val useDecoupledStab = ffmpegArgs.contains("lut3d=")
             val pass1MaxPct = if (useDecoupledStab) 35 else 45
 
-            // Cap Pass 1 decoder threads tightly on 4K (10-bit HEVC frame-threads eat ~25 MB each)
-            val pass1Threads = if (is4KStab) 2 else minOf(4, maxOf(2, cpuCoresAvail / 2))
-            var safeDetectOpts = stabDetectOpts
-            if (is4KStab) {
-                safeDetectOpts = Regex("stepsize=(\\d+)").replace(safeDetectOpts) { m ->
-                    val v = m.groupValues[1].toIntOrNull() ?: 6
-                    "stepsize=${maxOf(12, v)}"
-                }
-                safeDetectOpts = Regex("accuracy=(\\d+)").replace(safeDetectOpts) { m ->
-                    val v = m.groupValues[1].toIntOrNull() ?: 15
-                    "accuracy=${minOf(12, v)}"
-                }
+            val effPerfTier = resolveEffectivePerfTier()
+            val flagshipCool = (effPerfTier == "flagship") && !isThermalThrottled()
+            val pass1Threads = when {
+                flagshipCool -> minOf(6, maxOf(4, cpuCoresAvail - 2))
+                effPerfTier == "legacy" -> 2
+                is4KStab -> 2
+                else -> minOf(4, maxOf(2, cpuCoresAvail / 2))
             }
+            // Respect user's exact accuracy & stepsize on all resolutions including 4K
+            val safeDetectOpts = stabDetectOpts
 
             activePipelineMode = if (useDecoupledStab) "Stage 1/3 · Decode: Software · Motion Analysis" else "Pass 1/2 · Decode: Software · Motion Analysis"
             jobPipelineModes[job.id] = activePipelineMode
@@ -824,22 +822,15 @@ class ConversionForegroundService : Service() {
 
             // Sanitize vidstabtransform options for Android ARM64 libvidstab stability:
             // optzoom=2 (adaptive zoom) can hang/crash on mobile 4K/VFR -> use optzoom=1 and strip zoomspeed
-            var safeTransformOpts = stabTransformOpts
+            // Respect user's exact smoothing, interpolation (e.g. bicubic), and sharpening on 4K as well
+            val safeTransformOpts = stabTransformOpts
                 .replace("optzoom=2", "optzoom=1")
                 .replace(Regex(":?zoomspeed=[0-9.]+"), "")
                 .replace(Regex("::+"), ":")
                 .trim(':')
-            if (is4KStab) {
-                safeTransformOpts = Regex("smoothing=(\\d+)").replace(safeTransformOpts) { m ->
-                    val v = m.groupValues[1].toIntOrNull() ?: 8
-                    "smoothing=${minOf(8, v)}"
-                }
-                safeTransformOpts = safeTransformOpts.replace("interpol=bicubic", "interpol=bilinear")
-            }
             val alreadyHasSharpen = ffmpegArgs.contains("unsharp=") || ffmpegArgs.contains("cas=")
             val hasDenoise = ffmpegArgs.contains("hqdn3d")
-            // Skip heavy 5x5 unsharp on 4K (cuts ~36% per-frame latency & ~57 MB RAM while keeping 4K detail crisp)
-            val applyStabSharpen = stabSharpen && !alreadyHasSharpen && !hasDenoise && !is4KStab
+            val applyStabSharpen = stabSharpen && !alreadyHasSharpen && !hasDenoise
             val builtStabFilter = "${pass2PrePrefix}format=yuv420p,vidstabtransform=input=$escapedTrf:$safeTransformOpts" +
                 (if (applyStabSharpen) ",unsharp=5:5:0.8:3:3:0.4" else "")
             val minimalSafeStabFilter = "${pass2PrePrefix}format=yuv420p,vidstabtransform=input=$escapedTrf:smoothing=6:optalgo=avg:optzoom=0:zoom=0:crop=black:interpol=linear"
@@ -849,14 +840,23 @@ class ConversionForegroundService : Service() {
                 val stabTmp = File(cacheDir, "cv_stab_tmp_${job.id.replace(Regex("[^a-zA-Z0-9_-]"), "_")}.mp4")
                 try { if (stabTmp.exists()) stabTmp.delete() } catch (_: Throwable) {}
                 val escapedStabTmp = stabTmp.absolutePath.replace("\\", "\\\\").replace("\"", "\\\"")
-                val stabDecThreads = if (is4KStab) 2 else minOf(3, maxOf(2, cpuCoresAvail / 2))
-                val stabEncThreads = minOf(3, maxOf(2, cpuCoresAvail / 2))
+                val stabDecThreads = when {
+                    flagshipCool -> minOf(4, maxOf(2, cpuCoresAvail / 2))
+                    effPerfTier == "legacy" -> 2
+                    is4KStab -> 2
+                    else -> minOf(3, maxOf(2, cpuCoresAvail / 2))
+                }
+                val stabEncThreads = when {
+                    flagshipCool -> minOf(6, maxOf(4, cpuCoresAvail - 2))
+                    effPerfTier == "legacy" -> 2
+                    else -> minOf(3, maxOf(2, cpuCoresAvail / 2))
+                }
                 activePipelineMode = "Stage 2/3 · Decode: Software · Stabilizing Video"
                 jobPipelineModes[job.id] = activePipelineMode
                 updateActiveNotification(pass1MaxPct, false, "Stage 2/3 · Stabilizing video...")
                 emitEvent("job_progress", job.id, pass1MaxPct, 0f, "Stage 2/3 · Applying stabilization...")
 
-                val stabPassCmd = "-nostdin -y -threads $stabDecThreads -filter_threads 1 -filter_complex_threads 1 $trimPart -i \"$escapedInPass1\" -vf \"$builtStabFilter\" -threads $stabEncThreads -c:v libx264 -preset ultrafast -tune zerolatency -crf 17 -g 15 -bf 0 -pix_fmt yuv420p -an -sn -dn \"$escapedStabTmp\""
+                val stabPassCmd = "-nostdin -y -threads $stabDecThreads -filter_threads 2 -filter_complex_threads 2 $trimPart -i \"$escapedInPass1\" -vf \"$builtStabFilter\" -threads $stabEncThreads -c:v libx264 -preset ultrafast -tune zerolatency -crf 17 -g 15 -bf 0 -pix_fmt yuv420p -an -sn -dn \"$escapedStabTmp\""
                     .replace(Regex("\\s+"), " ").trim()
                 var stabRes = executeFfmpegBlocking(job, stabPassCmd, pctMin = pass1MaxPct, pctMax = 68, passLabel = "Stage 2/3", isStabTransform = true)
                 if (isJobCancelledDirect(job.id) || queuePaused.get()) {
@@ -1242,8 +1242,14 @@ class ConversionForegroundService : Service() {
         val is4KVideo = maxOf(srcWidth, srcHeight) >= 2500
         val hasLut3d = normalizedArgs.contains("lut3d=")
         val isStabPipeline = isTwoPassStab || decoupledStabUsed
-        if (isVideoReencode && (is4KVideo || isStabPipeline)) {
-            val safeFilterThreads = if (isStabPipeline) 1 else 2
+        val encodePerfTier = resolveEffectivePerfTier()
+        val encodeFlagshipCool = (encodePerfTier == "flagship") && !isThermalThrottled()
+        if (isVideoReencode && (is4KVideo || isStabPipeline || encodeFlagshipCool || encodePerfTier == "legacy")) {
+            val safeFilterThreads = when {
+                encodeFlagshipCool && !isStabPipeline -> 4
+                encodePerfTier == "legacy" -> 1
+                else -> 2
+            }
             if (!normalizedArgs.contains("-filter_threads")) {
                 normalizedArgs = normalizedArgs.replaceFirst(" -i ", " -filter_threads $safeFilterThreads -filter_complex_threads $safeFilterThreads -i ")
             }
@@ -1253,8 +1259,11 @@ class ConversionForegroundService : Service() {
                 normalizedArgs = normalizedArgs.replace(":interp=tetrahedral", ":interp=trilinear")
             }
             // Cap threads so at least half the cores stay free for Android/HyperOS UI (prevents ANR)
-            val maxSafeT = if (is4KVideo && isStabPipeline && hasLut3d) 3 else 4
-            val safeThreads = minOf(maxSafeT, maxOf(2, cpuCoresAvail / 2))
+            val safeThreads = when {
+                encodeFlagshipCool -> minOf(6, maxOf(4, cpuCoresAvail - 2))
+                encodePerfTier == "legacy" -> 2
+                else -> minOf(if (is4KVideo && isStabPipeline && hasLut3d) 3 else 4, maxOf(2, cpuCoresAvail / 2))
+            }
             if (Regex("(?<!\\S)-threads\\s+\\d+").containsMatchIn(normalizedArgs)) {
                 normalizedArgs = Regex("(?<!\\S)-threads\\s+(\\d+)").replace(normalizedArgs) { m ->
                     val curT = m.groupValues[1].toIntOrNull() ?: safeThreads
@@ -1449,7 +1458,11 @@ class ConversionForegroundService : Service() {
                 .replace(Regex("-bf\\s+\\d+"), "")
                 .replace("yuv422p", "yuv420p")
             // Bound SVT-AV1 lookahead & logical processors (lp) so 4K/stabilized AV1 never OOMs or stalls on Android
-            val svtLp = minOf(if (is4KVideo) 3 else 4, maxOf(2, cpuCoresAvail / 2))
+            val svtLp = when {
+                encodeFlagshipCool -> minOf(6, maxOf(4, cpuCoresAvail - 2))
+                encodePerfTier == "legacy" -> 2
+                else -> minOf(if (is4KVideo) 3 else 4, maxOf(2, cpuCoresAvail / 2))
+            }
             val svtLookahead = if (is4KVideo || isStabPipeline) 8 else 16
             val svtExtra = "lp=$svtLp:lookahead=$svtLookahead:fast-decode=1"
             if (!safeArgs.contains("-svtav1-params")) {
@@ -1951,6 +1964,33 @@ class ConversionForegroundService : Service() {
             if (cont.isActive) {
                 cont.resumeWith(Result.success(Pair(false, "${t.javaClass.simpleName}: ${t.message}")))
             }
+        }
+    }
+
+    private fun resolveEffectivePerfTier(): String {
+        val rawTier = try { BuildConfig.VAULT_PERF_TIER } catch (_: Throwable) { "universal" }
+        if (rawTier != "universal") return rawTier
+        val is64 = try { Build.SUPPORTED_64_BIT_ABIS.isNotEmpty() } catch (_: Throwable) { false }
+        if (!is64) return "legacy"
+        val totalRamMb = try {
+            val am = getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+            val mi = android.app.ActivityManager.MemoryInfo()
+            am.getMemoryInfo(mi)
+            mi.totalMem / (1024L * 1024L)
+        } catch (_: Throwable) { 0L }
+        return if (Build.VERSION.SDK_INT >= 34 && totalRamMb >= 7500L) "flagship" else "standard"
+    }
+
+    private fun isThermalThrottled(): Boolean {
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+                pm.currentThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE
+            } else {
+                false
+            }
+        } catch (_: Throwable) {
+            false
         }
     }
 

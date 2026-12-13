@@ -17,6 +17,7 @@ import androidx.core.content.FileProvider
 import com.arthenica.ffmpegkit.FFmpegKit
 import com.arthenica.ffmpegkit.FFprobeKit
 import com.arthenica.ffmpegkit.ReturnCode
+import com.conversionvault.app.BuildConfig
 import com.conversionvault.app.MainActivity
 import com.conversionvault.app.data.JobEntity
 import com.conversionvault.app.data.PresetEntity
@@ -5006,6 +5007,20 @@ class AndroidBridge(
     fun navigate(pageFilename: String) {
         activity.runOnUiThread {
             activity.loadUiPage(pageFilename)
+        }
+    }
+
+    @JavascriptInterface
+    fun getAppBuildInfo(): String {
+        return try {
+            JSONObject().apply {
+                put("versionName", BuildConfig.VERSION_NAME)
+                put("versionCode", BuildConfig.VERSION_CODE)
+                put("flavorLabel", BuildConfig.VAULT_FLAVOR_LABEL)
+                put("perfTier", BuildConfig.VAULT_PERF_TIER)
+            }.toString()
+        } catch (_: Throwable) {
+            "{\"versionName\":\"2.4.0\",\"versionCode\":360,\"flavorLabel\":\"Universal Smart\",\"perfTier\":\"universal\"}"
         }
     }
 }

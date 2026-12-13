@@ -57,25 +57,42 @@ jobs:
             echo "No KEYSTORE_BASE64 secret found; falling back to debug signing."
           fi
 
-      - name: Build Debug & Release APKs
+      - name: Build Debug & 4 Release APK Variants
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: gradle assembleDebug assembleRelease --no-daemon
+        run: >
+          gradle
+          assembleUniversalSmartDebug
+          assembleUniversalSmartRelease
+          assembleFlagshipArm64Release
+          assembleStandardArm64Release
+          assembleLegacyArmV7Release
+          --no-daemon
+
+      - name: Package Named Release APKs
+        run: |
+          VER=$(grep -E 'versionName\s*=' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
+          mkdir -p release_apks
+          cp app/build/outputs/apk/universalSmart/release/*.apk "release_apks/ConversionVault_v${VER}_Universal_Smart.apk"
+          cp app/build/outputs/apk/flagshipArm64/release/*.apk "release_apks/ConversionVault_v${VER}_Flagship_Arm64_A14Plus_MaxPerf.apk"
+          cp app/build/outputs/apk/standardArm64/release/*.apk "release_apks/ConversionVault_v${VER}_Standard_Arm64_A8Plus.apk"
+          cp app/build/outputs/apk/legacyArmV7/release/*.apk "release_apks/ConversionVault_v${VER}_Legacy_ArmV7_32bit.apk"
+          ls -lh release_apks/
 
       - name: Run Android Lint (Non-Blocking)
         continue-on-error: true
-        run: gradle lintDebug --no-daemon
+        run: gradle lintUniversalSmartDebug --no-daemon
 
-      - name: Upload Debug APKs
+      - name: Upload Debug APK
         uses: actions/upload-artifact@v4
         with:
           name: ConversionVault-Debug-APK
-          path: app/build/outputs/apk/debug/*.apk
+          path: app/build/outputs/apk/universalSmart/debug/*.apk
 
-      - name: Upload Release APKs
+      - name: Upload 4 Release APKs
         uses: actions/upload-artifact@v4
         with:
-          name: ConversionVault-Release-APK
-          path: app/build/outputs/apk/release/*.apk
+          name: ConversionVault-Release-APKs
+          path: release_apks/*.apk

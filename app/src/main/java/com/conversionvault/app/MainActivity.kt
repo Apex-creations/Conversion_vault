@@ -197,7 +197,7 @@ class MainActivity : AppCompatActivity() {
         val presetRetDays = vPrefs.getInt("preset_retention_days", 30)
         val historyRetDays = vPrefs.getInt("history_retention_days", 15)
         Thread {
-            try { VaultStorageManager.ensureVaultFolders(applicationContext) } catch (_: Throwable) {}
+            try { VaultStorageManager.syncVaultFolderTreeIfNeeded(applicationContext) } catch (_: Throwable) {}
             try { VaultStorageManager.cleanupExpiredSamples(applicationContext, sampleRetDays) } catch (_: Throwable) {}
             try { VaultStorageManager.scheduleSampleCleanup(applicationContext) } catch (_: Throwable) {}
             try {
@@ -289,6 +289,8 @@ class MainActivity : AppCompatActivity() {
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
+                // Completely lock Back button / Back gesture while OLED Focus Mode (OELV) is active
+                if (isOledImmersive) return
                 webView.evaluateJavascript(
                     "(function(){try{if(typeof window.onVaultSystemBack==='function' && window.onVaultSystemBack()===true) return '1'; if(window.VaultBridge && typeof window.VaultBridge.handleLogicalBack==='function' && window.VaultBridge.handleLogicalBack()===true) return '1'; return '0';}catch(e){return '0';}})()"
                 ) { raw ->
@@ -316,6 +318,12 @@ class MainActivity : AppCompatActivity() {
             addAction(ConversionForegroundService.ACTION_FINISH_APP)
         }
         ContextCompat.registerReceiver(this, progressReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        Thread {
+            try { VaultStorageManager.syncVaultFolderTreeIfNeeded(applicationContext) } catch (_: Throwable) {}
+        }.apply {
+            priority = Thread.MIN_PRIORITY
+            start()
+        }
         evalJs("window.onVaultAppResumed && window.onVaultAppResumed();")
     }
 

@@ -40,66 +40,153 @@ object VaultStorageManager {
         "15_Hardware_Details"
     )
 
+    private val FIXED_CHILD_SUBFOLDERS = mapOf(
+        "03_Metadata_Modifier" to listOf("Extracted_Metadata")
+    )
+
     private val MODULE_ALIAS_MAP = mapOf(
         "Media Engine Conversion" to "01_Media_Engine",
         "Vault_Core" to "01_Media_Engine",
         "Master Vault Conversion" to "01_Media_Engine",
+        "Conversions" to "01_Media_Engine",
+        "01_Conversions" to "01_Media_Engine",
         "01_Media_Engine" to "01_Media_Engine",
         "Color_Lab" to "02_Color_Lab_Exports",
         "Color Lab" to "02_Color_Lab_Exports",
+        "02_Color_Lab" to "02_Color_Lab_Exports",
         "02_Color_Lab_Exports" to "02_Color_Lab_Exports",
         "Metadata_Modifier" to "03_Metadata_Modifier",
         "03_Metadata_Modifier" to "03_Metadata_Modifier",
         "Reports" to "04_Media_Analysis_Reports",
+        "04_Reports" to "04_Media_Analysis_Reports",
         "04_Media_Analysis_Reports" to "04_Media_Analysis_Reports",
         "Integrity_Repair" to "05_Recovered_Files",
+        "Integrity" to "05_Recovered_Files",
+        "05_Integrity" to "05_Recovered_Files",
         "Recovered_Files" to "05_Recovered_Files",
         "Repaired_Files" to "05_Recovered_Files",
         "05_Recovered_Files" to "05_Recovered_Files",
         "Target_Compressor" to "06_Target_Compressor",
         "06_Target_Compressor" to "06_Target_Compressor",
         "Samples" to "07_Sample_Test_Clips",
+        "07_Samples" to "07_Sample_Test_Clips",
         "07_Sample_Test_Clips" to "07_Sample_Test_Clips",
         "Presets" to "08_Saved_Presets",
+        "08_Presets" to "08_Saved_Presets",
         "08_Saved_Presets" to "08_Saved_Presets",
         "LUTs" to "09_Color_LUTs_and_Grades",
+        "09_LUTs" to "09_Color_LUTs_and_Grades",
         "09_Color_LUTs_and_Grades" to "09_Color_LUTs_and_Grades",
         "Workflows" to "10_Saved_Workflows",
+        "10_Workflows" to "10_Saved_Workflows",
         "10_Saved_Workflows" to "10_Saved_Workflows",
         "Custom_Modules" to "11_Custom_Modules",
         "11_Custom_Modules" to "11_Custom_Modules",
         "Backups" to "12_Vault_Backups",
+        "12_Backups" to "12_Vault_Backups",
         "12_Vault_Backups" to "12_Vault_Backups",
         "SH_Scripts" to "13_Terminal_Commands",
+        "13_SH_Scripts" to "13_Terminal_Commands",
         "Terminal_Commands" to "13_Terminal_Commands",
         "13_Terminal_Commands" to "13_Terminal_Commands",
         "Logs" to "14_Engine_Logs",
+        "14_Logs" to "14_Engine_Logs",
         "14_Engine_Logs" to "14_Engine_Logs",
         "Hardware_Details" to "15_Hardware_Details",
         "Hardware_Reports" to "15_Hardware_Details",
         "Hardware_Encode" to "15_Hardware_Details",
+        "Hardware" to "15_Hardware_Details",
+        "15_Hardware" to "15_Hardware_Details",
         "15_Hardware_Details" to "15_Hardware_Details"
     )
 
-    private val LEGACY_UNUSED_FOLDERS = listOf(
-        "Audio_Extract_Mute",
-        "Trim_GIF",
-        "Thumbnail_Capturer",
-        "Vault_Core",
-        "Master Vault Conversion",
-        "Media Engine Conversion",
-        "Metadata_Modifier",
-        "Target_Compressor",
-        "Samples",
-        "Presets",
-        "Workflows",
-        "Custom_Modules",
-        "LUTs",
-        "Logs",
-        "Backups",
-        "Reports",
-        "SH_Scripts"
-    )
+    fun hasExternalStoragePermission(): Boolean {
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                Environment.isExternalStorageManager()
+            } else {
+                true
+            }
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun getAppVersionCode(context: Context): Long {
+        return try {
+            val pi = context.packageManager.getPackageInfo(context.packageName, 0)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) pi.longVersionCode else @Suppress("DEPRECATION") pi.versionCode.toLong()
+        } catch (_: Throwable) {
+            0L
+        }
+    }
+
+    private fun isDirectoryCompletelyEmpty(dir: File): Boolean {
+        if (!dir.exists() || !dir.isDirectory) return false
+        val children = dir.listFiles() ?: return false
+        for (child in children) {
+            if (child.isFile) return false
+            if (child.isDirectory && !isDirectoryCompletelyEmpty(child)) return false
+        }
+        return true
+    }
+
+    private fun deleteEmptyDirTree(dir: File) {
+        try {
+            if (!dir.exists() || !dir.isDirectory) return
+            dir.listFiles()?.forEach { child ->
+                if (child.isDirectory) deleteEmptyDirTree(child)
+            }
+            if (dir.listFiles()?.isEmpty() == true) {
+                dir.delete()
+            }
+        } catch (_: Throwable) {}
+    }
+
+    private fun mergeDirectorySafely(srcDir: File, dstDir: File) {
+        try {
+            if (!dstDir.exists()) dstDir.mkdirs()
+            val children = srcDir.listFiles() ?: return
+            for (child in children) {
+                if (child.isDirectory) {
+                    val subDst = File(dstDir, child.name)
+                    if (!subDst.exists()) {
+                        if (!child.renameTo(subDst)) {
+                            mergeDirectorySafely(child, subDst)
+                        }
+                    } else {
+                        mergeDirectorySafely(child, subDst)
+                    }
+                } else if (child.isFile) {
+                    val base = child.nameWithoutExtension
+                    val ext = child.extension
+                    val targetFile = resolveNonConflictingFile(dstDir, base, ext)
+                    if (!child.renameTo(targetFile)) {
+                        try {
+                            child.copyTo(targetFile, overwrite = false)
+                            if (targetFile.exists() && targetFile.length() == child.length()) {
+                                child.delete()
+                            }
+                        } catch (_: Throwable) {}
+                    }
+                }
+            }
+            if (isDirectoryCompletelyEmpty(srcDir)) {
+                deleteEmptyDirTree(srcDir)
+            }
+        } catch (_: Throwable) {}
+    }
+
+    private fun resolveCanonicalTargetForExisting(folderName: String): String? {
+        if (MODULE_SUBFOLDERS.contains(folderName)) return folderName
+        MODULE_ALIAS_MAP[folderName]?.let { return it }
+        // Also match renamed numbered prefixes (e.g. "09_Samples" -> strip "09_" -> "Samples" -> "07_Sample_Test_Clips")
+        val stripped = folderName.replaceFirst(Regex("^\d+_"), "")
+        if (stripped != folderName) {
+            MODULE_ALIAS_MAP[stripped]?.let { return it }
+        }
+        return null
+    }
 
     fun getRootDir(context: Context, customRootPath: String? = null): File {
         val savedRoot = context.getSharedPreferences("vault_settings", Context.MODE_PRIVATE)
@@ -121,17 +208,86 @@ object VaultStorageManager {
 
     fun ensureVaultFolders(context: Context, customRootPath: String? = null): File {
         val root = getRootDir(context, customRootPath)
-        if (!root.exists()) root.mkdirs()
-        // Remove empty legacy folders from retired modules without touching any user files
-        LEGACY_UNUSED_FOLDERS.forEach { legacy ->
-            try {
-                val dir = File(root, legacy)
-                if (dir.exists() && dir.isDirectory && (dir.listFiles()?.isEmpty() == true)) {
-                    dir.delete()
-                }
-            } catch (_: Throwable) {}
-        }
+        try {
+            if (!root.exists()) root.mkdirs()
+        } catch (_: Throwable) {}
         return root
+    }
+
+    /**
+     * Safely initializes the full ConversionVault folder tree on install/update:
+     * 1. Renames or merges any older/renamed module folders into their current canonical names.
+     * 2. Creates all 15 canonical module folders (plus fixed sub-folders) up front.
+     * 3. Removes any completely empty non-Vault folders inside ConversionVault (never touches non-empty folders).
+     * Pure Java File I/O only — zero shell commands, safe to run on a background thread.
+     */
+    @Synchronized
+    fun syncVaultFolderTree(context: Context, customRootPath: String? = null): File? {
+        if (customRootPath.isNullOrBlank() && !hasExternalStoragePermission()) {
+            return null
+        }
+        val root = getRootDir(context, customRootPath)
+        try {
+            if (!root.exists()) root.mkdirs()
+            if (!root.exists() || !root.canWrite()) return root
+
+            val canonicalSet = MODULE_SUBFOLDERS.toSet()
+
+            // Step 1: Migrate/rename any legacy or previously named module folders to current canonical names
+            root.listFiles()?.forEach { child ->
+                try {
+                    if (!child.isDirectory) return@forEach
+                    val name = child.name
+                    if (canonicalSet.contains(name)) return@forEach
+                    val targetName = resolveCanonicalTargetForExisting(name) ?: return@forEach
+                    val targetDir = File(root, targetName)
+                    if (!targetDir.exists()) {
+                        if (!child.renameTo(targetDir)) {
+                            mergeDirectorySafely(child, targetDir)
+                        }
+                    } else {
+                        mergeDirectorySafely(child, targetDir)
+                    }
+                } catch (_: Throwable) {}
+            }
+
+            // Step 2: Create the full canonical folder tree up front
+            MODULE_SUBFOLDERS.forEach { folder ->
+                try {
+                    val dir = File(root, folder)
+                    if (!dir.exists()) dir.mkdirs()
+                    FIXED_CHILD_SUBFOLDERS[folder]?.forEach { sub ->
+                        val subDir = File(dir, sub)
+                        if (!subDir.exists()) subDir.mkdirs()
+                    }
+                } catch (_: Throwable) {}
+            }
+
+            // Step 3: Delete any completely empty folders inside ConversionVault that are NOT in the canonical categories
+            root.listFiles()?.forEach { child ->
+                try {
+                    if (child.isDirectory && !canonicalSet.contains(child.name) && isDirectoryCompletelyEmpty(child)) {
+                        deleteEmptyDirTree(child)
+                    }
+                } catch (_: Throwable) {}
+            }
+        } catch (_: Throwable) {}
+        return root
+    }
+
+    fun syncVaultFolderTreeIfNeeded(context: Context, force: Boolean = false) {
+        try {
+            if (!hasExternalStoragePermission()) return
+            val prefs = context.getSharedPreferences("vault_settings", Context.MODE_PRIVATE)
+            val curVer = getAppVersionCode(context)
+            val lastVer = prefs.getLong("last_folder_tree_sync_ver", -1L)
+            val root = getRootDir(context)
+            val anyMissing = MODULE_SUBFOLDERS.any { !File(root, it).exists() }
+            if (force || lastVer != curVer || anyMissing) {
+                syncVaultFolderTree(context)
+                prefs.edit().putLong("last_folder_tree_sync_ver", curVer).apply()
+            }
+        } catch (_: Throwable) {}
     }
 
     fun getModuleDir(context: Context, moduleName: String, subBucket: String? = null): File {

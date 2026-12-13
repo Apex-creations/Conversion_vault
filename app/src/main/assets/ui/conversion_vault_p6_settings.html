@@ -1029,7 +1029,7 @@
 
 
       <div class="about-foot">
-        Conversion Vault v2.2.51 · FFmpeg 8.1 Full-GPL · Native Photo Engine · 100% Offline
+        <span id="settings-app-ver-line">Conversion Vault v2.4.0 · FFmpeg 8.1 Full-GPL · Native Photo Engine · 100% Offline</span>
       </div>
     </main>
 
@@ -1565,6 +1565,17 @@
         window.addEventListener('pageshow', syncHintToggle);
       }
     })();
-  </script>
+  
+    try {
+      if (window.AndroidBridge && typeof window.AndroidBridge.getAppBuildInfo === 'function') {
+        const bi = JSON.parse(window.AndroidBridge.getAppBuildInfo() || '{}');
+        const el = document.getElementById('settings-app-ver-line');
+        if (el && bi.versionName) {
+          const fl = bi.flavorLabel ? (' · ' + bi.flavorLabel) : '';
+          el.textContent = 'Conversion Vault v' + bi.versionName + fl + ' · FFmpeg 8.1 Full-GPL · Native Photo Engine · 100% Offline';
+        }
+      }
+    } catch (_) {}
+</script>
 </body>
 </html>
