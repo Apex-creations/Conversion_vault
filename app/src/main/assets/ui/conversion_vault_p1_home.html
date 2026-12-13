@@ -759,7 +759,7 @@
         </div>
         <div>
           <div class="brand-name">Conversion Vault</div>
-          <div class="brand-sub">OFFLINE MEDIA ENGINE · v2.2.51</div>
+          <div class="brand-sub" id="home-brand-sub">OFFLINE MEDIA ENGINE · v2.4.0</div>
         </div>
       </div>
     </header>
@@ -1709,6 +1709,16 @@
     })();
   </script>
 
-  <script src="vault-bridge.js"></script>
+  <script src="vault-bridge.js">
+    try {
+      if (window.AndroidBridge && typeof window.AndroidBridge.getAppBuildInfo === 'function') {
+        const bi = JSON.parse(window.AndroidBridge.getAppBuildInfo() || '{}');
+        const subEl = document.getElementById('home-brand-sub');
+        if (subEl && bi.versionName) {
+          subEl.textContent = 'OFFLINE MEDIA ENGINE · v' + bi.versionName;
+        }
+      }
+    } catch (_) {}
+</script>
 </body>
 </html>

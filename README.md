@@ -1,9 +1,14 @@
-# Conversion Vault
+# Conversion Vault v2.4.0
 
 <p>
   <img src="https://img.shields.io/badge/Version-v2.4.0-DB0A40?style=for-the-badge" alt="Version v2.4.0" />
   <img src="https://img.shields.io/badge/Android-8.0%2B%20%7C%2015%20Ready-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android 8.0+ | 15 Ready" />
+  <img src="https://img.shields.io/badge/APK%20Builds-4%20Variants-1E293B?style=for-the-badge" alt="4 APK Variants" />
+  <img src="https://img.shields.io/badge/16%20KB%20Page%20Size-Android%2015-0284C7?style=for-the-badge" alt="16 KB Page Size Android 15" />
   <img src="https://img.shields.io/badge/FFmpeg-8.1%20Full--GPL-007808?style=for-the-badge&logo=ffmpeg&logoColor=white" alt="FFmpeg 8.1 Full-GPL" />
+  <img src="https://img.shields.io/badge/Stabilizer-2--Pass%20libvidstab-D97706?style=for-the-badge" alt="2-Pass libvidstab Stabilizer" />
+  <img src="https://img.shields.io/badge/Color%20Studio-3D%20LUT%20.cube-9333EA?style=for-the-badge" alt="3D LUT Color Studio" />
+  <img src="https://img.shields.io/badge/Metadata-Zero--Loss%20EXIF-0D9488?style=for-the-badge" alt="Zero-Loss Metadata Modifier" />
   <img src="https://img.shields.io/badge/Kotlin-Room%20%2B%20WorkManager-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white" alt="Kotlin Room + WorkManager" />
   <img src="https://img.shields.io/badge/Engine-MediaCodec%20%2B%20Skia-0EA5E9?style=for-the-badge" alt="MediaCodec + Skia" />
   <img src="https://img.shields.io/badge/100%25%20Offline-Zero%20Ads-10B981?style=for-the-badge" alt="100% Offline Zero Ads" />

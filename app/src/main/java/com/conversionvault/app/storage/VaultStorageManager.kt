@@ -112,10 +112,11 @@ object VaultStorageManager {
         }
     }
 
+    @Suppress("DEPRECATION")
     private fun getAppVersionCode(context: Context): Long {
         return try {
             val pi = context.packageManager.getPackageInfo(context.packageName, 0)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) pi.longVersionCode else @Suppress("DEPRECATION") pi.versionCode.toLong()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) pi.longVersionCode else pi.versionCode.toLong()
         } catch (_: Throwable) {
             0L
         }
@@ -181,7 +182,7 @@ object VaultStorageManager {
         if (MODULE_SUBFOLDERS.contains(folderName)) return folderName
         MODULE_ALIAS_MAP[folderName]?.let { return it }
         // Also match renamed numbered prefixes (e.g. "09_Samples" -> strip "09_" -> "Samples" -> "07_Sample_Test_Clips")
-        val stripped = folderName.replaceFirst(Regex("^\d+_"), "")
+        val stripped = folderName.replaceFirst(Regex("^\\d+_"), "")
         if (stripped != folderName) {
             MODULE_ALIAS_MAP[stripped]?.let { return it }
         }
