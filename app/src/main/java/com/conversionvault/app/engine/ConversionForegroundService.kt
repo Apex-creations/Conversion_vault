@@ -1329,8 +1329,8 @@ class ConversionForegroundService : Service() {
             try {
                 // Build Pass 1 command: strip audio & movflags, add pass 1 stats, output to /dev/null
                 var p1Args = safeArgs
-                    .replace(Regex("-c:a\s+\S+(?:\s+-b:a\s+\S+)?"), "-an")
-                    .replace(Regex("-movflags\s+\S+"), "")
+                    .replace(Regex("-c:a\\s+\\S+(?:\\s+-b:a\\s+\\S+)?"), "-an")
+                    .replace(Regex("-movflags\\s+\\S+"), "")
                 if (p1Args.contains(outQuoted)) {
                     p1Args = p1Args.replace(outQuoted, "-f null /dev/null")
                 } else {
@@ -1339,7 +1339,7 @@ class ConversionForegroundService : Service() {
                 if (isHevc2p) {
                     val p1Param = "pass=1:stats=$escapedLog.log"
                     p1Args = if (p1Args.contains("-x265-params ")) {
-                        p1Args.replaceFirst(Regex("-x265-params\s+(\S+)"), "-x265-params \$1:$p1Param")
+                        p1Args.replaceFirst(Regex("-x265-params\\s+(\\S+)"), "-x265-params \$1:$p1Param")
                     } else {
                         p1Args.replaceFirst("-c:v libx265", "-c:v libx265 -x265-params $p1Param")
                     }
@@ -1365,7 +1365,7 @@ class ConversionForegroundService : Service() {
                 if (isHevc2p) {
                     val p2Param = "pass=2:stats=$escapedLog.log"
                     p2Args = if (p2Args.contains("-x265-params ")) {
-                        p2Args.replaceFirst(Regex("-x265-params\s+(\S+)"), "-x265-params \$1:$p2Param")
+                        p2Args.replaceFirst(Regex("-x265-params\\s+(\\S+)"), "-x265-params \$1:$p2Param")
                     } else {
                         p2Args.replaceFirst("-c:v libx265", "-c:v libx265 -x265-params $p2Param")
                     }
