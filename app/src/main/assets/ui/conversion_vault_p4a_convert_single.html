@@ -522,8 +522,12 @@
         </div>
       </div>
       <div class="oled-label" id="oled-label">CONVERTING</div>
+      <div class="cv-oled-batt" id="oled-batt"></div>
     </div>
-    <div class="oled-wake">Tap anywhere to wake</div>
+    <div class="cv-oled-wake-wrap" id="oled-wake-wrap">
+      <div class="cv-oled-hold-track"><div class="cv-oled-hold-fill"></div></div>
+      <div class="cv-oled-wake-txt">Hold 2.5s to wake</div>
+    </div>
   </div>
 
   <div class="toast" id="toast">Ready</div>
@@ -657,6 +661,8 @@
       if (!ov) return;
       ov.classList.remove('hidden');
       try { if (window.AndroidBridge && window.AndroidBridge.setOledImmersive) window.AndroidBridge.setOledImmersive(true); } catch (_) {}
+      window.__cvOledActive = true;
+      if (oledBattCtrl) oledBattCtrl.start();
       if (oledShiftTimer) clearInterval(oledShiftTimer);
       const stepDrift = () => {
         if (!stg || ov.classList.contains('hidden')) return;
@@ -668,22 +674,50 @@
       oledShiftTimer = setInterval(stepDrift, 18000);
     }
 
+    let oledBattCtrl = null;
+    function ensureOledCoreWired() {
+      if (!oledBattCtrl && window.VaultOledCore) {
+        oledBattCtrl = window.VaultOledCore.createBatteryController(document.getElementById('oled-batt'));
+      }
+      const ov = document.getElementById('oled-overlay');
+      const ww = document.getElementById('oled-wake-wrap');
+      if (ov && ww && window.VaultOledCore) {
+        window.VaultOledCore.attachHoldToWake(ov, ww, {
+          holdMs: 2500,
+          preWakeMs: 1900,
+          onPreWake: () => {
+            window.__cvOledActive = false;
+            try { pollJob(); } catch (_) {}
+          },
+          onWake: () => closeOledFocus()
+        });
+      }
+    }
+
     function closeOledFocus() {
       const ov = document.getElementById('oled-overlay');
       const stg = document.getElementById('oled-stage');
-      if (ov && !ov.classList.contains('hidden')) {
+      const wasOpen = !!(ov && !ov.classList.contains('hidden'));
+      window.__cvOledActive = false;
+      if (oledBattCtrl) oledBattCtrl.stop();
+      if (wasOpen) {
         ov.classList.add('hidden');
         try { if (window.AndroidBridge && window.AndroidBridge.setOledImmersive) window.AndroidBridge.setOledImmersive(false); } catch (_) {}
       }
       if (stg) stg.style.transform = 'none';
       if (oledShiftTimer) { clearInterval(oledShiftTimer); oledShiftTimer = null; }
+      if (wasOpen) {
+        try { pollJob(); } catch (_) {}
+      }
     }
 
     document.getElementById('btn-oled-focus')?.addEventListener('click', (e) => {
       e.preventDefault(); e.stopPropagation();
+      ensureOledCoreWired();
       openOledFocus();
     });
-    document.getElementById('oled-overlay')?.addEventListener('click', () => closeOledFocus());
+    window.addEventListener('DOMContentLoaded', () => ensureOledCoreWired());
+    setTimeout(() => ensureOledCoreWired(), 120);
     window.addEventListener('pagehide', () => closeOledFocus());
     window.onVaultSystemBack = function() {
       const ov = document.getElementById('oled-overlay');
@@ -1179,6 +1213,7 @@
     }
 
     function pollJob() {
+      if (window.__cvOledActive) return;
       if (!activeJobId) activeJobId = resolveActiveJobId();
       if (!activeJobId || !window.AndroidBridge || !window.AndroidBridge.getJobById) return;
       try {
@@ -1204,6 +1239,10 @@
         const rawPct = Math.max(0, Math.min(99, parseInt(ev.progress, 10) || 0));
         const pct = Math.max(lastKnownPctMap[activeJobId] || 0, rawPct);
         lastKnownPctMap[activeJobId] = pct;
+        if (window.__cvOledActive) {
+          updateOledOverlay(pct, getSingleOledLabel('RUNNING'), 'running');
+          return;
+        }
         const pctEl = document.getElementById('pit-pct');
         const fillEl = document.getElementById('master-fill');
         const spdEl = document.getElementById('tele-speed');
@@ -1274,6 +1313,13 @@
       }
       if (ev.jobId && (!activeJobId || String(ev.jobId) === String(activeJobId))) {
         activeJobId = String(ev.jobId);
+        if (window.__cvOledActive) {
+          const stMap = { job_done: 'DONE', job_failed: 'FAILED', job_cancelled: 'CANCELLED' };
+          const stK = stMap[ev.type] || 'RUNNING';
+          const pVal = stK === 'DONE' ? 100 : (lastKnownPctMap[activeJobId] || 0);
+          updateOledOverlay(pVal, getSingleOledLabel(stK), stK === 'DONE' ? 'done' : (stK === 'CANCELLED' ? 'stopped' : (stK === 'FAILED' ? 'failed' : 'running')));
+          return;
+        }
         pollJob();
       }
     };

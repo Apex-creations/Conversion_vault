@@ -350,6 +350,22 @@ class AndroidBridge(
     }
 
     @JavascriptInterface
+    fun getBatteryStatus(): String {
+        return try {
+            val intent = context.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
+            val level = intent?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1
+            val scale = intent?.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100) ?: 100
+            val status = intent?.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1) ?: -1
+            val pct = if (level >= 0 && scale > 0) ((level * 100f) / scale).toInt().coerceIn(0, 100) else -1
+            val charging = status == android.os.BatteryManager.BATTERY_STATUS_CHARGING ||
+                status == android.os.BatteryManager.BATTERY_STATUS_FULL
+            JSONObject().put("pct", pct).put("charging", charging).toString()
+        } catch (_: Throwable) {
+            JSONObject().put("pct", -1).put("charging", false).toString()
+        }
+    }
+
+    @JavascriptInterface
     fun requestBatteryUnrestricted(): String {
         return try {
             val intent = Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {

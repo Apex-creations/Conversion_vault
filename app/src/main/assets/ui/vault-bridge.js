@@ -46,10 +46,10 @@
     return vCodec;
   }
 
-  function resolveSafeContainerAudioCodec(ext, aCodec, vCodec, speedVal) {
+  function resolveSafeContainerAudioCodec(ext, aCodec, vCodec, speedVal, hasAudioFilter) {
     let eff = aCodec || 'aac';
     const hasSpeed = vCodec !== 'copy' && speedVal && String(speedVal) !== '1.0';
-    if (hasSpeed && eff === 'copy') {
+    if ((hasSpeed || hasAudioFilter) && eff === 'copy') {
       eff = ext === 'webm' ? 'libopus' : 'aac';
     }
     if (ext === 'webm' && eff !== 'none' && eff !== 'libopus' && eff !== 'libvorbis') {
@@ -114,6 +114,92 @@
       }
     } catch (_) {}
     return out;
+  }
+
+  function hasAnyActiveVideoFilter(vCfg) {
+    if (!vCfg || typeof vCfg !== 'object') return false;
+    if (vCfg.lut && vCfg.lut !== 'none') return true;
+    if (vCfg.stabEnabled) return true;
+    if (vCfg.vfilter && vCfg.vfilter !== 'none') return true;
+    if (vCfg.pixfmt === 'tonemap') return true;
+    if (vCfg.speed && String(vCfg.speed) !== '1.0') return true;
+    if (vCfg.scale && vCfg.scale !== 'original') return true;
+    if (vCfg.aspect && vCfg.aspect !== 'source') return true;
+    if (vCfg.orient && vCfg.orient !== 'keep' && vCfg.orient !== 'auto') return true;
+    if (vCfg.subMode === 'burn') return true;
+    return false;
+  }
+
+  function hasAnyActiveAudioFilter(vCfg) {
+    if (!vCfg || typeof vCfg !== 'object') return false;
+    if (vCfg.audioNorm === 'loudnorm') return true;
+    if (vCfg.audioGain && vCfg.audioGain !== '0dB') return true;
+    if (vCfg.audioAr && vCfg.audioAr !== 'keep') return true;
+    if (vCfg.audioCh && vCfg.audioCh !== 'keep') return true;
+    return false;
+  }
+
+  function buildOrderedVideoFilters(vCfg, allowGrade) {
+    const vfList = [];
+    // 1. Deinterlace FIRST before any scaling, rotation, or stabilization
+    if (vCfg.vfilter === 'yadif') vfList.push('yadif');
+    // 2. HDR-to-SDR Tonemap BEFORE scaling or color grading so 10-bit highlights never clip
+    if (vCfg.pixfmt === 'tonemap') vfList.push(HDR_TONEMAP_FILTER);
+    // 3. Orientation & Rotation before spatial filters and framing
+    if (window.VaultFrame && typeof window.VaultFrame.buildOrientFilters === 'function') {
+      window.VaultFrame.buildOrientFilters(vCfg).forEach(f => vfList.push(f));
+    }
+    // 4. Spatial Denoise before sharpening/grading
+    if (vCfg.vfilter === 'hqdn3d_light') vfList.push('hqdn3d=1.5:1.5:3:3');
+    else if (vCfg.vfilter === 'hqdn3d') vfList.push('hqdn3d=4:3:6:4.5');
+
+    const padOrBlur = !!(window.VaultFrame && typeof window.VaultFrame.isPadOrBlurFraming === 'function' && window.VaultFrame.isPadOrBlurFraming(vCfg));
+    const gradeFilters = (vCfg.lut && vCfg.lut !== 'none' && allowGrade) ? buildCvGradeFilters(vCfg.lut) : [];
+    const sharpFilter = (vCfg.vfilter === 'unsharp') ? 'unsharp=5:5:0.8:5:5:0.0' : '';
+
+    if (padOrBlur) {
+      // 5a. Color grade & sharpen BEFORE black-bar pad or blurred-BG framing so bars stay pure black
+      if (sharpFilter) vfList.push(sharpFilter);
+      gradeFilters.forEach(f => vfList.push(f));
+      if (window.VaultFrame && typeof window.VaultFrame.buildResizeFilters === 'function') {
+        window.VaultFrame.buildResizeFilters(vCfg).forEach(f => vfList.push(f));
+      }
+    } else {
+      // 5b. Scale/Crop before sharpening & 3D LUT for faster processing & crisp post-scale detail
+      if (window.VaultFrame && typeof window.VaultFrame.buildResizeFilters === 'function') {
+        window.VaultFrame.buildResizeFilters(vCfg).forEach(f => vfList.push(f));
+      }
+      if (sharpFilter) vfList.push(sharpFilter);
+      gradeFilters.forEach(f => vfList.push(f));
+    }
+
+    // 6. Playback speed (PTS remap) last before subtitles
+    if (vCfg.speed && String(vCfg.speed) !== '1.0') {
+      const sp = parseFloat(vCfg.speed) || 1.0;
+      vfList.push('setpts=' + (1 / sp).toFixed(3) + '*PTS');
+    }
+    return vfList;
+  }
+
+  function resolveSafeProfileAndPixFmt(vCodec, vCfg) {
+    const rcMode = String(vCfg.rcMode || 'crf_only');
+    const pixFmtEff = (vCfg.pixfmt === 'tonemap' || !vCfg.pixfmt) ? 'yuv420p' : vCfg.pixfmt;
+    const rawProf = String(vCfg.profile || 'auto').toLowerCase();
+    let pixFmtFinal = ((rawProf === 'high10' && vCodec === 'libx264') || (rawProf === 'main10' && vCodec === 'libx265')) ? 'yuv420p10le' : pixFmtEff;
+    let safeProf = rawProf;
+
+    // Guard against x264/x265 profile vs lossless / 10-bit / 4:2:2 rejections
+    if (rcMode === 'lossless' && vCodec === 'libx264') {
+      safeProf = 'auto';
+    } else if (pixFmtFinal === 'yuv422p' && vCodec === 'libx264') {
+      safeProf = 'auto';
+    } else if (pixFmtFinal === 'yuv420p10le') {
+      if (vCodec === 'libx264' && safeProf !== 'high10') safeProf = 'auto';
+      if (vCodec === 'libx265' && safeProf !== 'main10') safeProf = 'auto';
+    }
+    const profileFlag = (vCodec === 'libx264' && ['baseline', 'main', 'high', 'high10'].includes(safeProf)) ? (' -profile:v ' + safeProf)
+      : ((vCodec === 'libx265' && ['main', 'main10'].includes(safeProf)) ? (' -profile:v ' + safeProf) : '');
+    return { profileFlag, pixFmtFinal, safeProf };
   }
 
 
@@ -204,18 +290,20 @@
       return 'crop=if(gt(iw/ih\\,' + rExpr + ')\\,trunc(ih*' + rExpr + '/2)*2\\,trunc(iw/2)*2):if(gt(iw/ih\\,' + rExpr + ')\\,trunc(ih/2)*2\\,trunc(iw*' + invExpr + '/2)*2),setsar=1';
     }
 
-    function buildFilters(vCfg) {
+    function buildOrientFilters(vCfg) {
       const n = normalize(vCfg);
       const out = [];
-
-      // Step 1: Orientation & Rotation FIRST (before any scaling/cropping/padding)
       if (n.orient === '90cw') out.push('transpose=1');
       else if (n.orient === '90ccw') out.push('transpose=2');
       else if (n.orient === '180') out.push('transpose=1,transpose=1');
       else if (n.orient === 'hflip') out.push('hflip');
       else if (n.orient === 'vflip') out.push('vflip');
+      return out;
+    }
 
-      // Step 2: Resolution + Aspect Ratio + Fit Mode + Scaling Style + Resize Policy
+    function buildResizeFilters(vCfg) {
+      const n = normalize(vCfg);
+      const out = [];
       const hasScale = n.scale !== 'original' && !!LONG_EDGE[n.scale];
       const ar = ASPECT_RATIOS[n.aspect] || null;
 
@@ -266,6 +354,15 @@
         }
       }
       return out;
+    }
+
+    function buildFilters(vCfg) {
+      return buildOrientFilters(vCfg).concat(buildResizeFilters(vCfg));
+    }
+
+    function isPadOrBlurFraming(vCfg) {
+      const n = normalize(vCfg);
+      return n.aspect !== 'source' && (n.fitMode === 'pad' || n.fitMode === 'blur');
     }
 
     function formatSpecTag(vCfg) {
@@ -364,6 +461,9 @@
       applyNormalized: applyNormalized,
       resolveTargetDims: resolveTargetDims,
       buildFilters: buildFilters,
+      buildOrientFilters: buildOrientFilters,
+      buildResizeFilters: buildResizeFilters,
+      isPadOrBlurFraming: isPadOrBlurFraming,
       formatSpecTag: formatSpecTag,
       renderSectionHtml: renderSectionHtml
     };
@@ -2087,16 +2187,18 @@
       '.help-backdrop:not(.hidden)',
       '.cm-modal-backdrop:not(.hidden)',
       '.oled-overlay:not(.hidden)',
+      '.cv-oled-overlay:not(.hidden)',
       '[role="dialog"]:not(.hidden)'
     ];
     for (let i = 0; i < selectors.length; i++) {
       const els = Array.from(document.querySelectorAll(selectors[i]));
       if (els.length > 0) {
         const top = els[els.length - 1];
-        top.classList.add('hidden');
-        if (top.id === 'oled-overlay') {
+        if (top.id === 'oled-overlay' || top.id === 'cv-tool-oled-overlay') {
+          window.__cvOledActive = false;
           try { if (window.AndroidBridge && window.AndroidBridge.setOledImmersive) window.AndroidBridge.setOledImmersive(false); } catch (_) {}
         }
+        top.classList.add('hidden');
         return true;
       }
     }
@@ -3607,30 +3709,16 @@
             } else {
               const vCfg = passCfg;
               ext = (vCfg.container || 'mp4').replace(/^\./, '').toLowerCase();
-              const rawVCodecW = (vCfg.codec === 'copy' && vCfg.lut && vCfg.lut !== 'none') ? 'libx264' : (vCfg.codec || 'libx264');
+              const rawVCodecW = (vCfg.codec === 'copy' && hasAnyActiveVideoFilter(vCfg)) ? 'libx264' : (vCfg.codec || 'libx264');
               const vCodec = resolveSafeContainerVideoCodec(ext, rawVCodecW);
               const crf = vCfg.crf != null ? vCfg.crf : 20;
               const preset = vCfg.preset || 'fast';
-              const aCodec = resolveSafeContainerAudioCodec(ext, vCfg.audioCodec || 'aac', vCodec, vCfg.speed);
+              const aCodec = resolveSafeContainerAudioCodec(ext, vCfg.audioCodec || 'aac', vCodec, vCfg.speed, hasAnyActiveAudioFilter(vCfg));
               const aBr = vCfg.audioBr || '192k';
               const trW = (typeof window.validateVaultTrimRange === 'function') ? window.validateVaultTrimRange(vCfg.trimStart, vCfg.trimEnd) : { ok: false };
               const ssFlagW = (trW.ok && trW.startSec > 0) ? (' -ss ' + vCfg.trimStart) : '';
               const toFlagW = (trW.ok && trW.endSec != null) ? (' -to ' + vCfg.trimEnd) : '';
-              const vfList = (window.VaultFrame && typeof window.VaultFrame.buildFilters === 'function')
-                ? window.VaultFrame.buildFilters(vCfg)
-                : [];
-              if (vCfg.pixfmt === 'tonemap') vfList.push(HDR_TONEMAP_FILTER);
-              if (vCfg.vfilter === 'hqdn3d_light') vfList.push('hqdn3d=1.5:1.5:3:3');
-              else if (vCfg.vfilter === 'hqdn3d') vfList.push('hqdn3d=4:3:6:4.5');
-              else if (vCfg.vfilter === 'unsharp') vfList.push('unsharp=5:5:0.8:5:5:0.0');
-              else if (vCfg.vfilter === 'yadif') vfList.push('yadif');
-              if (vCfg.lut && vCfg.lut !== 'none' && hasBridge) {
-                buildCvGradeFilters(vCfg.lut).forEach(f => vfList.push(f));
-              }
-              if (vCfg.speed && vCfg.speed !== '1.0') {
-                const sp = parseFloat(vCfg.speed) || 1.0;
-                vfList.push('setpts=' + (1 / sp).toFixed(3) + '*PTS');
-              }
+              const vfList = buildOrderedVideoFilters(vCfg, hasBridge);
               const vfFlag = vfList.length ? (' -vf "' + vfList.join(',') + '"') : '';
               const fpsFlag = (vCfg.fps && vCfg.fps !== 'original') ? (' -r ' + vCfg.fps) : '';
               const gopFlag = (vCfg.gop && vCfg.gop !== 'auto') ? (' -g ' + parseInt(vCfg.gop, 10)) : '';
@@ -3639,14 +3727,13 @@
               const _rcModeW = String(vCfg.rcMode || 'crf_only');
               const _mrNumW = Math.max(2, Number(vCfg.maxrate) || 16);
               const rcFlagW = _rcModeW === 'lossless'
-                ? (vCodec === 'libx265' ? ' -x265-params lossless=1' : (vCodec === 'libvpx-vp9' ? ' -lossless 1' : (vCodec === 'libsvtav1' ? ' -crf 1 -svtav1-params lossless=1' : ' -crf 0')))
+                ? (vCodec === 'libx265' ? ' -x265-params lossless=1' : (vCodec === 'libvpx-vp9' ? ' -lossless 1' : (vCodec === 'libsvtav1' ? ' -crf 1' : ' -crf 0')))
                 : (_rcModeW === 'cbr'
                   ? (' -b:v ' + _mrNumW + 'M -maxrate ' + _mrNumW + 'M -bufsize ' + (_mrNumW * 2) + 'M')
                   : (' -crf ' + crf + ((_rcModeW === 'crf_cap' && String(vCfg.gop || 'auto') !== '1') ? (' -maxrate ' + _mrNumW + 'M -bufsize ' + (_mrNumW * 2) + 'M') : '')));
-              const pixFmtEff = (vCfg.pixfmt === 'tonemap' || !vCfg.pixfmt) ? 'yuv420p' : vCfg.pixfmt;
-              const _vProf = String(vCfg.profile || 'auto').toLowerCase();
-              const profileFlag = (vCodec === 'libx264' && ['baseline', 'main', 'high', 'high10'].includes(_vProf)) ? (' -profile:v ' + _vProf)
-                : ((vCodec === 'libx265' && ['main', 'main10'].includes(_vProf)) ? (' -profile:v ' + _vProf) : '');
+              const _profPixW = resolveSafeProfileAndPixFmt(vCodec, vCfg);
+              const profileFlag = _profPixW.profileFlag;
+              const _vProf = _profPixW.safeProf;
               const _vLvl = String(vCfg.level || 'auto');
               const levelFlag = (_vLvl && _vLvl !== 'auto' && (vCodec === 'libx264' || vCodec === 'libx265')) ? (' -level:v ' + _vLvl) : '';
               const _vRefsN = parseInt(vCfg.refs, 10);
@@ -3665,7 +3752,7 @@
                   : ((_vCt === 'avc1' && vCodec === 'libx264') ? ' -tag:v avc1' : '')))
                 : '';
               const bfFlagSafe = (vCodec === 'libx264' && _vProf === 'baseline') ? '' : bfFlag;
-              const pixFmtFinal = ((_vProf === 'high10' && vCodec === 'libx264') || (_vProf === 'main10' && vCodec === 'libx265')) ? 'yuv420p10le' : pixFmtEff;
+              const pixFmtFinal = _profPixW.pixFmtFinal;
               const afList = [];
               if (vCfg.audioNorm === 'loudnorm') afList.push('loudnorm=I=-14:TP=-1.5:LRA=11');
               if (vCfg.audioGain && vCfg.audioGain !== '0dB') afList.push('volume=' + vCfg.audioGain);
@@ -3995,30 +4082,16 @@
             usedPresetName = String(vCfg.presetName || '').trim();
             usedPresetCfg = vCfg;
             ext = (vCfg.container || 'mp4').replace(/^\./, '').toLowerCase();
-            const rawVCodecS = (vCfg.codec === 'copy' && ((vCfg.lut && vCfg.lut !== 'none') || vCfg.stabEnabled)) ? 'libx264' : (vCfg.codec || 'libx264');
+            const rawVCodecS = (vCfg.codec === 'copy' && hasAnyActiveVideoFilter(vCfg)) ? 'libx264' : (vCfg.codec || 'libx264');
             const vCodec = resolveSafeContainerVideoCodec(ext, rawVCodecS);
             const crf = vCfg.crf != null ? vCfg.crf : 20;
             const preset = vCfg.preset || 'fast';
-            const aCodec = resolveSafeContainerAudioCodec(ext, vCfg.audioCodec || 'aac', vCodec, vCfg.speed);
+            const aCodec = resolveSafeContainerAudioCodec(ext, vCfg.audioCodec || 'aac', vCodec, vCfg.speed, hasAnyActiveAudioFilter(vCfg));
             const aBr = vCfg.audioBr || '192k';
             const tr = window.validateVaultTrimRange(vCfg.trimStart, vCfg.trimEnd);
             const ssFlag = (tr.ok && tr.startSec > 0) ? (' -ss ' + vCfg.trimStart) : '';
             const toFlag = (tr.ok && tr.endSec != null) ? (' -to ' + vCfg.trimEnd) : '';
-            const vfList = (window.VaultFrame && typeof window.VaultFrame.buildFilters === 'function')
-              ? window.VaultFrame.buildFilters(vCfg)
-              : [];
-            if (vCfg.pixfmt === 'tonemap') vfList.push(HDR_TONEMAP_FILTER);
-            if (vCfg.vfilter === 'hqdn3d_light') vfList.push('hqdn3d=1.5:1.5:3:3');
-            else if (vCfg.vfilter === 'hqdn3d') vfList.push('hqdn3d=4:3:6:4.5');
-            else if (vCfg.vfilter === 'unsharp') vfList.push('unsharp=5:5:0.8:5:5:0.0');
-            else if (vCfg.vfilter === 'yadif') vfList.push('yadif');
-            if (vCfg.lut && vCfg.lut !== 'none' && hasBridge) {
-              buildCvGradeFilters(vCfg.lut).forEach(f => vfList.push(f));
-            }
-            if (vCfg.speed && vCfg.speed !== '1.0') {
-              const sp = parseFloat(vCfg.speed) || 1.0;
-              vfList.push('setpts=' + (1 / sp).toFixed(3) + '*PTS');
-            }
+            const vfList = buildOrderedVideoFilters(vCfg, hasBridge);
             const vfFlag = vfList.length ? (' -vf "' + vfList.join(',') + '"') : '';
             const fpsFlag = (vCfg.fps && vCfg.fps !== 'original') ? (' -r ' + vCfg.fps) : '';
             const gopFlag = (vCfg.gop && vCfg.gop !== 'auto') ? (' -g ' + parseInt(vCfg.gop, 10)) : '';
@@ -4027,14 +4100,13 @@
             const _rcModeS = String(vCfg.rcMode || 'crf_only');
             const _mrNumS = Math.max(2, Number(vCfg.maxrate) || 16);
             const rcFlagS = _rcModeS === 'lossless'
-              ? (vCodec === 'libx265' ? ' -x265-params lossless=1' : (vCodec === 'libvpx-vp9' ? ' -lossless 1' : (vCodec === 'libsvtav1' ? ' -crf 1 -svtav1-params lossless=1' : ' -crf 0')))
+              ? (vCodec === 'libx265' ? ' -x265-params lossless=1' : (vCodec === 'libvpx-vp9' ? ' -lossless 1' : (vCodec === 'libsvtav1' ? ' -crf 1' : ' -crf 0')))
               : (_rcModeS === 'cbr'
                 ? (' -b:v ' + _mrNumS + 'M -maxrate ' + _mrNumS + 'M -bufsize ' + (_mrNumS * 2) + 'M')
                 : (' -crf ' + crf + ((_rcModeS === 'crf_cap' && String(vCfg.gop || 'auto') !== '1') ? (' -maxrate ' + _mrNumS + 'M -bufsize ' + (_mrNumS * 2) + 'M') : '')));
-            const pixFmtEff = (vCfg.pixfmt === 'tonemap' || !vCfg.pixfmt) ? 'yuv420p' : vCfg.pixfmt;
-            const _vProf = String(vCfg.profile || 'auto').toLowerCase();
-            const profileFlag = (vCodec === 'libx264' && ['baseline', 'main', 'high', 'high10'].includes(_vProf)) ? (' -profile:v ' + _vProf)
-              : ((vCodec === 'libx265' && ['main', 'main10'].includes(_vProf)) ? (' -profile:v ' + _vProf) : '');
+            const _profPixS = resolveSafeProfileAndPixFmt(vCodec, vCfg);
+            const profileFlag = _profPixS.profileFlag;
+            const _vProf = _profPixS.safeProf;
             const _vLvl = String(vCfg.level || 'auto');
             const levelFlag = (_vLvl && _vLvl !== 'auto' && (vCodec === 'libx264' || vCodec === 'libx265')) ? (' -level:v ' + _vLvl) : '';
             const _vRefsN = parseInt(vCfg.refs, 10);
@@ -4053,7 +4125,7 @@
                 : ((_vCt === 'avc1' && vCodec === 'libx264') ? ' -tag:v avc1' : '')))
               : '';
             const bfFlagSafe = (vCodec === 'libx264' && _vProf === 'baseline') ? '' : bfFlag;
-            const pixFmtFinal = ((_vProf === 'high10' && vCodec === 'libx264') || (_vProf === 'main10' && vCodec === 'libx265')) ? 'yuv420p10le' : pixFmtEff;
+            const pixFmtFinal = _profPixS.pixFmtFinal;
             const afList = [];
             if (vCfg.audioNorm === 'loudnorm') afList.push('loudnorm=I=-14:TP=-1.5:LRA=11');
             if (vCfg.audioGain && vCfg.audioGain !== '0dB') afList.push('volume=' + vCfg.audioGain);
@@ -6372,6 +6444,291 @@
         }
       });
     })();
+    // Universal Scroll-Lock & Focus Isolation for ALL Modals, Pop-ups, Sheets & OLED Overlays
+    (function initGlobalOverlayScrollLock() {
+      if (window.__cvOverlayLockInit) return;
+      window.__cvOverlayLockInit = true;
+
+      if (!document.getElementById('cv-overlay-lock-css')) {
+        const st = document.createElement('style');
+        st.id = 'cv-overlay-lock-css';
+        st.textContent =
+          'html.cv-scroll-locked, body.cv-scroll-locked { overflow: hidden !important; overscroll-behavior: none !important; }' +
+          '.modal-backdrop, .info-pop-backdrop, .bak-sheet-backdrop, .vp-backdrop, .help-backdrop, .cm-modal-backdrop, #deep-codec-modal { overscroll-behavior: contain !important; touch-action: none; }' +
+          '.modal-backdrop > *, .info-pop-backdrop > *, .bak-sheet-backdrop > *, .vp-backdrop > *, .help-backdrop > *, .cm-modal-backdrop > *, #deep-codec-modal > * { overscroll-behavior: contain; touch-action: pan-y; }' +
+          '.oled-overlay, .cv-oled-overlay, .oled-overlay *, .cv-oled-overlay * { touch-action: none !important; overscroll-behavior: none !important; user-select: none !important; -webkit-user-select: none !important; }' +
+          '.cv-oled-batt { display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 5px 12px; border-radius: 999px; background: rgba(148,163,184,0.06); border: 1px solid rgba(148,163,184,0.14); font-family: var(--mono); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: 0.04em; color: #94a3b8; line-height: 1; }' +
+          '.cv-oled-batt.is-chg { color: #10b981; border-color: rgba(16,185,129,0.24); }' +
+          '.cv-oled-batt.is-low { color: #d4a017; border-color: rgba(212,160,23,0.26); }' +
+          '.cv-oled-batt svg { display: block; flex-shrink: 0; }' +
+          '.cv-oled-wake-wrap { position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }' +
+          '.cv-oled-hold-track { width: 148px; height: 4px; border-radius: 999px; background: rgba(148,163,184,0.14); overflow: hidden; opacity: 0; transition: opacity 0.16s ease; }' +
+          '.cv-oled-wake-wrap.is-holding .cv-oled-hold-track { opacity: 1; }' +
+          '.cv-oled-hold-fill { width: 0%; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #d4a017, #10b981); }' +
+          '.cv-oled-wake-txt { font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.09em; color: rgba(148,163,184,0.44); text-transform: uppercase; white-space: nowrap; font-variant-numeric: tabular-nums; }' +
+          '.cv-oled-wake-wrap.is-holding .cv-oled-wake-txt { color: rgba(212,160,23,0.88); }';
+        document.head.appendChild(st);
+      }
+
+      const OVERLAY_SEL = [
+        '.oled-overlay',
+        '.cv-oled-overlay',
+        '.info-pop-backdrop',
+        '.modal-backdrop',
+        '.bak-sheet-backdrop',
+        '.vp-backdrop',
+        '.help-backdrop',
+        '.cm-modal-backdrop',
+        '#deep-codec-modal',
+        '[role="dialog"]'
+      ].join(', ');
+
+      function getVisibleOverlays() {
+        const nodes = document.querySelectorAll(OVERLAY_SEL);
+        const vis = [];
+        for (let i = 0; i < nodes.length; i++) {
+          const el = nodes[i];
+          if (el.classList.contains('hidden')) continue;
+          const st = window.getComputedStyle(el);
+          if (st.display !== 'none' && st.visibility !== 'hidden') vis.push(el);
+        }
+        return vis;
+      }
+
+      let isLocked = false;
+      function syncScrollLock() {
+        const vis = getVisibleOverlays();
+        const shouldLock = vis.length > 0;
+        if (shouldLock !== isLocked) {
+          isLocked = shouldLock;
+          document.documentElement.classList.toggle('cv-scroll-locked', shouldLock);
+          document.body.classList.toggle('cv-scroll-locked', shouldLock);
+        }
+      }
+
+      const mo = new MutationObserver(() => syncScrollLock());
+      mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
+      syncScrollLock();
+
+      let touchStartY = 0;
+      document.addEventListener('touchstart', (e) => {
+        if (e.touches && e.touches.length) touchStartY = e.touches[0].clientY;
+      }, { passive: true, capture: true });
+
+      function findScrollableAncestor(target, boundaryEl) {
+        let cur = target;
+        while (cur && cur !== boundaryEl && cur !== document.body && cur !== document.documentElement) {
+          const cs = window.getComputedStyle(cur);
+          const ovY = cs.overflowY;
+          if ((ovY === 'auto' || ovY === 'scroll') && cur.scrollHeight > cur.clientHeight + 1) {
+            return cur;
+          }
+          cur = cur.parentElement;
+        }
+        return null;
+      }
+
+      document.addEventListener('touchmove', (e) => {
+        if (!isLocked) return;
+        const vis = getVisibleOverlays();
+        if (!vis.length) { syncScrollLock(); return; }
+        const topOv = vis[vis.length - 1];
+        // OLED overlay: completely block ALL scrolling/touchmove
+        if (topOv.classList.contains('oled-overlay') || topOv.classList.contains('cv-oled-overlay')) {
+          if (e.cancelable) e.preventDefault();
+          return;
+        }
+        // Modal/Popup: block background scroll when touching backdrop OR hitting inner scroll boundaries
+        if (!topOv.contains(e.target) || e.target === topOv) {
+          if (e.cancelable) e.preventDefault();
+          return;
+        }
+        const scroller = findScrollableAncestor(e.target, topOv);
+        if (!scroller) {
+          if (e.cancelable) e.preventDefault();
+          return;
+        }
+        const curY = (e.touches && e.touches.length) ? e.touches[0].clientY : touchStartY;
+        const dy = curY - touchStartY;
+        const atTop = scroller.scrollTop <= 0;
+        const atBottom = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1;
+        if ((dy > 0 && atTop) || (dy < 0 && atBottom)) {
+          if (e.cancelable) e.preventDefault();
+        }
+      }, { passive: false, capture: true });
+
+      document.addEventListener('wheel', (e) => {
+        if (!isLocked) return;
+        const vis = getVisibleOverlays();
+        if (!vis.length) return;
+        const topOv = vis[vis.length - 1];
+        if (topOv.classList.contains('oled-overlay') || topOv.classList.contains('cv-oled-overlay')) {
+          e.preventDefault();
+          return;
+        }
+        if (!topOv.contains(e.target) || e.target === topOv) {
+          e.preventDefault();
+          return;
+        }
+        const scroller = findScrollableAncestor(e.target, topOv);
+        if (!scroller) e.preventDefault();
+      }, { passive: false, capture: true });
+
+      // Swallow phantom click/tap right after OLED hold-to-wake finishes so underlying Telemetry is never tapped
+      document.addEventListener('click', (e) => {
+        if (window.__cvOledJustClosedAt && (Date.now() - window.__cvOledJustClosedAt) < 420) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+        }
+      }, true);
+    })();
+
+    // Shared OLED Core: Symmetric Battery Widget + 2.5s Press-and-Hold Wake (with Pre-Wake Engine Refresh)
+    window.VaultOledCore = (function() {
+      function readBattery() {
+        try {
+          if (hasBridge && typeof window.AndroidBridge.getBatteryStatus === 'function') {
+            const b = JSON.parse(window.AndroidBridge.getBatteryStatus() || '{}');
+            if (typeof b.pct === 'number' && b.pct >= 0) return { pct: Math.max(0, Math.min(100, Math.round(b.pct))), charging: !!b.charging };
+          }
+        } catch (_) {}
+        return null;
+      }
+
+      function renderBatteryInto(el) {
+        if (!el) return;
+        const b = readBattery();
+        if (!b) { el.style.display = 'none'; return; }
+        el.style.display = 'inline-flex';
+        const pct = b.pct;
+        const chg = b.charging;
+        el.classList.toggle('is-chg', chg);
+        el.classList.toggle('is-low', !chg && pct <= 20);
+        const innerMax = 18;
+        const fillW = Math.max(pct > 0 ? 1.5 : 0, (pct / 100) * innerMax).toFixed(2);
+        const fillCol = chg ? '#10b981' : (pct <= 20 ? '#d4a017' : '#94a3b8');
+        const strokeCol = chg ? 'rgba(16,185,129,0.65)' : (pct <= 20 ? 'rgba(212,160,23,0.65)' : 'rgba(148,163,184,0.55)');
+        const boltSvg = chg
+          ? '<svg width="10" height="12" viewBox="0 0 10 12" fill="#10b981" aria-hidden="true"><path d="M5.8 0L0.8 6.8H4.7L3.9 12L9.2 5.1H5.2L5.8 0Z"/></svg>'
+          : '';
+        el.innerHTML =
+          '<svg width="26" height="13" viewBox="0 0 26 13" fill="none" aria-hidden="true">' +
+            '<rect x="0.75" y="1" width="21.5" height="11" rx="2.5" stroke="' + strokeCol + '" stroke-width="1.4"/>' +
+            '<rect x="2.5" y="2.75" width="' + fillW + '" height="7.5" rx="1.2" fill="' + fillCol + '"/>' +
+            '<path d="M23.5 4.2V8.8C24.3 8.5 24.8 7.6 24.8 6.5C24.8 5.4 24.3 4.5 23.5 4.2Z" fill="' + strokeCol + '"/>' +
+          '</svg>' +
+          boltSvg +
+          '<span>' + pct + '%</span>';
+      }
+
+      function createBatteryController(el) {
+        let timer = null;
+        return {
+          start() {
+            renderBatteryInto(el);
+            if (timer) clearInterval(timer);
+            timer = setInterval(() => renderBatteryInto(el), 30000);
+          },
+          stop() {
+            if (timer) { clearInterval(timer); timer = null; }
+          }
+        };
+      }
+
+      function attachHoldToWake(overlayEl, wakeWrapEl, opts) {
+        if (!overlayEl || overlayEl.__cvHoldWired) return;
+        overlayEl.__cvHoldWired = true;
+        const holdMs = (opts && opts.holdMs) || 2500;
+        const preWakeMs = (opts && opts.preWakeMs) || 1900;
+        const fillEl = wakeWrapEl ? wakeWrapEl.querySelector('.cv-oled-hold-fill') : null;
+        const txtEl = wakeWrapEl ? wakeWrapEl.querySelector('.cv-oled-wake-txt') : null;
+        const idleText = 'Hold 2.5s to wake';
+
+        let rafId = null;
+        let holding = false;
+        let startTs = 0;
+        let startX = 0;
+        let startY = 0;
+        let preWoke = false;
+
+        function resetHold() {
+          holding = false;
+          preWoke = false;
+          if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+          if (wakeWrapEl) wakeWrapEl.classList.remove('is-holding');
+          if (fillEl) fillEl.style.width = '0%';
+          if (txtEl) txtEl.textContent = idleText;
+        }
+
+        function tick() {
+          if (!holding) return;
+          const elapsed = Date.now() - startTs;
+          const frac = Math.max(0, Math.min(1, elapsed / holdMs));
+          if (fillEl) fillEl.style.width = (frac * 100).toFixed(1) + '%';
+          if (elapsed >= preWakeMs && !preWoke) {
+            preWoke = true;
+            if (txtEl) txtEl.textContent = 'Waking engine...';
+            try { if (opts && typeof opts.onPreWake === 'function') opts.onPreWake(); } catch (_) {}
+          } else if (!preWoke && txtEl) {
+            const rem = Math.max(0.1, (holdMs - elapsed) / 1000).toFixed(1);
+            txtEl.textContent = 'Hold to wake · ' + rem + 's';
+          }
+          if (elapsed >= holdMs) {
+            resetHold();
+            window.__cvOledJustClosedAt = Date.now();
+            try { if (hasBridge && typeof window.AndroidBridge.haptic === 'function') window.AndroidBridge.haptic('light'); } catch (_) {}
+            try { if (opts && typeof opts.onWake === 'function') opts.onWake(); } catch (_) {}
+            return;
+          }
+          rafId = requestAnimationFrame(tick);
+        }
+
+        function onDown(x, y) {
+          if (overlayEl.classList.contains('hidden')) return;
+          holding = true;
+          preWoke = false;
+          startTs = Date.now();
+          startX = x;
+          startY = y;
+          if (wakeWrapEl) wakeWrapEl.classList.add('is-holding');
+          if (rafId) cancelAnimationFrame(rafId);
+          rafId = requestAnimationFrame(tick);
+        }
+
+        function onMove(x, y) {
+          if (!holding) return;
+          if (Math.hypot(x - startX, y - startY) > 30) {
+            resetHold();
+          }
+        }
+
+        overlayEl.addEventListener('touchstart', (e) => {
+          if (!e.touches || !e.touches.length) return;
+          onDown(e.touches[0].clientX, e.touches[0].clientY);
+        }, { passive: true });
+        overlayEl.addEventListener('touchmove', (e) => {
+          if (e.cancelable) e.preventDefault();
+          if (e.touches && e.touches.length) onMove(e.touches[0].clientX, e.touches[0].clientY);
+        }, { passive: false });
+        overlayEl.addEventListener('touchend', () => resetHold(), { passive: true });
+        overlayEl.addEventListener('touchcancel', () => resetHold(), { passive: true });
+
+        overlayEl.addEventListener('mousedown', (e) => {
+          if (e.button !== 0) return;
+          onDown(e.clientX, e.clientY);
+        });
+        overlayEl.addEventListener('mousemove', (e) => {
+          if (holding) onMove(e.clientX, e.clientY);
+        });
+        overlayEl.addEventListener('mouseup', () => resetHold());
+        overlayEl.addEventListener('mouseleave', () => resetHold());
+        overlayEl.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); });
+        overlayEl.addEventListener('contextmenu', (e) => e.preventDefault());
+      }
+
+      return { createBatteryController, attachHoldToWake, renderBatteryInto };
+    })();
+
     (function initToolOledAndWakeLock() {
       const OLED_TOOL_PAGES = new Set([
         'conversion_vault_t8_integrity.html',
@@ -6388,7 +6745,7 @@
           '.cv-oled-overlay{position:fixed;inset:0;z-index:9999;background:#000000;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;user-select:none;cursor:pointer;animation:cvOledFade 0.25s ease;}' +
           '@keyframes cvOledFade{from{opacity:0;}to{opacity:1;}}' +
           '@keyframes cvOledBreathe{0%,100%{opacity:0.78;}50%{opacity:1;}}' +
-          '.cv-oled-stage{display:flex;flex-direction:column;align-items:center;gap:16px;transition:transform 3.6s cubic-bezier(0.22,1,0.36,1);will-change:transform;animation:cvOledBreathe 6.5s ease-in-out infinite;max-width:86vw;}' +
+          '.cv-oled-stage{display:flex;flex-direction:column;align-items:center;gap:14px;transition:transform 3.6s cubic-bezier(0.22,1,0.36,1);will-change:transform;animation:cvOledBreathe 6.5s ease-in-out infinite;max-width:86vw;}' +
           '.cv-oled-ring-wrap{position:relative;width:204px;height:204px;display:flex;align-items:center;justify-content:center;}' +
           '.cv-oled-svg{width:204px;height:204px;transform:rotate(-90deg);}' +
           '.cv-oled-track{fill:none;stroke:#0c0f15;stroke-width:7;}' +
@@ -6396,13 +6753,11 @@
           '.cv-oled-overlay.is-done .cv-oled-arc{stroke:#0d9468;}' +
           '.cv-oled-overlay.is-failed .cv-oled-arc{stroke:#b91c3c;}' +
           '.cv-oled-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;}' +
-          '.cv-oled-pct{font-family:var(--mono);font-size:42px;font-weight:700;line-height:1;letter-spacing:-0.04em;color:#cbd5e1;}' +
+          '.cv-oled-pct{font-family:var(--mono);font-size:42px;font-weight:700;line-height:1;letter-spacing:-0.04em;color:#cbd5e1;font-variant-numeric:tabular-nums;}' +
           '.cv-oled-overlay.is-done .cv-oled-pct{color:#10b981;}' +
           '.cv-oled-label{font-family:var(--mono);font-size:12px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:#d4a017;text-align:center;max-width:82vw;}' +
           '.cv-oled-overlay.is-done .cv-oled-label{color:#10b981;}' +
-          '.cv-oled-overlay.is-failed .cv-oled-label{color:#db0a40;}' +
-          '.cv-oled-detail{font-family:var(--mono);font-size:11px;color:#94a3b8;text-align:center;max-width:82vw;line-height:1.45;word-break:break-word;}' +
-          '.cv-oled-wake{position:fixed;bottom:32px;left:50%;transform:translateX(-50%);font-family:var(--mono);font-size:10.5px;letter-spacing:0.08em;color:rgba(148,163,184,0.38);text-transform:uppercase;white-space:nowrap;}';
+          '.cv-oled-overlay.is-failed .cv-oled-label{color:#db0a40;}';
         document.head.appendChild(st);
       }
 
@@ -6444,9 +6799,12 @@
               '<div class="cv-oled-center"><div class="cv-oled-pct" id="cv-oled-pct">0%</div></div>' +
             '</div>' +
             '<div class="cv-oled-label" id="cv-oled-label">READY</div>' +
-            '<div class="cv-oled-detail" id="cv-oled-detail">Screen stays awake while active</div>' +
+            '<div class="cv-oled-batt" id="cv-oled-batt"></div>' +
           '</div>' +
-          '<div class="cv-oled-wake">Tap anywhere to wake</div>';
+          '<div class="cv-oled-wake-wrap" id="cv-oled-wake-wrap">' +
+            '<div class="cv-oled-hold-track"><div class="cv-oled-hold-fill"></div></div>' +
+            '<div class="cv-oled-wake-txt">Hold 2.5s to wake</div>' +
+          '</div>';
         document.body.appendChild(ov);
       }
 
@@ -6454,6 +6812,7 @@
       const OLED_ORBIT = [[0,-42],[24,-22],[26,20],[0,46],[-24,22],[-26,-20]];
       let oledShiftTimer = null;
       let oledOrbitIdx = 0;
+      const toolBattCtrl = window.VaultOledCore.createBatteryController(document.getElementById('cv-oled-batt'));
 
       const setWake = (on) => {
         try { if (hasBridge && typeof window.AndroidBridge.setKeepScreenAwake === 'function') window.AndroidBridge.setKeepScreenAwake(!!on); } catch (_) {}
@@ -6464,18 +6823,16 @@
       };
 
       const VaultOled = {
-        update(pct, label, detail, stateKind) {
+        update(pct, label, _detail, stateKind) {
           const ov = document.getElementById('cv-tool-oled-overlay');
           const arc = document.getElementById('cv-oled-arc');
           const pctEl = document.getElementById('cv-oled-pct');
           const lblEl = document.getElementById('cv-oled-label');
-          const detEl = document.getElementById('cv-oled-detail');
           if (!ov || !arc || !pctEl || !lblEl) return;
           const p = Math.max(0, Math.min(100, Math.round(Number(pct) || 0)));
           pctEl.textContent = p + '%';
           arc.style.strokeDashoffset = String(OLED_CIRC * (1 - p / 100));
           if (label) lblEl.textContent = String(label);
-          if (detEl && detail !== undefined) detEl.textContent = String(detail || '');
           ov.classList.toggle('is-done', stateKind === 'done');
           ov.classList.toggle('is-failed', stateKind === 'failed');
         },
@@ -6483,8 +6840,10 @@
           const ov = document.getElementById('cv-tool-oled-overlay');
           const stg = document.getElementById('cv-oled-stage');
           if (!ov) return;
+          window.__cvOledActive = true;
           ov.classList.remove('hidden');
           setWake(true);
+          toolBattCtrl.start();
           try { if (hasBridge && window.AndroidBridge.setOledImmersive) window.AndroidBridge.setOledImmersive(true); } catch (_) {}
           if (oledShiftTimer) clearInterval(oledShiftTimer);
           const stepDrift = () => {
@@ -6499,6 +6858,8 @@
         close() {
           const ov = document.getElementById('cv-tool-oled-overlay');
           const stg = document.getElementById('cv-oled-stage');
+          window.__cvOledActive = false;
+          toolBattCtrl.stop();
           if (ov && !ov.classList.contains('hidden')) {
             ov.classList.add('hidden');
             try { if (hasBridge && window.AndroidBridge.setOledImmersive) window.AndroidBridge.setOledImmersive(false); } catch (_) {}
@@ -6513,7 +6874,11 @@
         e.preventDefault(); e.stopPropagation();
         VaultOled.open();
       });
-      document.getElementById('cv-tool-oled-overlay')?.addEventListener('click', () => VaultOled.close());
+      window.VaultOledCore.attachHoldToWake(
+        document.getElementById('cv-tool-oled-overlay'),
+        document.getElementById('cv-oled-wake-wrap'),
+        { holdMs: 2500, preWakeMs: 1900, onWake: () => VaultOled.close() }
+      );
       window.addEventListener('pagehide', () => { VaultOled.close(); setWake(false); setOledBtnVisible(false); });
 
       if (page === 'conversion_vault_t8_integrity.html') {
