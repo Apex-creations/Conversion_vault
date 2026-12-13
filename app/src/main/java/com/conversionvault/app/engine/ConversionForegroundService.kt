@@ -303,8 +303,8 @@ class ConversionForegroundService : Service() {
                         val result = try {
                             if (storageErr != null) Pair(false, storageErr) else executeJobBlocking(running)
                         } finally {
-                            try { File(cacheDir, "vidstab_${job.id}.trf").delete() } catch (_: Throwable) {}
-                            try { File(cacheDir, "cv_stab_tmp_${job.id}.mp4").delete() } catch (_: Throwable) {}
+                            try { File(cacheDir, "vidstab_${job.id.replace(Regex("[^a-zA-Z0-9_-]"), "_")}.trf").delete() } catch (_: Throwable) {}
+                            try { File(cacheDir, "cv_stab_tmp_${job.id.replace(Regex("[^a-zA-Z0-9_-]"), "_")}.mp4").delete() } catch (_: Throwable) {}
                         }
                         val jobElapsedWallMs = (System.currentTimeMillis() - jobStartWallMs).coerceAtLeast(1L)
                         val finished = dao.getJobById(job.id) ?: running
@@ -628,12 +628,12 @@ class ConversionForegroundService : Service() {
         val cpuCoresAvail = Runtime.getRuntime().availableProcessors().coerceAtLeast(2)
         if (isVideoReencode && !stabDetectOpts.isNullOrBlank() && !stabTransformOpts.isNullOrBlank()) {
             isTwoPassStab = true
-            val trfFile = File(cacheDir, "vidstab_${job.id}.trf")
+            val safeJobId = job.id.replace(Regex("[^a-zA-Z0-9_-]"), "_")
+            val trfFile = File(cacheDir, "vidstab_${safeJobId}.trf")
             try { if (trfFile.exists()) trfFile.delete() } catch (_: Throwable) {}
             val escapedTrf = trfFile.absolutePath
-                .replace("\\", "\\\\")
+                .replace("\\", "/")
                 .replace(":", "\\:")
-                .replace("'", "\\'")
             val ssMatch = Regex("(?<!\\S)-ss\\s+\\S+").find(ffmpegArgs)?.value ?: ""
             val toMatch = Regex("(?<!\\S)-to\\s+\\S+").find(ffmpegArgs)?.value ?: ""
             val trimPart = listOf(ssMatch, toMatch).filter { it.isNotBlank() }.joinToString(" ")
@@ -662,7 +662,7 @@ class ConversionForegroundService : Service() {
             jobPipelineModes[job.id] = activePipelineMode
             emitEvent("job_progress", job.id, 1, 0f, if (useDecoupledStab) "Stage 1/3 · Analyzing motion..." else "Pass 1/2 · Analyzing motion...")
 
-            val pass1Cmd = "-nostdin -y -filter_threads 1 -threads $pass1Threads $trimPart -i \"$escapedInPass1\" -vf \"format=yuv420p,vidstabdetect=$safeDetectOpts:result='$escapedTrf'\" -an -sn -dn -f null -"
+            val pass1Cmd = "-nostdin -y -filter_threads 1 -threads $pass1Threads $trimPart -i \"$escapedInPass1\" -vf \"format=yuv420p,vidstabdetect=$safeDetectOpts:result=$escapedTrf\" -an -sn -dn -f null -"
                 .replace(Regex("\\s+"), " ").trim()
             updateActiveNotification(1, false)
             val pass1Res = executeFfmpegBlocking(job, pass1Cmd, pctMin = 0, pctMax = pass1MaxPct, passLabel = "Pass 1/2")
@@ -670,12 +670,12 @@ class ConversionForegroundService : Service() {
                 try { trfFile.delete() } catch (_: Throwable) {}
                 return Pair(false, "Stopped during stabilization analysis")
             }
-            val trfHeaderOk = try {
-                trfFile.exists() && trfFile.length() > 24L && trfFile.bufferedReader().use { it.readLine()?.contains("VID.STAB") == true }
-            } catch (_: Throwable) { false }
-            if (!pass1Res.first || !trfHeaderOk) {
+            val trfExists = trfFile.exists()
+            val trfLen = if (trfExists) trfFile.length() else 0L
+            if (!pass1Res.first || !trfExists || trfLen < 16L) {
                 try { trfFile.delete() } catch (_: Throwable) {}
-                return Pair(false, "Video Stabilization Pass 1 failed: ${pass1Res.second.takeLast(180)}")
+                val detail = pass1Res.second.ifBlank { "trfExists=$trfExists, trfBytes=$trfLen" }
+                return Pair(false, "Video Stabilization Pass 1 failed: ${detail.takeLast(240)}")
             }
             // Free Pass 1 native FFmpegKit session logs & memory before starting Pass 2
             try { FFmpegKitConfig.clearSessions() } catch (_: Throwable) {}
@@ -694,12 +694,12 @@ class ConversionForegroundService : Service() {
             }
             val alreadyHasSharpen = ffmpegArgs.contains("unsharp=") || ffmpegArgs.contains("cas=")
             val applyStabSharpen = stabSharpen && !(is4KStab && alreadyHasSharpen)
-            val builtStabFilter = "format=yuv420p,vidstabtransform=input='$escapedTrf':$safeTransformOpts" +
+            val builtStabFilter = "format=yuv420p,vidstabtransform=input=$escapedTrf:$safeTransformOpts" +
                 (if (applyStabSharpen) ",unsharp=5:5:0.8:3:3:0.4" else "")
 
             if (useDecoupledStab) {
                 // Stage 2/3: Stabilize ONLY into a fast, near-lossless intermediate file (no LUT/RGB conversion, tiny RAM)
-                val stabTmp = File(cacheDir, "cv_stab_tmp_${job.id}.mp4")
+                val stabTmp = File(cacheDir, "cv_stab_tmp_${job.id.replace(Regex("[^a-zA-Z0-9_-]"), "_")}.mp4")
                 try { if (stabTmp.exists()) stabTmp.delete() } catch (_: Throwable) {}
                 val escapedStabTmp = stabTmp.absolutePath.replace("\\", "\\\\").replace("\"", "\\\"")
                 val stabThreads = minOf(3, maxOf(2, cpuCoresAvail / 2))
@@ -1401,8 +1401,14 @@ class ConversionForegroundService : Service() {
                     if (watchdogTimedOut.get()) return@executeAsync
                     val rc = session.returnCode
                     val ok = ReturnCode.isSuccess(rc)
+                    val rawLogs = try { session.allLogsAsString?.trim().orEmpty() } catch (_: Throwable) { "" }
+                    val rawStack = try { session.failStackTrace?.trim().orEmpty() } catch (_: Throwable) { "" }
                     val err = if (ok || ReturnCode.isCancel(rc)) "" else {
-                        (session.failStackTrace ?: session.allLogsAsString ?: "FFmpeg failed (code $rc)").takeLast(800)
+                        (when {
+                            rawLogs.isNotBlank() -> rawLogs
+                            rawStack.isNotBlank() -> rawStack
+                            else -> "FFmpeg failed (code $rc)"
+                        }).takeLast(800)
                     }
                     if (cont.isActive) cont.resumeWith(Result.success(Pair(ok, err)))
                 },
