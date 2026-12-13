@@ -667,14 +667,18 @@
       const k = String(key || 'cur');
       const m = meta || {};
       const pm = String(m.pipelineMode || '');
+      const isStage1 = pm.includes('Stage 1/3');
+      const isStage2 = pm.includes('Stage 2/3');
+      const isStage3 = pm.includes('Stage 3/3');
       const isPass1 = pm.includes('Pass 1/2');
       const isPass2 = pm.includes('Pass 2/2');
-      const phase = isPass1 ? 1 : (isPass2 ? 2 : 0);
+      const phase = isStage1 ? 11 : (isStage2 ? 12 : (isStage3 ? 13 : (isPass1 ? 1 : (isPass2 ? 2 : 0))));
 
       if (!etaCache[k]) etaCache[k] = { emaSec: null, maxPct: 0, text: '', samples: [], phase: phase };
       const c = etaCache[k];
       if (c.phase !== phase) {
         c.samples = [];
+        c.emaSec = null;
         c.phase = phase;
       }
 
@@ -715,7 +719,15 @@
         if (effSpeed > 0.005) {
           c.effSpeed = effSpeed;
           const curPassRem = remMediaSec / effSpeed;
-          if (isPass1) {
+          if (isStage1) {
+            const estRest = (totalMediaSec / effSpeed) * 1.65;
+            const speedTotalRem = curPassRem + estRest;
+            rawRem = pctRateRem !== null ? (speedTotalRem * 0.65 + pctRateRem * 0.35) : speedTotalRem;
+          } else if (isStage2) {
+            const estStage3 = (totalMediaSec / effSpeed) * 0.8;
+            const speedTotalRem = curPassRem + estStage3;
+            rawRem = pctRateRem !== null ? (speedTotalRem * 0.65 + pctRateRem * 0.35) : speedTotalRem;
+          } else if (isPass1) {
             const estPass2Sec = (totalMediaSec / effSpeed) * 1.2;
             const speedTotalRem = curPassRem + estPass2Sec;
             rawRem = pctRateRem !== null ? (speedTotalRem * 0.7 + pctRateRem * 0.3) : speedTotalRem;
@@ -1177,11 +1189,24 @@
         fillEl.classList.toggle('is-failed', st === 'FAILED');
       }
 
-      if (!fileStartAtMap[j.id]) {
-        fileStartAtMap[j.id] = (st === 'RUNNING') ? Date.now() : (j.createdAt || Date.now());
+      window.__cvPrevStatusMap = window.__cvPrevStatusMap || {};
+      const prevStBatch = window.__cvPrevStatusMap[j.id] || '';
+      if (st === 'RUNNING' && prevStBatch && prevStBatch !== 'RUNNING') {
+        fileStartAtMap[j.id] = Date.now();
+        if (typeof etaCache === 'object' && etaCache) delete etaCache['file_' + j.id];
       }
-      const fStart = fileStartAtMap[j.id];
-      const elapsedSec = Math.max(0, Math.floor(((st === 'RUNNING' || st === 'QUEUED' ? Date.now() : (j.updatedAt || Date.now())) - fStart) / 1000));
+      window.__cvPrevStatusMap[j.id] = st;
+      if (st === 'QUEUED') {
+        delete fileStartAtMap[j.id];
+        if (typeof etaCache === 'object' && etaCache) delete etaCache['file_' + j.id];
+      } else if (!fileStartAtMap[j.id]) {
+        const cAtB = Number(j.createdAt || 0);
+        fileStartAtMap[j.id] = (st === 'RUNNING')
+          ? ((cAtB > 0 && pct > 2 && (Date.now() - cAtB) < 12 * 3600 * 1000) ? cAtB : Date.now())
+          : (cAtB || Date.now());
+      }
+      const fStart = fileStartAtMap[j.id] || Date.now();
+      const elapsedSec = (st === 'QUEUED') ? 0 : Math.max(0, Math.floor(((st === 'RUNNING' ? Date.now() : (j.updatedAt || Date.now())) - fStart) / 1000));
       liveFilePct = (st === 'DONE') ? 100 : pct;
       const elapEl = document.getElementById('pit-elapsed');
       if (elapEl) elapEl.textContent = 'Elapsed ' + fmtClock(elapsedSec);

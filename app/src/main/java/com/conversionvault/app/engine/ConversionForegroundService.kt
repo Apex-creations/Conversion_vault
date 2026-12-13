@@ -102,8 +102,11 @@ class ConversionForegroundService : Service() {
     @Volatile private var activeConvIndex: Int = 1
     @Volatile private var activeConvTotal: Int = 1
     private val completedNotifSeq = java.util.concurrent.atomic.AtomicInteger(0)
-    private fun activeConvTitle(): String = if (activeConvTotal > 1) "Conversion #$activeConvIndex of $activeConvTotal running" else "Conversion #$activeConvIndex running"
-    private fun completedConvTitle(): String = if (activeConvTotal > 1) "Conversion #$activeConvIndex of $activeConvTotal completed" else "Conversion #$activeConvIndex completed"
+    private fun activeConvTitle(pct: Int = -1): String {
+        val base = if (activeConvTotal > 1) "Conversion #$activeConvIndex of $activeConvTotal running" else "Conversion #$activeConvIndex running"
+        return if (pct >= 0) "$base · $pct%" else base
+    }
+    private fun completedConvTitle(): String = if (activeConvTotal > 1) "Converted · #$activeConvIndex of $activeConvTotal" else "Converted · Conversion #$activeConvIndex"
     @Volatile private var activeLastFps: Float = 0f
     @Volatile private var activeLastSpeed: String = ""
     private val isProcessing = AtomicBoolean(false)
@@ -286,27 +289,22 @@ class ConversionForegroundService : Service() {
                     try {
                         try { if (wakeLock?.isHeld == false) wakeLock?.acquire(60 * 60 * 1000L) } catch (_: Throwable) {}
                         val remaining = try { dao.getAllJobs().count { it.status == "QUEUED" || it.status == "RUNNING" } } catch (_: Throwable) { 1 }
-                        val running = job.copy(status = "RUNNING", updatedAt = System.currentTimeMillis())
+                        val jobStartWallMs = System.currentTimeMillis()
+                        val running = job.copy(status = "RUNNING", progressPct = 0, createdAt = jobStartWallMs, updatedAt = jobStartWallMs)
                         dao.upsertJob(running)
                         emitEvent("job_started", job.id, 0, 0f, "")
                         activeConvIndex = completedInRun + 1
                         activeConvTotal = maxOf(1, completedInRun + remaining)
-                        updateSessionNotification("Engine active")
-                        try {
-                            nm.notify(
-                                JOB_NOTIFICATION_ID,
-                                buildJobNotification(activeConvTitle(), "0%", 0, true)
-                            )
-                        } catch (_: Throwable) {}
+                        updateActiveNotification(0, true)
 
                         activeLastFps = 0f
                         activeLastSpeed = ""
-                        val jobStartWallMs = System.currentTimeMillis()
                         val storageErr = checkPreFlightStorage(running)
                         val result = try {
                             if (storageErr != null) Pair(false, storageErr) else executeJobBlocking(running)
                         } finally {
                             try { File(cacheDir, "vidstab_${job.id}.trf").delete() } catch (_: Throwable) {}
+                            try { File(cacheDir, "cv_stab_tmp_${job.id}.mp4").delete() } catch (_: Throwable) {}
                         }
                         val jobElapsedWallMs = (System.currentTimeMillis() - jobStartWallMs).coerceAtLeast(1L)
                         val finished = dao.getJobById(job.id) ?: running
@@ -363,8 +361,8 @@ class ConversionForegroundService : Service() {
                                 } catch (_: Throwable) {}
                                 try {
                                     val nid = COMPLETE_NOTIFICATION_BASE_ID + 1 + (completedNotifSeq.getAndIncrement() % 900)
-                                    val outName = File(job.outputPath).name.ifBlank { File(job.inputPath).name.ifBlank { "Saved file" } }
-                                    nm.notify(nid, buildCompletedNotification(completedConvTitle(), outName, nid))
+                                    val outName = File(job.outputPath).name.ifBlank { File(job.inputPath).name.ifBlank { "File" } }
+                                    nm.notify(nid, buildCompletedNotification(completedConvTitle(), "$outName got converted", nid))
                                 } catch (_: Throwable) {}
                             }
                             emitEvent(if (verifiedOk) "job_done" else "job_failed", job.id, if (verifiedOk) 100 else finished.progressPct, 0f, errText)
@@ -501,10 +499,7 @@ class ConversionForegroundService : Service() {
                 commandArgs = job.commandArgs
             ) { pct, stage ->
                 try {
-                    nm.notify(
-                        JOB_NOTIFICATION_ID,
-                        buildJobNotification(activeConvTitle(), "$pct%", pct, false)
-                    )
+                    updateActiveNotification(pct, false)
                     emitEvent("job_progress", job.id, pct, 0f, stage)
                     val now = System.currentTimeMillis()
                     serviceScope.launch {
@@ -628,6 +623,8 @@ class ConversionForegroundService : Service() {
 
         var vidStabTransformFilter: String? = null
         var isTwoPassStab = false
+        var decoupledStabUsed = false
+        var decoupledStabTmpFile: File? = null
         val cpuCoresAvail = Runtime.getRuntime().availableProcessors().coerceAtLeast(2)
         if (isVideoReencode && !stabDetectOpts.isNullOrBlank() && !stabTransformOpts.isNullOrBlank()) {
             isTwoPassStab = true
@@ -642,11 +639,15 @@ class ConversionForegroundService : Service() {
             val trimPart = listOf(ssMatch, toMatch).filter { it.isNotBlank() }.joinToString(" ")
             val escapedInPass1 = job.inputPath.replace("\\", "\\\\").replace("\"", "\\\"")
 
-            // Anti-hang protection for 4K/high-res stabilization: cap Pass 1 threads to half the cores
-            // and keep 4K block-matching stepsize >= 12 / accuracy <= 12 so Android UI never freezes
-            val pass1Threads = maxOf(2, cpuCoresAvail / 2)
+            val is4KStab = maxOf(srcWidth, srcHeight) >= 2500
+            val hasGradeOrLut = ffmpegArgs.contains("lut3d=") || ffmpegArgs.contains("unsharp=") || ffmpegArgs.contains("cas=") || ffmpegArgs.contains("eq=")
+            val useDecoupledStab = hasGradeOrLut || is4KStab
+            val pass1MaxPct = if (useDecoupledStab) 35 else 45
+
+            // Cap Pass 1 threads to keep Android UI completely responsive
+            val pass1Threads = minOf(4, maxOf(2, cpuCoresAvail / 2))
             var safeDetectOpts = stabDetectOpts
-            if (maxOf(srcWidth, srcHeight) >= 2500) {
+            if (is4KStab) {
                 safeDetectOpts = Regex("stepsize=(\\d+)").replace(safeDetectOpts) { m ->
                     val v = m.groupValues[1].toIntOrNull() ?: 6
                     "stepsize=${maxOf(12, v)}"
@@ -657,60 +658,108 @@ class ConversionForegroundService : Service() {
                 }
             }
 
-            activePipelineMode = "Pass 1/2 · Decode: Software · Motion Analysis"
+            activePipelineMode = if (useDecoupledStab) "Stage 1/3 · Decode: Software · Motion Analysis" else "Pass 1/2 · Decode: Software · Motion Analysis"
             jobPipelineModes[job.id] = activePipelineMode
-            emitEvent("job_progress", job.id, 1, 0f, "Pass 1/2 · Analyzing motion...")
+            emitEvent("job_progress", job.id, 1, 0f, if (useDecoupledStab) "Stage 1/3 · Analyzing motion..." else "Pass 1/2 · Analyzing motion...")
 
             val pass1Cmd = "-nostdin -y -filter_threads 1 -threads $pass1Threads $trimPart -i \"$escapedInPass1\" -vf \"format=yuv420p,vidstabdetect=$safeDetectOpts:result='$escapedTrf'\" -an -sn -dn -f null -"
                 .replace(Regex("\\s+"), " ").trim()
-            try {
-                val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                nm.notify(
-                    JOB_NOTIFICATION_ID,
-                    buildJobNotification(activeConvTitle(), "1%", 1, false)
-                )
-            } catch (_: Throwable) {}
-            val pass1Res = executeFfmpegBlocking(job, pass1Cmd, pctMin = 0, pctMax = 45, passLabel = "Pass 1/2")
+            updateActiveNotification(1, false)
+            val pass1Res = executeFfmpegBlocking(job, pass1Cmd, pctMin = 0, pctMax = pass1MaxPct, passLabel = "Pass 1/2")
             if (isJobCancelledDirect(job.id) || queuePaused.get()) {
                 try { trfFile.delete() } catch (_: Throwable) {}
                 return Pair(false, "Stopped during stabilization analysis")
             }
-            if (!pass1Res.first || !trfFile.exists() || trfFile.length() == 0L) {
+            val trfHeaderOk = try {
+                trfFile.exists() && trfFile.length() > 24L && trfFile.bufferedReader().use { it.readLine()?.contains("VID.STAB") == true }
+            } catch (_: Throwable) { false }
+            if (!pass1Res.first || !trfHeaderOk) {
                 try { trfFile.delete() } catch (_: Throwable) {}
                 return Pair(false, "Video Stabilization Pass 1 failed: ${pass1Res.second.takeLast(180)}")
             }
-            // Free Pass 1 native FFmpegKit session logs & memory before allocating Pass 2 filtergraph + encoder
+            // Free Pass 1 native FFmpegKit session logs & memory before starting Pass 2
             try { FFmpegKitConfig.clearSessions() } catch (_: Throwable) {}
             try { System.gc() } catch (_: Throwable) {}
             delay(250L)
 
-            val is4KStab = maxOf(srcWidth, srcHeight) >= 2500
-            val hasGradeOrLut = ffmpegArgs.contains("lut3d=") || ffmpegArgs.contains("unsharp=") || ffmpegArgs.contains("cas=") || ffmpegArgs.contains("eq=")
-            var safeTransformOpts = stabTransformOpts
+            // Sanitize vidstabtransform options for Android libvidstab stability:
+            // optzoom=2 (adaptive zoom) can trigger native libvidstab crashes/hangs on mobile VFR/4K clips -> use optzoom=1
+            var safeTransformOpts = stabTransformOpts.replace("optzoom=2", "optzoom=1")
             if (is4KStab) {
-                val maxSmooth = if (hasGradeOrLut) 8 else 10
                 safeTransformOpts = Regex("smoothing=(\\d+)").replace(safeTransformOpts) { m ->
-                    val v = m.groupValues[1].toIntOrNull() ?: maxSmooth
-                    "smoothing=${minOf(maxSmooth, v)}"
+                    val v = m.groupValues[1].toIntOrNull() ?: 8
+                    "smoothing=${minOf(8, v)}"
                 }
-                if (hasGradeOrLut) {
-                    safeTransformOpts = safeTransformOpts.replace("interpol=bicubic", "interpol=bilinear")
-                }
+                safeTransformOpts = safeTransformOpts.replace("interpol=bicubic", "interpol=bilinear")
             }
             val alreadyHasSharpen = ffmpegArgs.contains("unsharp=") || ffmpegArgs.contains("cas=")
             val applyStabSharpen = stabSharpen && !(is4KStab && alreadyHasSharpen)
-            vidStabTransformFilter = "format=yuv420p,vidstabtransform=input='$escapedTrf':$safeTransformOpts" +
+            val builtStabFilter = "format=yuv420p,vidstabtransform=input='$escapedTrf':$safeTransformOpts" +
                 (if (applyStabSharpen) ",unsharp=5:5:0.8:3:3:0.4" else "")
-            try {
-                val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                nm.notify(
-                    JOB_NOTIFICATION_ID,
-                    buildJobNotification(activeConvTitle(), "45%", 45, false)
-                )
-            } catch (_: Throwable) {}
+
+            if (useDecoupledStab) {
+                // Stage 2/3: Stabilize ONLY into a fast, near-lossless intermediate file (no LUT/RGB conversion, tiny RAM)
+                val stabTmp = File(cacheDir, "cv_stab_tmp_${job.id}.mp4")
+                try { if (stabTmp.exists()) stabTmp.delete() } catch (_: Throwable) {}
+                val escapedStabTmp = stabTmp.absolutePath.replace("\\", "\\\\").replace("\"", "\\\"")
+                val stabThreads = minOf(3, maxOf(2, cpuCoresAvail / 2))
+                activePipelineMode = "Stage 2/3 · Decode: Software · Stabilizing Video"
+                jobPipelineModes[job.id] = activePipelineMode
+                updateActiveNotification(pass1MaxPct, false)
+                emitEvent("job_progress", job.id, pass1MaxPct, 0f, "Stage 2/3 · Applying stabilization...")
+
+                val stabPassCmd = "-nostdin -y -filter_threads 1 -filter_complex_threads 1 $trimPart -i \"$escapedInPass1\" -vf \"$builtStabFilter\" -threads $stabThreads -c:v libx264 -preset ultrafast -crf 14 -g 15 -bf 0 -pix_fmt yuv420p -x264-params rc-lookahead=6:sync-lookahead=0 -an -sn -dn \"$escapedStabTmp\""
+                    .replace(Regex("\\s+"), " ").trim()
+                val stabRes = executeFfmpegBlocking(job, stabPassCmd, pctMin = pass1MaxPct, pctMax = 68, passLabel = "Stage 2/3")
+                try { trfFile.delete() } catch (_: Throwable) {}
+                if (isJobCancelledDirect(job.id) || queuePaused.get()) {
+                    try { stabTmp.delete() } catch (_: Throwable) {}
+                    return Pair(false, "Stopped during stabilization pass")
+                }
+                if (!stabRes.first || !stabTmp.exists() || stabTmp.length() < 4096L) {
+                    try { stabTmp.delete() } catch (_: Throwable) {}
+                    return Pair(false, "Video Stabilization Stage 2 failed: ${stabRes.second.takeLast(180)}")
+                }
+                try { FFmpegKitConfig.clearSessions() } catch (_: Throwable) {}
+                try { System.gc() } catch (_: Throwable) {}
+                delay(250L)
+
+                decoupledStabUsed = true
+                decoupledStabTmpFile = stabTmp
+                isTwoPassStab = false // Stabilization is now complete; Stage 3 runs clean Color Grade + Encode (with full HW support!)
+                // Rewire Stage 3 input to the stabilized intermediate video, keeping original audio from job.inputPath if audio is enabled
+                val hasNoAudio = Regex("(?<!\\S)-an(?!\\S)").containsMatchIn(ffmpegArgs)
+                var stage3Args = ffmpegArgs
+                // Strip -ss/-to since Stage 2 already trimmed the stabilized clip
+                stage3Args = stage3Args
+                    .replace(Regex("(?<!\\S)-ss\\s+\\S+"), "")
+                    .replace(Regex("(?<!\\S)-to\\s+\\S+"), "")
+                    .replace(Regex("\\s+"), " ").trim()
+                val origInTokenQuoted = "-i \"$escapedInPass1\""
+                val origInTokenRaw = "-i ${job.inputPath}"
+                val matchedInToken = when {
+                    stage3Args.contains(origInTokenQuoted) -> origInTokenQuoted
+                    stage3Args.contains(origInTokenRaw) -> origInTokenRaw
+                    else -> ""
+                }
+                if (matchedInToken.isNotBlank()) {
+                    if (hasNoAudio) {
+                        stage3Args = stage3Args.replaceFirst(matchedInToken, "-i \"$escapedStabTmp\"")
+                    } else {
+                        val audioTrim = trimPart.ifBlank { "" }
+                        val secondIn = if (audioTrim.isNotBlank()) "$audioTrim -i \"$escapedInPass1\"" else "-i \"$escapedInPass1\""
+                        stage3Args = stage3Args.replaceFirst(matchedInToken, "-i \"$escapedStabTmp\" $secondIn -map 0:v:0 -map 1:a?")
+                    }
+                    ffmpegArgs = stage3Args.replace(Regex("\\s+"), " ").trim()
+                }
+                updateActiveNotification(68, false)
+            } else {
+                vidStabTransformFilter = builtStabFilter
+                updateActiveNotification(45, false)
+            }
         }
-        val encodePctMin = if (isTwoPassStab) 45 else 0
-        val encodePassLabel = if (isTwoPassStab) "Pass 2/2" else ""
+        val encodePctMin = if (decoupledStabUsed) 68 else if (isTwoPassStab) 45 else 0
+        val encodePassLabel = if (decoupledStabUsed) "Stage 3/3" else if (isTwoPassStab) "Pass 2/2" else ""
 
         // Universal VFR -> CFR, timestamp regeneration, odd-dimension & BT.709 color safety
         var normalizedArgs = ffmpegArgs
@@ -894,9 +943,14 @@ class ConversionForegroundService : Service() {
         var fileHeaderCorrupt = false
         var deviceHasHwDecode = false
 
-        if (isVideoReencode && job.inputPath.isNotBlank() && File(job.inputPath).exists()) {
+        val tier1ProbePath = if (decoupledStabUsed && decoupledStabTmpFile != null && decoupledStabTmpFile!!.exists()) {
+            decoupledStabTmpFile!!.absolutePath
+        } else {
+            job.inputPath
+        }
+        if (isVideoReencode && tier1ProbePath.isNotBlank() && File(tier1ProbePath).exists()) {
             try {
-                val probe = FFprobeKit.getMediaInformation(job.inputPath)
+                val probe = FFprobeKit.getMediaInformation(tier1ProbePath)
                 val props = probe.mediaInformation?.allProperties
                 val fmtObj = props?.optJSONObject("format")
                 val probeScore = fmtObj?.optInt("probe_score", 0) ?: 0
@@ -1113,7 +1167,7 @@ class ConversionForegroundService : Service() {
                 hwArgs = hwArgs.replaceFirst("-c:v $hwCodec", "-fps_mode cfr -c:v $hwCodec")
             }
 
-            val p2Prefix = if (isTwoPassStab) "Pass 2/2 · " else ""
+            val p2Prefix = when { decoupledStabUsed -> "Stage 3/3 · "; isTwoPassStab -> "Pass 2/2 · "; else -> "" }
             if (useHwDecode) {
                 activePipelineMode = "${p2Prefix}Decode: Hardware · Encode: Hardware"
                 jobPipelineModes[job.id] = activePipelineMode
@@ -1158,7 +1212,7 @@ class ConversionForegroundService : Service() {
             }
         }
 
-        val p2SwPrefix = if (isTwoPassStab) "Pass 2/2 · " else ""
+        val p2SwPrefix = when { decoupledStabUsed -> "Stage 3/3 · "; isTwoPassStab -> "Pass 2/2 · "; else -> "" }
         if (!(isVideoReencode && useHwDecode)) {
             activePipelineMode = when {
                 normalizedArgs.contains("-c copy") || (normalizedArgs.contains("-c:v copy") && normalizedArgs.contains("-c:a copy")) -> "Video: Copy · Audio: Copy (Direct)"
@@ -1367,7 +1421,7 @@ class ConversionForegroundService : Service() {
                         jobMaxPctMap[job.id] = pct
                         lastPctRef.set(pct)
                         val outBytes = try {
-                            if (passLabel == "Pass 1/2") 0L
+                            if (passLabel == "Pass 1/2" || passLabel == "Stage 2/3") 0L
                             else if (outFileRef.exists()) outFileRef.length() else stats.size
                         } catch (_: Throwable) { 0L }
 
@@ -1390,7 +1444,7 @@ class ConversionForegroundService : Service() {
                         if (pct != lastNotifPctRef.get() && (now - lastNotifMsRef.get() >= 750L || pct >= 99)) {
                             lastNotifMsRef.set(now)
                             lastNotifPctRef.set(pct)
-                            nm.notify(JOB_NOTIFICATION_ID, buildJobNotification(activeConvTitle(), "$pct%", pct, false))
+                            updateActiveNotification(pct, false)
                         }
                         if (now - lastEmitMsRef.get() >= 280L || pct >= 99) {
                             lastEmitMsRef.set(now)
@@ -1431,7 +1485,7 @@ class ConversionForegroundService : Service() {
                         if (stalledUiReported.compareAndSet(false, true)) {
                             activeLastFps = 0f
                             activeLastSpeed = "0.00x"
-                            nm.notify(JOB_NOTIFICATION_ID, buildJobNotification(activeConvTitle(), "$curPct%", curPct, false))
+                            updateActiveNotification(curPct, false)
                             emitEvent("job_progress", job.id, curPct, 0f, "Stalled · 0.00x", curBytes, curTime, realDurationMs)
                             try {
                                 val dao = VaultDatabase.getInstance(applicationContext).jobDao()
@@ -1509,15 +1563,40 @@ class ConversionForegroundService : Service() {
     private fun updateSessionNotification(statusText: String) {
         try {
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.cancel(JOB_NOTIFICATION_ID)
             nm.notify(SESSION_NOTIFICATION_ID, buildSessionNotification(statusText))
         } catch (_: Throwable) {}
     }
 
-    private fun buildSessionNotification(statusText: String): Notification {
+    private fun updateActiveNotification(progress: Int, indeterminate: Boolean) {
+        try {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.cancel(JOB_NOTIFICATION_ID)
+            nm.notify(
+                SESSION_NOTIFICATION_ID,
+                buildSessionNotification(
+                    statusText = "Engine active",
+                    activeTitle = activeConvTitle(if (indeterminate) -1 else progress),
+                    progress = progress,
+                    indeterminate = indeterminate,
+                    isActiveConversion = true
+                )
+            )
+        } catch (_: Throwable) {}
+    }
+
+    private fun buildSessionNotification(
+        statusText: String,
+        activeTitle: String? = null,
+        progress: Int = -1,
+        indeterminate: Boolean = false,
+        isActiveConversion: Boolean = false
+    ): Notification {
         val openIntent = PendingIntent.getActivity(
-            this, 0,
+            this, if (isActiveConversion) 3 else 0,
             Intent(this, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                if (isActiveConversion) putExtra(EXTRA_OPEN_ENGINE, true)
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
@@ -1525,46 +1604,21 @@ class ConversionForegroundService : Service() {
             this, 2, Intent(this, ConversionForegroundService::class.java).apply { action = ACTION_EXIT_SESSION },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        return NotificationCompat.Builder(this, CHANNEL_SESSION_ID)
-            .setSmallIcon(android.R.drawable.ic_media_play)
-            .setContentTitle("Conversion Vault")
+        val b = NotificationCompat.Builder(this, CHANNEL_SESSION_ID)
+            .setSmallIcon(if (isActiveConversion) android.R.drawable.stat_sys_download else android.R.drawable.ic_media_play)
+            .setContentTitle(activeTitle ?: "Conversion Vault · Session active")
             .setContentText(statusText)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
-            .setGroup("cv_engine_status")
-            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_SUMMARY)
-            .setSortKey("2")
             .setSilent(true)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(openIntent)
-            .addAction(android.R.drawable.ic_lock_power_off, "Exit", exitIntent)
-            .build()
-    }
-
-    private fun buildJobNotification(title: String, text: String, progress: Int, indeterminate: Boolean): Notification {
-        val openEngineIntent = PendingIntent.getActivity(
-            this, 3,
-            Intent(this, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                putExtra(EXTRA_OPEN_ENGINE, true)
-            },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        return NotificationCompat.Builder(this, CHANNEL_JOB_ID)
-            .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle(title)
-            .setContentText(text)
-            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
-            .setGroup("cv_active_conversion")
-            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_SUMMARY)
-            .setSortKey("1")
-            .setSilent(true)
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .setContentIntent(openEngineIntent)
-            .setProgress(100, progress, indeterminate)
-            .addAction(android.R.drawable.ic_media_play, "Open Engine", openEngineIntent)
-            .build()
+        if (isActiveConversion) {
+            b.setProgress(100, progress.coerceIn(0, 100), indeterminate)
+            b.addAction(android.R.drawable.ic_media_play, "Open Engine", openIntent)
+        }
+        b.addAction(android.R.drawable.ic_lock_power_off, "Exit", exitIntent)
+        return b.build()
     }
 
     private fun buildCompletedNotification(title: String, fileName: String, requestCode: Int): Notification {
