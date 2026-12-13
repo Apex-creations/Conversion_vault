@@ -495,11 +495,12 @@
       <button type="button" id="btn-share" class="btn-secondary" style="flex:0.8;">Share</button>
     </footer>
 
-    <footer class="bottom-bar hidden" id="footer-failed" style="gap:8px;">
-      <button type="button" id="btn-retry-job" class="btn-primary" style="flex:1.05;">↻ Restart</button>
-      <button type="button" id="btn-retry-new-preset" class="btn-secondary" style="flex:1.15; border-color:rgba(252,209,22,0.55); color:var(--gold-text);">New Preset</button>
-      <button type="button" id="btn-copy-err" class="btn-secondary" style="flex:0.85;">Copy Error</button>
-      <button type="button" id="btn-failed-queue" class="btn-secondary" style="flex:0.8;">Queue ↗</button>
+    <footer class="bottom-bar hidden" id="footer-failed" style="gap:6px; flex-wrap:wrap;">
+      <button type="button" id="btn-retry-job" class="btn-primary" style="flex:1 1 28%; padding:9px 8px;">↻ Restart</button>
+      <button type="button" id="btn-retry-new-preset" class="btn-secondary" style="flex:1 1 30%; padding:9px 8px; border-color:rgba(252,209,22,0.55); color:var(--gold-text);">New Preset</button>
+      <button type="button" id="btn-check-source" class="btn-secondary hidden" style="flex:1 1 32%; padding:9px 8px; border-color:rgba(56,189,248,0.55); color:#38bdf8;">Check Source</button>
+      <button type="button" id="btn-copy-err" class="btn-secondary" style="flex:1 1 28%; padding:9px 8px;">Copy Error</button>
+      <button type="button" id="btn-failed-queue" class="btn-secondary" style="flex:1 1 24%; padding:9px 8px;">Queue ↗</button>
     </footer>
   </div>
 
@@ -885,23 +886,26 @@
       const outExtUp = (outPath.split('.').pop() || '').toUpperCase();
       const fpType = document.getElementById('fp-type');
       if (fpType) fpType.textContent = mediaLbl.toUpperCase();
+      const modStr = String(j.module || '');
+      const isRecJob = modStr === 'Integrity_Repair' || window.location.search.includes('mode=recover');
       const fpPreset = document.getElementById('fp-preset');
-      if (fpPreset) fpPreset.textContent = (j.commandArgs && j.commandArgs.startsWith('NATIVE_PHOTO:'))
-        ? ('Native Photo Engine · .' + (outExtUp || 'IMG'))
-        : ('Conversion Engine · .' + (outExtUp || 'OUT'));
+      if (fpPreset) fpPreset.textContent = isRecJob
+        ? ('Integrity Recovery · .' + (outExtUp || 'OUT'))
+        : ((j.commandArgs && j.commandArgs.startsWith('NATIVE_PHOTO:'))
+          ? ('Native Photo Engine · .' + (outExtUp || 'IMG'))
+          : ('Conversion Engine · .' + (outExtUp || 'OUT')));
       const engSub = document.getElementById('engine-sub');
       if (engSub) {
-        const mod = String(j.module || '');
-        if (mod === 'Target_Compressor' || window.location.search.includes('mode=compress')) {
+        if (modStr === 'Target_Compressor' || window.location.search.includes('mode=compress')) {
           engSub.textContent = 'FILE COMPRESSION';
-        } else if (mod === 'Integrity_Repair' || window.location.search.includes('mode=recover')) {
+        } else if (isRecJob) {
           engSub.textContent = 'FILE RECOVERY';
         } else {
           engSub.textContent = 'SINGLE FILE PROCESSING';
         }
       }
       const pitLbl = document.getElementById('pit-lbl');
-      if (pitLbl) pitLbl.textContent = 'Conversion Engine · ' + mediaLbl;
+      if (pitLbl) pitLbl.textContent = (isRecJob ? 'Integrity Recovery · ' : 'Conversion Engine · ') + mediaLbl;
 
       const pctEl = document.getElementById('pit-pct');
       if (pctEl) pctEl.textContent = pct + '%';
@@ -1107,11 +1111,11 @@
         } else if (st === 'CANCELLED') {
           doneSum.classList.remove('hidden', 'is-err');
           doneSum.classList.add('is-stopped');
-          doneSum.textContent = '■ Conversion Cancelled — tap Restart below to run it again.';
+          doneSum.textContent = (isRecJob ? '■ Repair Cancelled' : '■ Conversion Cancelled') + ' — tap Restart below to run it again.';
         } else if (st === 'FAILED') {
           doneSum.classList.remove('hidden', 'is-stopped');
           doneSum.classList.add('is-err');
-          doneSum.textContent = '✗ Conversion Failed: ' + (j.errorLog || 'Check FFmpeg console below').slice(0, 180);
+          doneSum.textContent = (isRecJob ? '✗ Repair Failed: ' : '✗ Conversion Failed: ') + (j.errorLog || 'Check FFmpeg console below').slice(0, 180);
         } else {
           doneSum.classList.add('hidden');
           doneSum.classList.remove('is-err', 'is-stopped');
@@ -1145,8 +1149,12 @@
       if (fDone) fDone.classList.toggle('hidden', !(st === 'DONE'));
       if (fFail) fFail.classList.toggle('hidden', !(isFailed || isStopped));
       const bRetry = document.getElementById('btn-retry-job');
+      const bRetryNewPreset = document.getElementById('btn-retry-new-preset');
+      const bCheckSrc = document.getElementById('btn-check-source');
       const bCopyErr = document.getElementById('btn-copy-err');
       if (bRetry) bRetry.textContent = '↻ Restart';
+      if (bRetryNewPreset) bRetryNewPreset.classList.remove('hidden');
+      if (bCheckSrc) bCheckSrc.classList.toggle('hidden', !isFailed);
       if (bCopyErr) bCopyErr.classList.toggle('hidden', isStopped);
 
       if (!isActive) {
@@ -1347,6 +1355,26 @@
       } catch (_) {}
       if (window.VaultBridge && window.VaultBridge.navigateTo) window.VaultBridge.navigateTo('conversion_vault_p2a_single.html');
       else window.location.href = 'conversion_vault_p2a_single.html';
+    });
+
+    document.getElementById('btn-check-source')?.addEventListener('click', () => {
+      const p = String((lastJob && lastJob.inputPath) || '').trim();
+      if (!p) { showToast('Original source file unavailable'); return; }
+      if (window.AndroidBridge && typeof window.AndroidBridge.checkFileExists === 'function') {
+        try {
+          if (!window.AndroidBridge.checkFileExists(p)) { showToast('Original source file no longer exists on device'); return; }
+        } catch (_) {}
+      }
+      const name = p.split('/').pop() || 'media_file';
+      const payload = JSON.stringify([{ name, path: p, uri: p, size: Number((lastJob && lastJob.inSizeBytes) || 0) }]);
+      try {
+        if (window.AndroidBridge && typeof window.AndroidBridge.setAppState === 'function') {
+          window.AndroidBridge.setAppState('cv_active_files', payload);
+        }
+        localStorage.setItem('cv_active_files', payload);
+      } catch (_) {}
+      if (window.VaultBridge && window.VaultBridge.navigateTo) window.VaultBridge.navigateTo('conversion_vault_t8_integrity.html');
+      else window.location.href = 'conversion_vault_t8_integrity.html';
     });
 
     document.getElementById('btn-copy-err')?.addEventListener('click', () => {

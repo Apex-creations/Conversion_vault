@@ -13,7 +13,7 @@
       '• Processing Speed: How fast your phone finishes. Drops with slower presets (slow/slower), HEVC/AV1, 10-bit, heavy filters, 60/120fps, or 4K.\n' +
       '• Compatibility: How reliably the file plays on older phones, TVs, WhatsApp, Instagram, iPhones, and browsers.\n' +
       '• Raw Fidelity: Editing friendliness & closeness to an uncompressed master (highest with All-I -g 1, 0 B-frames, 10-bit/4:2:2, or Lossless).\n' +
-      '• Battery Efficiency: Cooler thermals and less battery drain during long batches.',
+      '• Battery Efficiency: Playback battery efficiency when watching or listening to the finished file on phones & TVs (HW-decodable codecs, normal FPS/resolution, and Fast Decode score highest; conversion-only filters like Stabilization or LUTs do not reduce playback battery).',
 
     'Container':
       'The container is the outer file wrapper (like a box) that holds your video, audio, subtitles, and metadata.\n\n' +
@@ -345,134 +345,250 @@
     return Math.max(lo, Math.min(hi, Math.round(v)));
   }
 
-  function computeBars(cat, cfg) {
+  let __cvMetricsEnvCache = null;
+  function getMetricsEnv() {
+    if (__cvMetricsEnvCache) return __cvMetricsEnvCache;
+    const env = { encPref: 'hw', codecs: null };
+    try {
+      if (global.AndroidBridge && typeof global.AndroidBridge.getSettings === 'function') {
+        const st = JSON.parse(global.AndroidBridge.getSettings() || '{}') || {};
+        const defM = (st.hwPreference === 'sw_quality' || st.hwPreference === 'sw_hq') ? 'sw' : 'hw';
+        env.encPref = (st.encodePreference === 'sw' || st.encodePreference === 'hw') ? st.encodePreference : defM;
+      }
+    } catch (_) {}
+    try {
+      if (global.AndroidBridge && typeof global.AndroidBridge.getDeviceTelemetry === 'function') {
+        const tel = JSON.parse(global.AndroidBridge.getDeviceTelemetry() || '{}') || {};
+        if (tel && tel.codecs) env.codecs = tel.codecs;
+      }
+    } catch (_) {}
+    __cvMetricsEnvCache = env;
+    return env;
+  }
+
+  function normalizeScaleKey(raw) {
+    const s = String(raw || 'original').toLowerCase().replace(/p$/, '');
+    if (s === '1080_v' || s === '1080_45' || s === '1080_sq') return '1080';
+    if (s === '2160' || s === '1440' || s === '1080' || s === '720' || s === '480') return s;
+    return 'original';
+  }
+
+  function computeBars(cat, cfg, ctx) {
     cfg = cfg || {};
+    ctx = ctx || {};
     if (cat === 'video') {
+      const cont = String(cfg.container || 'mp4').toLowerCase();
+      const faststart = String(cfg.faststart || 'faststart');
+      const aCodec = String(cfg.audioCodec || 'aac').toLowerCase();
+      const aBr = parseInt(cfg.audioBr, 10) || 192;
+      const aNorm = String(cfg.audioNorm || 'none').toLowerCase();
+
       if (cfg.codec === 'copy') {
-        return { qual: 100, comp: 50, speed: 99, compat: 95, edit: 72, batt: 99 };
+        const audioCopied = (aCodec === 'copy' || aCodec === 'none');
+        const qual = (aCodec === 'copy' || aCodec === 'none' || aCodec === 'flac') ? 100 : (aBr < 128 ? 96 : 99);
+        const comp = aCodec === 'none' ? 5 : (aCodec === 'copy' || aCodec === 'flac' ? 0 : (aCodec === 'libopus' && aBr <= 128 ? 4 : 2));
+        const speed = audioCopied ? 99 : (aNorm !== 'none' ? 88 : 93);
+        let compat = cont === 'mp4' ? (faststart === 'faststart' ? 96 : 93)
+          : (cont === 'mov' ? 88 : (cont === 'mkv' ? 82 : (cont === 'ts' ? 80 : 64)));
+        if (aCodec === 'flac' && cont === 'mp4') compat -= 12;
+        const batt = aCodec === 'flac' ? 88 : 92;
+        return { qual: clamp(qual, 0, 100), comp: clamp(comp, 0, 98), speed: clamp(speed, 10, 99), compat: clamp(compat, 15, 99), edit: 74, batt: clamp(batt, 15, 99) };
       }
 
-      const rc = String(cfg.rcMode || 'crf_only');
+      const rc = String(cfg.rcMode || 'crf_only').toLowerCase();
       const crf = Number(cfg.crf != null ? cfg.crf : 18);
-      const mr = Number(cfg.maxrate != null ? cfg.maxrate : 16);
-      const codec = String(cfg.codec || 'libx264');
+      const mr = Math.max(0.5, Number(cfg.maxrate != null ? cfg.maxrate : 16));
+      const codec = String(cfg.codec || 'libx264').toLowerCase();
       const prof = String(cfg.profile || 'auto').toLowerCase();
       const lvl = String(cfg.level || 'auto');
-      const pre = String(cfg.preset || 'fast');
+      const pre = String(cfg.preset || 'fast').toLowerCase();
       const gop = String(cfg.gop || 'auto');
       const bf = Number(cfg.bframes != null ? cfg.bframes : 2);
       const refs = parseInt(cfg.refs, 10) || 0;
-      const pix = String(cfg.pixfmt || 'yuv420p');
-      const fps = String(cfg.fps || 'original');
-      const fpsMode = String(cfg.fpsMode || 'cfr').toLowerCase();
-      const scale = String(cfg.scale || 'original');
+      const pix = String(cfg.pixfmt || 'yuv420p').toLowerCase();
+      const fpsStr = String(cfg.fps || 'original');
+      const fpsNum = parseFloat(fpsStr) > 0 ? parseFloat(fpsStr) : 30;
+      const fpsMode = String(cfg.fpsMode || 'auto').toLowerCase();
+      const scaleKey = normalizeScaleKey(cfg.scale);
+      const aspect = String(cfg.aspect || 'source');
+      const fitMode = String(cfg.fitMode || 'crop').toLowerCase();
       const cs = String(cfg.colorSpace || 'auto').toLowerCase();
       const ctag = String(cfg.codecTag || 'auto').toLowerCase();
       const tune = String(cfg.tune || 'none').toLowerCase();
       const vfilt = String(cfg.vfilter || 'none').toLowerCase();
-      const cont = String(cfg.container || 'mp4').toLowerCase();
-      const faststart = String(cfg.faststart || 'faststart');
-      const aCodec = String(cfg.audioCodec || 'aac');
+      const orient = String(cfg.orient || 'keep').toLowerCase();
+      const speedMul = String(cfg.speed || '1.0');
+      const hasLut = Boolean(cfg.lut && String(cfg.lut) !== 'none');
+      const stabEnabled = Boolean(cfg.stabEnabled);
+      const stabAccuracy = Math.max(1, Math.min(15, Number(cfg.stabAccuracy != null ? cfg.stabAccuracy : 12)));
+      const stabStepSize = Math.max(1, Math.min(32, Number(cfg.stabStepSize != null ? cfg.stabStepSize : 6)));
+      const stabSharpen = cfg.stabSharpen !== false;
+      const stabInterpol = String(cfg.stabInterpol || 'bicubic').toLowerCase();
+      const hasBlurFit = aspect !== 'source' && fitMode === 'blur';
 
-      const is10Bit = pix === 'yuv420p10le' || (prof === 'high10' && codec === 'libx264') || (prof === 'main10' && codec === 'libx265');
+      const is422 = (pix === 'yuv422p' || pix === 'yuv422p10le');
+      const is10Bit = (pix === 'yuv420p10le' || pix === 'yuv422p10le' || (prof === 'high10' && codec === 'libx264') || (prof === 'main10' && codec === 'libx265'));
 
-      // 1. Quality Preserved
+      const scalePixMap = { '480': 0.20, '720': 0.444, '1080': 1.0, 'original': 1.0, '1440': 1.778, '2160': 4.0 };
+      const scalePixRatio = scalePixMap[scaleKey] || 1.0;
+      const pixelRateRatio = Math.max(0.12, scalePixRatio * (fpsNum / 30));
+
+      const codecCrfOffset = codec === 'libsvtav1' ? -6.5 : (codec === 'libvpx-vp9' ? -4.5 : (codec === 'libx265' ? -3.5 : 0));
+      const codecBitrateEff = codec === 'libsvtav1' ? 1.85 : (codec === 'libx265' ? 1.50 : (codec === 'libvpx-vp9' ? 1.38 : 1.0));
+      const effCrf = Math.max(0, crf + codecCrfOffset);
+
+      // 1. Quality Preserved (codec-normalized CRF + BPP bitrate adequacy)
+      const crfQual = effCrf <= 12
+        ? (99.5 - effCrf * 0.15)
+        : (97.7 - Math.pow(effCrf - 12, 1.18) * 1.65);
+      const effBpp = (mr * 1e6 * codecBitrateEff) / (62.208e6 * pixelRateRatio);
+      const bppQual = 98 - 22 * Math.max(0, Math.log2(0.22 / Math.max(0.008, effBpp)));
+
       let qual;
-      if (rc === 'lossless') {
+      if (rc === 'lossless' || crf === 0) {
         qual = 100;
       } else if (rc === 'cbr') {
-        qual = 58 + Math.min(37, mr * 1.15);
+        qual = bppQual;
+      } else if (rc === 'crf_cap' && gop !== '1') {
+        qual = Math.min(crfQual, bppQual + 4);
       } else {
-        qual = 100 - (crf - 14) * 2.5;
-        if (rc === 'crf_cap' && gop !== '1') {
-          if (mr <= 4) qual -= 18;
-          else if (mr <= 8) qual -= 9;
-          else if (mr <= 12) qual -= 3;
-        }
+        qual = crfQual;
       }
-      if (is10Bit) qual += 3;
-      if (pix === 'yuv422p') qual += 3;
-      if (prof === 'baseline') qual -= 6;
-      else if (prof === 'high' || prof === 'high10' || prof === 'main10') qual += 1;
-      if (lvl === '3.0') qual -= 9;
-      else if (lvl === '3.1') qual -= 5;
-      if (scale === '480') qual -= 18;
-      else if (scale === '720') qual -= 8;
-      if (pre === 'ultrafast' || pre === 'superfast') qual -= 5;
-      else if (pre === 'slow' || pre === 'slower' || pre === 'veryslow') qual += 2;
-      if (tune === 'film' || tune === 'grain') qual += 2;
-      if (refs >= 4) qual += 1;
-      if (rc === 'lossless') qual = 100;
+      if (rc !== 'lossless' && crf !== 0) {
+        if (is10Bit) qual += 3;
+        if (is422) qual += 3;
+        if (prof === 'baseline') qual -= 6;
+        else if (prof === 'high' || prof === 'high10' || prof === 'main10') qual += 1;
+        if (lvl === '3.0') qual -= 8;
+        else if (lvl === '3.1') qual -= 4;
+        if (scaleKey === '480') qual -= 16;
+        else if (scaleKey === '720') qual -= 7;
+        if (pre === 'ultrafast') qual -= 6;
+        else if (pre === 'superfast') qual -= 4;
+        else if (pre === 'veryfast') qual -= 2;
+        else if (pre === 'slow') qual += 2;
+        else if (pre === 'slower' || pre === 'veryslow') qual += 3;
+        if (tune === 'film' || tune === 'grain') qual += 2;
+        if (refs >= 4) qual += 1;
+        if (aCodec !== 'none' && aCodec !== 'copy' && aCodec !== 'flac' && aBr <= 64) qual -= 3;
+      } else {
+        qual = 100;
+      }
 
-      // 2. Size Compressed
+      // 2. Size Compressed (logarithmic bitrate-ratio model using ~6-CRF halving rule)
       let comp;
-      if (rc === 'lossless') {
-        comp = 8;
-      } else if (rc === 'cbr') {
-        comp = 96 - mr * 1.4;
+      if (rc === 'lossless' || crf === 0) {
+        comp = 5;
       } else {
-        const codecComp = codec === 'libsvtav1' ? 20 : (codec === 'libx265' ? 14 : (codec === 'libvpx-vp9' ? 10 : 0));
-        comp = 52 + (crf - 18) * 2.3 + codecComp;
-        if (rc === 'crf_cap' && gop !== '1' && mr <= 10) comp += Math.round((12 - mr) * 1.6);
+        let relRate;
+        if (rc === 'cbr') {
+          relRate = mr / 14.0;
+        } else {
+          const codecSizeFactor = codec === 'libsvtav1' ? 0.52 : (codec === 'libx265' ? 0.65 : (codec === 'libvpx-vp9' ? 0.72 : 1.0));
+          const crfFactor = Math.pow(2, (18 - crf) / 6.0);
+          relRate = codecSizeFactor * crfFactor * Math.pow(pixelRateRatio, 0.78);
+          if (rc === 'crf_cap' && gop !== '1') {
+            relRate = Math.min(relRate, (mr / 14.0) * 1.08);
+          }
+        }
+        if (gop === '1') relRate *= 2.8;
+        else if (gop === '15') relRate *= 1.30;
+        else if (gop === '120') relRate *= 0.96;
+        if (bf === 0 || prof === 'baseline') relRate *= 1.25;
+        else if (bf >= 3) relRate *= 0.92;
+        if (refs === 1) relRate *= 1.12;
+        else if (refs === 2) relRate *= 1.05;
+        else if (refs >= 4) relRate *= 0.93;
+        const preSizeMap = { ultrafast: 1.45, superfast: 1.28, veryfast: 1.12, fast: 1.03, medium: 1.0, slow: 0.90, slower: 0.85, veryslow: 0.81 };
+        relRate *= (preSizeMap[pre] || 1.0);
+        if (is422) relRate *= 1.35;
+        if (is10Bit) relRate *= 0.96;
+        if (tune === 'grain') relRate *= 1.25;
+        else if (tune === 'animation') relRate *= 0.88;
+        if (vfilt === 'hqdn3d') relRate *= 0.86;
+        else if (vfilt === 'hqdn3d_light') relRate *= 0.93;
+        if (aCodec === 'flac') relRate += 0.16;
+        else if (aCodec === 'none') relRate = Math.max(0.06, relRate - 0.04);
+        else if (aCodec === 'libopus' && aBr <= 128) relRate = Math.max(0.06, relRate - 0.03);
+        else if (aCodec !== 'copy' && aBr >= 256) relRate += 0.04;
+
+        comp = 58 - 17.5 * Math.log2(Math.max(0.06, relRate));
       }
-      if (gop === '1') comp -= 30;
-      else if (gop === '15') comp -= 10;
-      if (bf === 0 || prof === 'baseline') comp -= 8;
-      else if (bf >= 3) comp += 4;
-      if (refs === 1 || refs === 2) comp -= 4;
-      else if (refs >= 4) comp += 4;
-      if (pre === 'ultrafast' || pre === 'superfast') comp -= 9;
-      else if (pre === 'veryfast') comp -= 4;
-      else if (pre === 'slow') comp += 4;
-      else if (pre === 'slower' || pre === 'veryslow') comp += 7;
-      if (scale === '480') comp += 16;
-      else if (scale === '720') comp += 9;
-      if (fps === '120') comp -= 12;
-      else if (fps === '60') comp -= 5;
-      else if (fps === '24' || fps === '25') comp += 4;
-      if (pix === 'yuv422p') comp -= 12;
-      if (tune === 'grain') comp -= 5;
-      else if (tune === 'animation') comp += 4;
-      if (vfilt === 'hqdn3d') comp += 4;
-      if (aCodec === 'flac') comp -= 5;
-      else if (aCodec === 'libopus') comp += 3;
 
-      // 3. Processing Speed
-      const preMap = { ultrafast: 95, superfast: 89, veryfast: 83, fast: 78, medium: 60, slow: 44, slower: 30, veryslow: 16 };
-      let speed = (preMap[pre] || 60) - (codec === 'libx265' ? 14 : (codec === 'libsvtav1' ? 22 : (codec === 'libvpx-vp9' ? 18 : 0)));
-      if (is10Bit) speed -= 12;
-      if (pix === 'tonemap') speed -= 8;
-      if (gop === '1') speed += 10;
-      if (bf === 0) speed += 4;
-      if (refs >= 4) speed -= 5;
-      else if (refs === 1) speed += 4;
-      if (fps === '120') speed -= 14;
-      else if (fps === '60') speed -= 6;
-      else if (fps === '24' || fps === '25') speed += 5;
-      if (scale === '2160') speed -= 14;
-      else if (scale === '720') speed += 8;
-      else if (scale === '480') speed += 14;
-      if (vfilt !== 'none') speed -= 8;
-      if (String(cfg.orient || 'keep') !== 'keep' && String(cfg.orient || 'keep') !== 'auto') speed -= 4;
-      if (String(cfg.speed || '1.0') !== '1.0') speed -= 4;
-      if (tune === 'fastdecode') speed += 5;
-      if (rc === 'lossless') speed += 6;
+      // 3. Processing Speed (conversion workload only: HW vs SW encode + filters + 2-pass stab)
+      const env = getMetricsEnv();
+      const encPref = ctx.encPref || env.encPref || 'hw';
+      const codecs = ctx.codecs || env.codecs;
+      const hasHwCodec = (codec === 'libx264') ? (codecs ? !!codecs.h264HwEncode : true)
+        : (codec === 'libx265' ? (codecs ? !!codecs.hevcHwEncode : true) : false);
+      const forcesSw = (rc === 'lossless' || crf === 0 || gop === '1' || is422 || (codec === 'libx264' && is10Bit));
+      const usesHwEncode = (encPref === 'hw') && hasHwCodec && !forcesSw;
 
-      // 4. Compatibility
-      let compat = codec === 'libx264' ? 96 : (codec === 'libx265' ? 74 : (codec === 'libvpx-vp9' ? 74 : 46));
-      if (cont === 'mkv') compat -= 12;
-      else if (cont === 'webm') compat -= 14;
-      else if (cont === 'ts') compat -= 10;
-      else if (cont === 'mp4' && faststart === 'faststart') compat += 2;
-      if (is10Bit) compat -= (codec === 'libx264' ? 36 : 16);
-      if (pix === 'yuv422p') compat -= 30;
-      else if (pix === 'tonemap') compat += 6;
-      if (prof === 'baseline') compat += 5;
+      let encCost;
+      if (usesHwEncode) {
+        encCost = codec === 'libx265' ? 0.45 : 0.35;
+      } else {
+        const codecCost = codec === 'libsvtav1' ? 3.0 : (codec === 'libvpx-vp9' ? 2.6 : (codec === 'libx265' ? 2.1 : 1.0));
+        const preCostMap = { ultrafast: 0.42, superfast: 0.55, veryfast: 0.72, fast: 1.0, medium: 1.45, slow: 2.35, slower: 3.8, veryslow: 6.2 };
+        encCost = codecCost * (preCostMap[pre] || 1.0);
+        if (is10Bit) encCost *= 1.30;
+        if (is422) encCost *= 1.20;
+        if (gop === '1') encCost *= 0.78;
+        if (bf === 0) encCost *= 0.88;
+        if (refs >= 4) encCost *= 1.18;
+        else if (refs === 1) encCost *= 0.88;
+        if (tune === 'fastdecode') encCost *= 0.85;
+        if (rc === 'lossless' || crf === 0) encCost *= 0.82;
+      }
+      let filterCost = 0;
+      if (vfilt === 'hqdn3d') filterCost += 0.55;
+      else if (vfilt === 'hqdn3d_light') filterCost += 0.35;
+      else if (vfilt === 'yadif') filterCost += 0.40;
+      else if (vfilt === 'unsharp') filterCost += 0.25;
+      else if (vfilt !== 'none') filterCost += 0.35;
+      if (pix === 'tonemap') filterCost += 0.65;
+      if (hasLut) filterCost += 0.50;
+      if (hasBlurFit) filterCost += 0.60;
+      if (orient !== 'keep' && orient !== 'auto') filterCost += 0.12;
+      if (speedMul !== '1.0') filterCost += 0.10;
+      if (aNorm !== 'none' && aCodec !== 'none' && aCodec !== 'copy') filterCost += 0.15;
+
+      let stabCost = 0;
+      if (stabEnabled) {
+        const stepFactor = Math.min(1.5, Math.max(0.7, 6 / Math.max(2, stabStepSize)));
+        stabCost = (1.35 + (stabAccuracy / 15) * 0.65 * stepFactor + (stabSharpen ? 0.15 : 0) + (stabInterpol === 'bicubic' ? 0.15 : 0)) * Math.pow(pixelRateRatio, 0.75);
+      }
+
+      const totalWorkCost = encCost * Math.pow(pixelRateRatio, 0.82) + filterCost * Math.pow(pixelRateRatio, 0.65) + stabCost;
+      const speed = 76 - 16.5 * Math.log2(Math.max(0.18, totalWorkCost));
+
+      // 4. Compatibility (container x codec x pixfmt x profile x level x audio)
+      let compat = codec === 'libx264' ? 96 : (codec === 'libx265' ? 75 : (codec === 'libvpx-vp9' ? 72 : 48));
+      if (cont === 'mp4') {
+        if (faststart === 'faststart') compat += 2;
+        if (codec === 'libvpx-vp9') compat -= 6;
+      } else if (cont === 'mov') {
+        compat -= 4;
+        if (codec === 'libvpx-vp9' || codec === 'libsvtav1') compat -= 22;
+      } else if (cont === 'mkv') {
+        compat -= 12;
+      } else if (cont === 'webm') {
+        compat -= (codec === 'libx264' || codec === 'libx265') ? 45 : 12;
+      } else if (cont === 'ts') {
+        compat -= (codec === 'libvpx-vp9' || codec === 'libsvtav1') ? 35 : 12;
+      }
+      if (is10Bit) compat -= (codec === 'libx264' ? 34 : 14);
+      if (is422) compat -= 32;
+      else if (pix === 'tonemap') compat += 5;
+      if (prof === 'baseline') compat += 4;
       else if (prof === 'main') compat += 3;
+      else if (prof === 'high10') compat -= 4;
       if (lvl === '3.0' || lvl === '3.1' || lvl === '4.0' || lvl === '4.1') compat += 3;
       else if (lvl === '5.1' || lvl === '5.2') compat -= 8;
-      if (fpsMode === 'cfr') compat += 4;
-      else if (fpsMode === 'vfr') compat -= 5;
+      if (fpsNum >= 120) compat -= 14;
+      else if (fpsNum >= 60) compat -= 3;
+      if (fpsMode === 'cfr') compat += 3;
+      else if (fpsMode === 'vfr') compat -= 6;
       if (cs === 'bt709_tv') compat += 3;
       else if (cs === 'bt2020_hdr') compat -= 14;
       if (codec === 'libx265' && (cont === 'mp4' || cont === 'mov')) {
@@ -482,87 +598,191 @@
       if (refs === 1 || refs === 2) compat += 3;
       else if (refs >= 6) compat -= 8;
       if (tune === 'fastdecode') compat += 5;
-      if (rc === 'lossless') compat -= 35;
+      if (rc === 'lossless' || crf === 0) compat -= 36;
       if (aCodec === 'flac' && cont === 'mp4') compat -= 10;
 
-      // 5. Raw Fidelity
-      let edit = gop === '1' ? 99 : (gop === '15' ? 84 : (codec === 'libx264' ? 68 : 48));
-      if (rc === 'lossless') edit = 100;
-      else {
+      // 5. Raw Fidelity (editing / grading / scrubbing headroom)
+      let edit = gop === '1' ? 98 : (gop === '15' ? 84 : (codec === 'libx264' ? 68 : (codec === 'libx265' ? 52 : (codec === 'libvpx-vp9' ? 46 : 40))));
+      if (rc === 'lossless' || crf === 0) {
+        edit = 100;
+      } else {
         if (bf === 0) edit += 8;
         else if (bf >= 3) edit -= 5;
-        if (is10Bit) edit += 4;
-        if (pix === 'yuv422p') edit += 6;
-        if (crf <= 15) edit += 5;
-        else if (crf >= 24) edit -= 10;
-        if (scale === '480') edit -= 14;
-        else if (scale === '720') edit -= 6;
+        if (is10Bit) edit += 6;
+        if (is422) edit += 8;
+        edit += (clamp(qual, 15, 100) - 80) * 0.45;
+        if (scaleKey === '480') edit -= 12;
+        else if (scaleKey === '720') edit -= 5;
         if (aCodec === 'flac' || aCodec === 'copy') edit += 2;
       }
 
-      // 6. Battery Efficiency
-      const batt = clamp(speed * 0.85 + 12, 14, 99);
+      // 6. Battery Efficiency (PLAYBACK decode power efficiency — NOT conversion work!)
+      const canHwDecode = !(rc === 'lossless' || crf === 0 || is422 || (codec === 'libx264' && is10Bit));
+      let batt;
+      if (!canHwDecode) {
+        batt = 42; // Forces CPU software playback on phones
+      } else if (codec === 'libx264') {
+        batt = 94;
+      } else if (codec === 'libx265') {
+        batt = is10Bit ? 83 : 89;
+      } else if (codec === 'libvpx-vp9') {
+        batt = is10Bit ? 74 : 82;
+      } else {
+        const hasAv1HwDec = codecs ? !!codecs.av1HwDecode : false;
+        batt = hasAv1HwDec ? (is10Bit ? 74 : 80) : (is10Bit ? 56 : 64);
+      }
+      // Higher resolution x FPS = more decode & memory bandwidth during playback
+      batt -= 10 * Math.log2(Math.max(0.5, pixelRateRatio));
+      if (tune === 'fastdecode') batt += 7;
+      if (prof === 'baseline') batt += 3;
+      else if (prof === 'main') batt += 1;
+      if (bf === 0) batt += 3;
+      else if (bf >= 3) batt -= 3;
+      if (refs === 1 || refs === 2) batt += 2;
+      else if (refs >= 6) batt -= 5;
+      if (gop === '1') batt -= 9;
+      if (((rc === 'cbr' || rc === 'crf_cap') && mr >= 50) || (rc !== 'cbr' && crf <= 10)) batt -= 5;
+      if (cs === 'bt2020_hdr') batt -= 6;
+      if (aCodec === 'flac') batt -= 2;
 
       return {
-        qual: clamp(qual, 25, 100),
-        comp: clamp(comp, 6, 98),
-        speed: clamp(speed, 8, 99),
-        compat: clamp(compat, 20, 99),
-        edit: clamp(edit, 20, 100),
-        batt
+        qual: clamp(qual, 15, 100),
+        comp: clamp(comp, 5, 98),
+        speed: clamp(speed, 6, 99),
+        compat: clamp(compat, 10, 99),
+        edit: clamp(edit, 15, 100),
+        batt: clamp(batt, 12, 99)
       };
     }
 
     if (cat === 'audio') {
       const fmt = String(cfg.fmt || 'opus').toLowerCase();
-      const isLossless = fmt === 'flac' || fmt === 'wav';
+      const isLossless = (fmt === 'flac' || fmt === 'wav' || fmt === 'alac');
       const brNum = parseInt(cfg.br, 10) || 192;
       const arNum = parseInt(cfg.ar, 10) || 48000;
-      const ch = String(cfg.ch || cfg.channels || 'stereo');
-      const filt = String(cfg.filter || cfg.af || 'none');
-      let qual = isLossless ? 100 : (62 + (brNum / 320) * 35 + (fmt === 'opus' ? 6 : 0));
-      if (arNum >= 96000) qual += 2;
-      if (ch === 'mono') qual -= 6;
-      let comp = fmt === 'wav' ? 10 : (fmt === 'flac' ? 52 : (100 - (brNum / 320) * 35));
-      if (ch === 'mono') comp += 10;
-      let speed = filt !== 'none' ? 86 : 94;
-      let compat = (fmt === 'mp3' || fmt === 'm4a' || fmt === 'wav') ? 99 : (fmt === 'flac' ? 92 : 86);
-      const bd = String(cfg.bitDepth || 'auto');
-      if (bd === 's24' || bd === 'flt') { qual += 2; if (isLossless) comp -= 6; }
-      let edit = isLossless ? 99 : (brNum >= 256 ? 88 : 78);
-      if (bd === 's24' || bd === 'flt') edit += 3;
+      const ch = String(cfg.ch || cfg.channels || 'stereo').toLowerCase();
+      const filt = String(cfg.filter || cfg.af || 'none').toLowerCase();
+      const bd = String(cfg.bitDepth || 'auto').toLowerCase();
+      const hasGainOrFade = (cfg.gain && Number(cfg.gain) !== 0) || (cfg.fade && String(cfg.fade) !== 'none');
+
+      // 1. Quality
+      let qual;
+      if (isLossless) {
+        qual = 100;
+        if (arNum < 44100) qual -= 5;
+        if (ch === 'mono') qual -= 5;
+      } else {
+        const codecMul = fmt === 'opus' ? 1.45 : (fmt === 'ogg' ? 1.22 : (fmt === 'm4a' || fmt === 'aac' ? 1.18 : 1.0));
+        const effBr = brNum * codecMul * (ch === 'mono' ? 1.55 : 1.0);
+        qual = 99 - 20 * Math.max(0, Math.log2(260 / Math.max(24, effBr)));
+        if (arNum >= 96000) qual += 1;
+        else if (arNum <= 22050) qual -= 10;
+        else if (arNum <= 32000) qual -= 4;
+        if (ch === 'mono') qual -= 4;
+      }
+      if (bd === 's24' || bd === 'flt') qual += 2;
+
+      // 2. Size Compressed
+      let comp;
+      if (fmt === 'wav') {
+        comp = 6;
+        if (bd === 's24' || bd === 'flt') comp -= 3;
+      } else if (fmt === 'flac' || fmt === 'alac') {
+        comp = 46;
+        if (bd === 's24' || bd === 'flt') comp -= 8;
+        if (arNum >= 96000) comp -= 10;
+        if (ch === 'mono') comp += 10;
+      } else {
+        comp = 98 - 11.5 * Math.log2(Math.max(1, brNum / 32));
+        if (ch === 'mono') comp += 6;
+      }
+
+      // 3. Processing Speed (conversion)
+      let speed = fmt === 'wav' ? 99 : (fmt === 'flac' ? 92 : (fmt === 'm4a' || fmt === 'aac' ? 91 : (fmt === 'mp3' ? 90 : 87)));
+      if (filt.includes('loudnorm')) speed -= 14;
+      else if (filt.includes('denoise') || filt.includes('afftdn')) speed -= 10;
+      else if (filt !== 'none') speed -= 6;
+      if (hasGainOrFade) speed -= 2;
+
+      // 4. Compatibility
+      let compat = (fmt === 'mp3' || fmt === 'm4a' || fmt === 'aac' || fmt === 'wav') ? 99 : (fmt === 'flac' ? 92 : (fmt === 'alac' ? 82 : 86));
+      if (arNum >= 96000) compat -= 6;
+      if (bd === 'flt') compat -= 8;
+
+      // 5. Raw Fidelity
+      let edit = fmt === 'wav' ? 100 : (isLossless ? 99 : clamp(qual * 0.92, 35, 94));
+      if (bd === 's24' || bd === 'flt') edit += 2;
+
+      // 6. Battery Efficiency (Playback)
+      let batt = (fmt === 'm4a' || fmt === 'aac' || fmt === 'mp3') ? 97 : (fmt === 'opus' ? 94 : (fmt === 'wav' ? 93 : 90));
+      if (arNum >= 96000) batt -= 8;
+      if (bd === 's24' || bd === 'flt') batt -= 4;
+      if (!isLossless && brNum >= 320) batt -= 2;
+
       return {
-        qual: clamp(qual, 35, 100),
-        comp: clamp(comp, 10, 96),
+        qual: clamp(qual, 25, 100),
+        comp: clamp(comp, 4, 98),
         speed: clamp(speed, 40, 99),
-        compat: clamp(compat, 60, 99),
-        edit: clamp(edit, 40, 99),
-        batt: clamp(speed + 2, 50, 99)
+        compat: clamp(compat, 55, 99),
+        edit: clamp(edit, 35, 100),
+        batt: clamp(batt, 60, 99)
       };
     }
 
     // Image
     const fmt = String(cfg.fmt || 'webp').toLowerCase();
-    const q = Number(cfg.qual != null ? cfg.qual : 85);
-    const scale = String(cfg.scale || 'original');
-    const cs = String(cfg.colorSpace || 'srgb_444');
-    let qual = fmt === 'png' ? 100 : q;
-    if (scale === '1080') qual -= 8;
-    else if (scale === '720') qual -= 16;
-    if (cs === 'srgb_420') qual -= 3;
-    let comp = fmt === 'png' ? 28 : (108 - q * 0.4 + (fmt === 'avif' ? 14 : (fmt === 'webp' ? 8 : (fmt === 'heic' ? 10 : 0))));
-    if (scale !== 'original') comp += 10;
-    const speed = fmt === 'avif' ? 42 : (fmt === 'heic' ? 68 : 92);
-    const compat = (fmt === 'jpg' || fmt === 'png') ? 99 : (fmt === 'webp' ? 94 : (fmt === 'heic' ? 78 : 70));
-    const edit = fmt === 'png' ? 99 : (q >= 90 ? 90 : 80);
-    const batt = fmt === 'avif' ? 68 : 95;
+    const q = Math.max(15, Math.min(100, Number(cfg.qual != null ? cfg.qual : 85)));
+    const scaleKey = normalizeScaleKey(cfg.scale);
+    const cs = String(cfg.colorSpace || 'srgb_444').toLowerCase();
+    const filt = String(cfg.filter || 'none').toLowerCase();
+    const orient = String(cfg.orient || 'keep').toLowerCase();
+    const hasEditFx = (filt !== 'none') || (orient !== 'keep' && orient !== 'auto') || (cfg.brightness && Number(cfg.brightness) !== 0);
+
+    let qual;
+    if (fmt === 'png') {
+      qual = 100;
+    } else {
+      const fmtQBonus = fmt === 'avif' ? 6 : (fmt === 'heic' ? 4 : (fmt === 'webp' ? 2 : 0));
+      qual = Math.min(99, q + fmtQBonus * (1 - q / 115));
+    }
+    if (scaleKey === '480') qual -= 22;
+    else if (scaleKey === '720') qual -= 14;
+    else if (scaleKey === '1080') qual -= 6;
+    if (cs === 'srgb_420' && fmt !== 'png') qual -= 3;
+
+    let comp;
+    if (fmt === 'png') {
+      comp = 28;
+    } else {
+      const fmtCompBonus = fmt === 'avif' ? 14 : (fmt === 'heic' ? 11 : (fmt === 'webp' ? 8 : 0));
+      comp = 96 - Math.pow(q / 100, 2.2) * 78 + fmtCompBonus;
+      if (cs === 'srgb_420') comp += 4;
+    }
+    if (scaleKey === '480') comp += 14;
+    else if (scaleKey === '720') comp += 10;
+    else if (scaleKey === '1080') comp += 5;
+    else if (scaleKey === '2160') comp -= 4;
+
+    let speed = fmt === 'jpg' || fmt === 'jpeg' ? 96 : (fmt === 'webp' ? 88 : (fmt === 'png' ? 82 : (fmt === 'heic' ? 66 : 42)));
+    if (scaleKey === '2160') speed -= 10;
+    else if (scaleKey === '1440') speed -= 5;
+    else if (scaleKey === '720' || scaleKey === '480') speed += 6;
+    if (hasEditFx) speed -= 6;
+
+    const compat = (fmt === 'jpg' || fmt === 'jpeg' || fmt === 'png') ? 99 : (fmt === 'webp' ? 94 : (fmt === 'heic' ? 76 : 68));
+    const edit = fmt === 'png' ? 100 : clamp(qual * 0.94 + (cs === 'srgb_444' ? 3 : -2), 30, 96);
+
+    // Playback / viewing decode efficiency
+    let batt = (fmt === 'jpg' || fmt === 'jpeg' || fmt === 'png') ? 98 : (fmt === 'webp' ? 95 : (fmt === 'heic' ? 84 : 74));
+    if (scaleKey === '2160') batt -= 5;
+
     return {
-      qual: clamp(qual, 25, 100),
-      comp: clamp(comp, 20, 98),
-      speed: clamp(speed, 25, 99),
+      qual: clamp(qual, 20, 100),
+      comp: clamp(comp, 12, 98),
+      speed: clamp(speed, 20, 99),
       compat: clamp(compat, 45, 99),
-      edit: clamp(edit, 35, 99),
-      batt: clamp(batt, 40, 99)
+      edit: clamp(edit, 25, 100),
+      batt: clamp(batt, 55, 99)
     };
   }
 

@@ -91,6 +91,24 @@
       background: transparent !important;
     }
 
+      .autofit-banner {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 9px 11px; border-radius: 9px; margin-top: 8px;
+      background: rgba(56,189,248,0.10); border: 1px solid rgba(56,189,248,0.42);
+      color: #bae6fd; font-size: 11.5px; line-height: 1.4;
+    }
+    .autofit-btn {
+      flex-shrink: 0; padding: 6px 10px; border-radius: 7px; border: 1px solid rgba(56,189,248,0.65);
+      background: rgba(56,189,248,0.22); color: #e0f2fe; font-family: var(--mono);
+      font-size: 11px; font-weight: 800; cursor: pointer; white-space: nowrap;
+    }
+    .strict-row {
+      grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface);
+      font-size: 11.5px; color: var(--text);
+    }
+    .strict-row label { display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 600; margin: 0; }
+    .strict-row small { color: var(--muted); font-family: var(--mono); font-size: 10px; }
   </style>
   <script>
     (function(){
@@ -140,6 +158,7 @@
         <div class="cap-pills" id="cap-pills"></div>
         <div class="grid-2" id="controls-grid"></div>
         <div id="warn-banner" class="warn-banner hidden"></div>
+        <div class="autofit-banner hidden" id="autofit-banner"><span id="autofit-msg"></span><button type="button" class="autofit-btn" id="btn-autofit">Auto-Fit ✦</button></div>
       </section>
 
       <section class="card-box hidden" id="sec-stats">
@@ -187,15 +206,23 @@
       sizeBytes: 0,
       durSec: 0,
       srcRes: '',
+      srcW: 0,
+      srcH: 0,
+      srcFps: 30,
       srcVbrK: 0,
       srcAud: '',
+      srcAudCodec: '',
       srcCodec: '',
       unit: 'MB', // 'MB' or 'KB'
       targetVal: 0, // in current unit (MB or KB)
       // Video options
+      vMode: '2pass', // '2pass' (Exact CPU) | '1pass' (Fast HW/SW)
       vCodec: 'libx265',
       vScale: 'original',
+      vFpsCap: 'original', // 'original' | '30' | '24'
+      vAudMode: '128', // 'copy' | '192' | '128' | '96' | '64' | '0'
       vAudK: 128,
+      strictCap: true,
       // Audio options
       aFmt: 'opus',
       aCh: 'stereo',
@@ -257,7 +284,7 @@
       const srcInUnit = state.unit === 'KB' ? (state.sizeBytes / 1024) : (state.sizeBytes / 1048576);
       let minVal;
       if (state.mediaKind === 'video') {
-        const minKbps = 150 + state.vAudK;
+        const minKbps = 150 + getEffectiveAudioKbps();
         const minBytes = ((minKbps * Math.max(1, state.durSec)) / 8) * 1000;
         minVal = state.unit === 'KB' ? Math.max(50, Math.ceil(minBytes / 1024)) : Math.max(0.5, Math.ceil((minBytes / 1048576) * 10) / 10);
       } else if (state.mediaKind === 'audio') {
@@ -319,6 +346,75 @@
       return Math.round(state.unit === 'KB' ? (state.targetVal * 1024) : (state.targetVal * 1048576));
     }
 
+    function getEffectiveAudioKbps() {
+      if (state.vAudMode === '0') return 0;
+      if (state.vAudMode === 'copy') return 128;
+      return parseInt(state.vAudMode, 10) || 128;
+    }
+
+    function computeOutDims() {
+      const w = state.srcW || 1920;
+      const h = state.srcH || 1080;
+      if (state.vScale === 'original') return { w, h, scaled: false };
+      const targetShort = parseInt(state.vScale, 10) || 1080;
+      const isPortrait = h > w;
+      const srcShort = isPortrait ? w : h;
+      if (srcShort <= targetShort) return { w, h, scaled: false };
+      const ratio = targetShort / srcShort;
+      const outW = Math.max(2, Math.round((w * ratio) / 2) * 2);
+      const outH = Math.max(2, Math.round((h * ratio) / 2) * 2);
+      return { w: outW, h: outH, scaled: true };
+    }
+
+    function computeOutFps() {
+      const srcF = state.srcFps > 0 ? state.srcFps : 30;
+      if (state.vFpsCap === 'original') return srcF;
+      const cap = parseFloat(state.vFpsCap) || 30;
+      return Math.min(srcF, cap);
+    }
+
+    function computeVideoBitrateKbps(tBytes) {
+      const dur = Math.max(1, state.durSec || 1);
+      const effBytes = state.strictCap ? (tBytes * 0.97) : tBytes;
+      const grossKbps = (effBytes * 8) / dur / 1000;
+      const muxOverhead = Math.max(12, grossKbps * 0.025);
+      const audK = getEffectiveAudioKbps();
+      return Math.max(150, Math.round(grossKbps - audK - muxOverhead));
+    }
+
+    function computeVideoBpp(vbrKbps) {
+      const dims = computeOutDims();
+      const fps = computeOutFps();
+      const codecEff = state.vCodec === 'libsvtav1' ? 1.85 : (state.vCodec === 'libx265' ? 1.50 : 1.0);
+      const pxPerSec = Math.max(1, dims.w * dims.h * fps);
+      return (vbrKbps * 1000 * codecEff) / pxPerSec;
+    }
+
+    function suggestAutoFit(vbrKbps) {
+      const codecEff = state.vCodec === 'libsvtav1' ? 1.85 : (state.vCodec === 'libx265' ? 1.50 : 1.0);
+      const curBpp = computeVideoBpp(vbrKbps);
+      if (curBpp >= 0.055) return null;
+      const srcW = state.srcW || 1920;
+      const srcH = state.srcH || 1080;
+      const srcShort = Math.min(srcW, srcH);
+      const srcF = state.srcFps > 0 ? state.srcFps : 30;
+      const scaleOpts = ['original', '1080', '720', '480'].filter(s => s === 'original' || parseInt(s, 10) < srcShort);
+      const fpsOpts = srcF > 35 ? ['original', '30', '24'] : ['original', '24'];
+      for (const sc of scaleOpts) {
+        for (const fc of fpsOpts) {
+          if (sc === state.vScale && fc === state.vFpsCap) continue;
+          const tShort = sc === 'original' ? srcShort : parseInt(sc, 10);
+          const r = tShort / srcShort;
+          const w = Math.max(2, Math.round((srcW * r) / 2) * 2);
+          const h = Math.max(2, Math.round((srcH * r) / 2) * 2);
+          const f = fc === 'original' ? srcF : Math.min(srcF, parseFloat(fc));
+          const bpp = (vbrKbps * 1000 * codecEff) / Math.max(1, w * h * f);
+          if (bpp >= 0.065) return { scale: sc, fpsCap: fc, label: (sc === 'original' ? `${w}×${h}` : `${sc}p`) + (fc !== 'original' ? ` · ${fc}fps` : '') };
+        }
+      }
+      return { scale: '480', fpsCap: srcF > 35 ? '30' : 'original', label: '480p' + (srcF > 35 ? ' · 30fps' : '') };
+    }
+
     function buildJobCommand(inputPlaceholder, outputPlaceholder) {
       const tBytes = targetBytes();
       if (state.mediaKind === 'photo') {
@@ -335,13 +431,16 @@
         return `-y -i ${inputPlaceholder} -vn ${chFlag} -ar ${ar} -c:a ${enc} -b:a ${abr}k ${outputPlaceholder}`;
       }
       // Video
-      const dur = Math.max(1, state.durSec || 1);
-      const totalKbps = (tBytes * 8) / dur / 1000;
-      const vbr = Math.max(150, Math.round(totalKbps - state.vAudK - 32));
-      const vf = state.vScale === 'original' ? '' : ` -vf scale=-2:${state.vScale}`;
+      const vbr = computeVideoBitrateKbps(tBytes);
+      const dims = computeOutDims();
+      const vf = dims.scaled ? ` -vf scale=${dims.w}:${dims.h}` : '';
+      const fpsFlag = (state.vFpsCap !== 'original' && state.srcFps > parseFloat(state.vFpsCap)) ? ` -r ${state.vFpsCap}` : '';
       const tag = state.vCodec === 'libx265' ? ' -tag:v hvc1' : '';
-      const aud = state.vAudK === 0 ? '-an' : `-c:a aac -b:a ${state.vAudK}k`;
-      return `-y -i ${inputPlaceholder} -c:v ${state.vCodec} -preset fast${tag} -pix_fmt yuv420p -b:v ${vbr}k -maxrate ${Math.round(vbr * 1.2)}k -bufsize ${Math.round(vbr * 2)}k${vf} ${aud} -movflags +faststart ${outputPlaceholder}`;
+      const aud = state.vAudMode === '0' ? '-an' : (state.vAudMode === 'copy' ? '-c:a copy' : `-c:a aac -b:a ${state.vAudMode}k`);
+      const use2Pass = (state.vMode === '2pass' && (state.vCodec === 'libx264' || state.vCodec === 'libx265'));
+      const tpFlag = use2Pass ? '-cv_twopass=1 ' : '';
+      const presetVal = state.vCodec === 'libsvtav1' ? '8' : 'fast';
+      return `${tpFlag}-y -i ${inputPlaceholder} -c:v ${state.vCodec} -preset ${presetVal}${tag} -pix_fmt yuv420p -b:v ${vbr}k -maxrate ${Math.round(vbr * 1.25)}k -bufsize ${Math.round(vbr * 2)}k${vf}${fpsFlag} ${aud} -movflags +faststart ${outputPlaceholder}`;
     }
 
     function renderControlsGrid() {
@@ -353,13 +452,20 @@
       if (state.mediaKind === 'video') {
         grid.innerHTML = `
           ${targetFieldHtml}
+          <div class="field"><label for="sel-vmode">Compression Mode</label>
+            <select id="sel-vmode">
+              <option value="2pass" ${state.vMode==='2pass'?'selected':''}>Exact 2-Pass (CPU · Best Quality)</option>
+              <option value="1pass" ${state.vMode==='1pass'?'selected':''}>Fast 1-Pass (HW/SW · Quick)</option>
+            </select>
+          </div>
           <div class="field"><label for="sel-vcodec">Video Codec</label>
             <select id="sel-vcodec">
               <option value="libx265" ${state.vCodec==='libx265'?'selected':''}>libx265 (HEVC · Smaller)</option>
               <option value="libx264" ${state.vCodec==='libx264'?'selected':''}>libx264 (H.264 · Universal)</option>
+              <option value="libsvtav1" ${state.vCodec==='libsvtav1'?'selected':''}>libsvtav1 (AV1 · Smallest CPU)</option>
             </select>
           </div>
-          <div class="field"><label for="sel-vscale">Resolution</label>
+          <div class="field"><label for="sel-vscale">Resolution (Short Edge)</label>
             <select id="sel-vscale">
               <option value="original" ${state.vScale==='original'?'selected':''}>Keep Original (${esc(state.srcRes || 'Source')})</option>
               <option value="1080" ${state.vScale==='1080'?'selected':''}>Downscale 1080p</option>
@@ -367,14 +473,26 @@
               <option value="480" ${state.vScale==='480'?'selected':''}>Downscale 480p</option>
             </select>
           </div>
-          <div class="field"><label for="sel-vaud">Audio Bitrate</label>
-            <select id="sel-vaud">
-              <option value="192" ${state.vAudK===192?'selected':''}>192 kbps AAC</option>
-              <option value="128" ${state.vAudK===128?'selected':''}>128 kbps AAC</option>
-              <option value="96" ${state.vAudK===96?'selected':''}>96 kbps AAC</option>
-              <option value="64" ${state.vAudK===64?'selected':''}>64 kbps AAC</option>
-              <option value="0" ${state.vAudK===0?'selected':''}>Mute (-an)</option>
+          <div class="field"><label for="sel-vfps">Frame Rate Cap</label>
+            <select id="sel-vfps">
+              <option value="original" ${state.vFpsCap==='original'?'selected':''}>Keep Source (${Math.round(state.srcFps || 30)} fps)</option>
+              <option value="30" ${state.vFpsCap==='30'?'selected':''}>Cap to 30 fps (Saves Bitrate)</option>
+              <option value="24" ${state.vFpsCap==='24'?'selected':''}>Cap to 24 fps (Max Squeeze)</option>
             </select>
+          </div>
+          <div class="field"><label for="sel-vaud">Audio Track</label>
+            <select id="sel-vaud">
+              <option value="copy" ${state.vAudMode==='copy'?'selected':''}>Keep Original Audio (Copy)</option>
+              <option value="192" ${state.vAudMode==='192'?'selected':''}>192 kbps AAC</option>
+              <option value="128" ${state.vAudMode==='128'?'selected':''}>128 kbps AAC</option>
+              <option value="96" ${state.vAudMode==='96'?'selected':''}>96 kbps AAC</option>
+              <option value="64" ${state.vAudMode==='64'?'selected':''}>64 kbps AAC</option>
+              <option value="0" ${state.vAudMode==='0'?'selected':''}>Mute (-an)</option>
+            </select>
+          </div>
+          <div class="strict-row">
+            <label for="chk-strict-cap"><input type="checkbox" id="chk-strict-cap" ${state.strictCap ? 'checked' : ''} style="width:16px;height:16px;accent-color:var(--crimson);"><span>Strict Safety Cap (97% target)</span></label>
+            <small>Prevents upload rejection</small>
           </div>
         `;
       } else if (state.mediaKind === 'audio') {
@@ -474,18 +592,37 @@
         warnEl.classList.add('hidden');
       }
 
+      const afBanner = document.getElementById('autofit-banner');
+      if (afBanner) afBanner.classList.add('hidden');
+      window.__cvPendingAutoFit = null;
+
       if (state.mediaKind === 'video') {
-        const dur = Math.max(1, state.durSec || 1);
-        const vbr = Math.round(((tBytes * 8) / dur / 1000) - state.vAudK - 32);
-        const qual = vbr >= 4000 ? { t: 'Sharp ✓', c: 'c-ok' } : (vbr >= 1200 ? { t: 'Balanced', c: 'c-warn' } : { t: 'Heavy Squeeze ⚠', c: 'c-bad' });
+        const vbr = computeVideoBitrateKbps(tBytes);
+        const dims = computeOutDims();
+        const outFps = Math.round(computeOutFps());
+        const bpp = computeVideoBpp(vbr);
+        const qual = bpp >= 0.14 ? { t: 'Sharp ✓', c: 'c-ok' }
+          : (bpp >= 0.08 ? { t: 'Balanced ✓', c: 'c-ok' }
+          : (bpp >= 0.048 ? { t: 'Soft (Squeezed)', c: 'c-warn' }
+          : { t: 'Starved ⚠', c: 'c-bad' }));
+        const modeTxt = (state.vMode === '2pass' && state.vCodec !== 'libsvtav1') ? '2-Pass CPU (Exact)' : (state.vCodec === 'libsvtav1' ? '1-Pass CPU (AV1)' : '1-Pass HW/SW');
+        const resTxt = dims.scaled ? `${state.srcRes || 'Source'} → ${dims.w}×${dims.h}` : `${state.srcRes || (dims.w + '×' + dims.h)} (Keep)`;
+        const audTxt = state.vAudMode === '0' ? 'Muted (-an)' : (state.vAudMode === 'copy' ? 'Original (Copy)' : `${state.vAudMode} kbps AAC`);
         stats.push(
-          { k: 'File Size Shift', v: `${fmtSize(state.sizeBytes)} → ${state.targetVal} ${state.unit} (-${Math.max(0, redPct)}%)`, c: 'c-ok' },
-          { k: 'Video Bitrate', v: `${state.srcVbrK ? (state.srcVbrK / 1000).toFixed(1) + 'M' : 'Source'} → ${(Math.max(150, vbr) / 1000).toFixed(2)}M` },
-          { k: 'Resolution', v: state.vScale === 'original' ? `${state.srcRes || 'Source'} (Keep)` : `${state.srcRes || 'Source'} → ${state.vScale}p` },
-          { k: 'Audio Track', v: state.vAudK === 0 ? 'Muted (-an)' : `${state.vAudK} kbps AAC` },
+          { k: 'File Size Shift', v: `${fmtSize(state.sizeBytes)} → ${state.strictCap ? '≤ ' : ''}${state.targetVal} ${state.unit} (-${Math.max(0, redPct)}%)`, c: 'c-ok' },
+          { k: 'Video Bitrate', v: `${state.srcVbrK ? (state.srcVbrK / 1000).toFixed(1) + 'M' : 'Source'} → ${(vbr / 1000).toFixed(2)}M (${modeTxt})` },
+          { k: 'Resolution & FPS', v: `${resTxt} · ${outFps} fps` },
+          { k: 'Audio Track', v: audTxt },
           { k: 'Codec', v: `${state.srcCodec || 'Source'} → ${state.vCodec.replace('lib', '').toUpperCase()}` },
-          { k: 'Estimated Quality', v: qual.t, c: qual.c }
+          { k: 'Estimated Quality', v: `${qual.t} · ${bpp.toFixed(3)} BPP`, c: qual.c }
         );
+        const sug = suggestAutoFit(vbr);
+        if (sug && afBanner && !blocked) {
+          window.__cvPendingAutoFit = sug;
+          const msgEl = document.getElementById('autofit-msg');
+          if (msgEl) msgEl.textContent = `Bitrate is tight for ${dims.w}×${dims.h} @ ${outFps}fps — switch to ${sug.label} for noticeably sharper video.`;
+          afBanner.classList.remove('hidden');
+        }
       } else if (state.mediaKind === 'audio') {
         const dur = Math.max(1, state.durSec || 1);
         const abr = Math.max(24, Math.min(320, Math.floor((tBytes * 8) / dur / 1000) - 4));
@@ -544,7 +681,11 @@
       state.fname = fname;
       state.sizeBytes = Math.max(1024, sizeBytes);
       state.durSec = (info && info.durationSec > 0) ? info.durationSec : 15;
-      state.srcRes = (info && info.width && info.height) ? (info.width + '×' + info.height) : '';
+      state.srcW = (info && info.width > 0) ? Number(info.width) : 0;
+      state.srcH = (info && info.height > 0) ? Number(info.height) : 0;
+      state.srcFps = (info && info.fps > 0) ? Math.round(Number(info.fps) * 10) / 10 : 30;
+      state.srcAudCodec = (info && info.audioCodec) ? String(info.audioCodec).toLowerCase() : '';
+      state.srcRes = (state.srcW && state.srcH) ? (state.srcW + '×' + state.srcH) : '';
       state.srcVbrK = (info && info.bitrate > 0) ? Math.round(info.bitrate / 1000) : 0;
       state.srcCodec = kind === 'audio' ? ((info && info.audioCodec) || ext.toUpperCase()) : ((info && info.videoCodec) || ext.toUpperCase());
 
@@ -602,9 +743,12 @@
     });
     document.getElementById('controls-grid').addEventListener('change', (e) => {
       const t = e.target;
-      if (t.id === 'sel-vcodec') state.vCodec = t.value;
+      if (t.id === 'sel-vmode') state.vMode = t.value;
+      else if (t.id === 'sel-vcodec') state.vCodec = t.value;
       else if (t.id === 'sel-vscale') state.vScale = t.value;
-      else if (t.id === 'sel-vaud') state.vAudK = parseInt(t.value, 10) || 0;
+      else if (t.id === 'sel-vfps') state.vFpsCap = t.value;
+      else if (t.id === 'sel-vaud') { state.vAudMode = t.value; state.vAudK = getEffectiveAudioKbps(); }
+      else if (t.id === 'chk-strict-cap') state.strictCap = !!t.checked;
       else if (t.id === 'sel-afmt') state.aFmt = t.value;
       else if (t.id === 'sel-ach') state.aCh = t.value;
       else if (t.id === 'sel-aar') state.aAr = t.value;
@@ -719,6 +863,16 @@
       } else {
         showToast('Compressing to ' + state.targetVal + ' ' + state.unit + ' →');
       }
+    });
+
+    document.getElementById('btn-autofit')?.addEventListener('click', () => {
+      const sug = window.__cvPendingAutoFit;
+      if (!sug) return;
+      state.vScale = sug.scale;
+      state.vFpsCap = sug.fpsCap;
+      renderControlsGrid();
+      render();
+      showToast('Auto-Fit applied: ' + sug.label + ' ✓');
     });
 
     document.getElementById('btn-back').addEventListener('click', () => {

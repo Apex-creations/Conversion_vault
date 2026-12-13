@@ -196,6 +196,29 @@
     .btn-sm.primary { background: var(--crimson); border-color: var(--crimson); color: #ffffff; }
     .btn-sm.primary:hover { background: var(--crimson-hover); }
 
+    /* Symmetric Multi-Select Bar */
+    .ms-bar {
+      display: flex; flex-direction: column; gap: 8px;
+      padding: 10px 12px; border-radius: 10px;
+      border: 1px solid rgba(219,10,64,0.45); background: rgba(219,10,64,0.08);
+    }
+    .ms-bar.hidden { display: none !important; }
+    .ms-header {
+      display: flex; align-items: center; justify-content: center;
+      padding-bottom: 6px; border-bottom: 1px solid rgba(255,255,255,0.08);
+    }
+    .ms-sel-grid, .ms-act-grid {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px;
+    }
+    .ms-act-grid {
+      padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.08);
+    }
+    .ms-bar .btn-sm {
+      width: 100%; display: inline-flex; align-items: center; justify-content: center;
+      gap: 5px; padding: 7px 8px; text-align: center; white-space: nowrap;
+    }
+    .ms-act-grid .ms-span-full { grid-column: 1 / -1; }
+
     /* Expandable History Drawer */
     .hist-drawer {
       background: #05070b; border-top: 1px dashed var(--border-strong); padding: 10px 12px;
@@ -627,17 +650,17 @@
       </div>
 
       <!-- Multi-Select Action Bar (File-Manager Style) -->
-      <div id="multi-select-bar" class="hidden" style="display:flex; flex-direction:column; gap:8px; padding:10px 12px; border-radius:10px; border:1px solid rgba(219,10,64,0.45); background:rgba(219,10,64,0.08);">
-        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:6px;">
-          <strong id="lbl-sel-count" style="font-size:12px; color:var(--text);">0 Selected</strong>
-          <div style="display:flex; flex-wrap:wrap; gap:5px;">
-            <button type="button" id="btn-sel-all" class="btn-sm">All</button>
-            <button type="button" id="btn-sel-none" class="btn-sm">None</button>
-            <button type="button" id="btn-sel-invert" class="btn-sm">Invert</button>
-            <button type="button" id="btn-sel-failed" class="btn-sm">Failed/Cancelled</button>
-          </div>
+      <div id="multi-select-bar" class="ms-bar hidden">
+        <div class="ms-header">
+          <strong id="lbl-sel-count" style="font-size:12px; color:var(--text); letter-spacing:0.2px;">0 Selected</strong>
         </div>
-        <div id="multi-sel-actions" style="display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end;"></div>
+        <div class="ms-sel-grid">
+          <button type="button" id="btn-sel-all" class="btn-sm">All</button>
+          <button type="button" id="btn-sel-none" class="btn-sm">None</button>
+          <button type="button" id="btn-sel-invert" class="btn-sm">Invert</button>
+          <button type="button" id="btn-sel-failed" class="btn-sm">Failed/Cancelled</button>
+        </div>
+        <div id="multi-sel-actions" class="ms-act-grid"></div>
       </div>
 
       <!-- ACTIVE QUEUE VIEW -->
@@ -650,6 +673,7 @@
             <button type="button" class="f-chip active" data-filter="all">All</button>
             <button type="button" class="f-chip f-chip-red" data-filter="vault_core">Media Engine</button>
             <button type="button" class="f-chip f-chip-red" data-filter="cv_grade">Color Lab</button>
+            <button type="button" class="f-chip f-chip-gold" data-filter="repaired">Repaired</button>
             <button type="button" class="f-chip f-chip-gold" data-filter="metadata">Metadata Modifier</button>
             <button type="button" class="f-chip f-chip-gold" data-filter="compressor">Target Compressor</button>
             <button type="button" class="f-chip f-chip-gold" data-filter="samples">Sample Tester</button>
@@ -848,6 +872,7 @@
 
     function mapModuleKey(mod) {
       const m = String(mod || '').toLowerCase();
+      if (m.includes('repair') || m.includes('integrity') || m.includes('recover')) return ['repaired', 'Repaired'];
       if (m.includes('grade') || m.includes('lut') || m.includes('color lab')) return ['cv_grade', 'Color Lab'];
       if (m.includes('metadata')) return ['metadata', 'Metadata Modifier'];
       if (m.includes('compress')) return ['compressor', 'Target Compressor'];
@@ -856,6 +881,26 @@
       if (m.includes('thumb')) return ['thumb', 'Thumbnail Capturer'];
       if (m.includes('sample')) return ['samples', 'Sample Tester'];
       return ['vault_core', 'Media Engine'];
+    }
+
+    function describeRepairAction(cmdArgs, shortMode) {
+      const c = String(cmdArgs || '').toLowerCase();
+      if (c.includes('-c copy')) {
+        if (c.includes('-vn')) {
+          return shortMode ? 'Lossless Remux (Cover Art Stripped)' : 'Lossless Remux Repair — container rebuilt & corrupt cover art stripped (100% original audio stream copied)';
+        }
+        return shortMode ? 'Lossless Remux Repair' : 'Lossless Remux Repair — container & timestamps rebuilt with zero re-encoding (100% original streams copied)';
+      }
+      if (c.includes('-c:v copy')) {
+        return shortMode ? 'Hybrid Recovery (Video Copy + CPU Audio)' : 'Hybrid Software Recovery — 100% lossless video stream copy + CPU software audio stream rebuild';
+      }
+      if (c.includes('-c:a copy')) {
+        return shortMode ? 'Software Deep Recovery (CPU Video + Audio Copy)' : 'Software Deep Recovery — CPU video frames rebuilt at source quality + 100% lossless audio stream copy';
+      }
+      if (c.includes('-vn')) {
+        return shortMode ? 'Software Audio Recovery (CPU)' : 'Software Audio Recovery — CPU error-tolerant decode & clean audio rebuild';
+      }
+      return shortMode ? 'Software Deep Recovery (CPU)' : 'Software Deep Recovery — CPU error-tolerant decode & clean frame/audio rebuild at source quality';
     }
 
     function modTagClass(modKey, modLabel) {
@@ -900,7 +945,14 @@
         const h = [];
         raw.forEach(j => {
           const id = String(j.id);
-          const [modKey, modLabel] = mapModuleKey(j.module);
+          let [modKey, modLabel] = mapModuleKey(j.module);
+          const rawCmdArgs = String(j.commandArgs || '');
+          const rawPresetName = String(j.presetName || '').trim();
+          const rawPresetCfg = String(j.presetCfg || '').trim();
+          if (modKey === 'vault_core' && isCvGradeJob({ mod: modKey, commandArgs: rawCmdArgs, presetName: rawPresetName, presetCfgRaw: rawPresetCfg })) {
+            modKey = 'cv_grade';
+            modLabel = 'Color Lab';
+          }
           const cat = String(j.mediaType || 'Video').toLowerCase();
           const outPath = j.outputPath || '';
           const title = (outPath || j.inputPath || 'Media Job').split('/').pop();
@@ -915,11 +967,13 @@
           if (st === 'RUNNING' || st === 'QUEUED' || st === 'PAUSED') {
             q.push({
               id: id,
-              presetName: String(j.presetName || '').trim(),
-              presetCfgRaw: String(j.presetCfg || '').trim(),
-              commandArgs: String(j.commandArgs || ''),
+              mod: modKey,
+              modLabel: modLabel,
+              presetName: rawPresetName,
+              presetCfgRaw: rawPresetCfg,
+              commandArgs: rawCmdArgs,
               title: title,
-              sub: modLabel + ' · ' + (j.mediaType || 'Media') + (sizeBytes > 0 ? (' · ' + fmtSize(sizeBytes)) : ''),
+              sub: (modKey === 'repaired' ? describeRepairAction(rawCmdArgs, true) : modLabel) + ' · ' + (j.mediaType || 'Media') + (sizeBytes > 0 ? (' · ' + fmtSize(sizeBytes)) : ''),
               dest: outPath,
               inputPath: j.inputPath || '',
               inputExists: inputExists,
@@ -952,7 +1006,7 @@
               inputExists: inputExists,
               outputExists: outputExists,
               createdAt: createdAt,
-              preset: modLabel + ' · ' + (j.mediaType || 'Media') + (sizeBytes > 0 ? (' · ' + fmtSize(sizeBytes)) : ''),
+              preset: (modKey === 'repaired' ? describeRepairAction(rawCmdArgs, true) : modLabel) + ' · ' + (j.mediaType || 'Media') + (sizeBytes > 0 ? (' · ' + fmtSize(sizeBytes)) : ''),
               delta: (function() {
                 if (st !== 'DONE') return st === 'CANCELLED' ? 'Cancelled by user' : 'Failed — tap Details ▾';
                 if (!outputExists) return 'Output file deleted or moved from storage';
@@ -1040,13 +1094,14 @@
       if (cntEl) cntEl.textContent = n + ' Selected';
       const fBtn = document.getElementById('btn-sel-failed');
       if (fBtn) fBtn.textContent = state.view === 'queue' ? 'Paused Only' : 'Failed/Cancelled';
+      const makeBulkPresetBtn = (extraCls) => '<button type="button" class="btn-sm btn-reconvert' + (extraCls ? (' ' + extraCls) : '') + '" data-bulk="reconvert-sel" ' + (n === 0 ? 'disabled' : '') + '><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg><span>New Preset (' + n + ')</span></button>';
       if (state.view === 'queue') {
         actEl.innerHTML =
-          '<button type="button" class="btn-sm btn-reconvert" data-bulk="reconvert-sel" ' + (n === 0 ? 'disabled' : '') + '><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg><span>New Preset (' + n + ')</span></button>' +
+          makeBulkPresetBtn('') +
           '<button type="button" class="btn-sm" style="border-color:rgba(219,10,64,0.5); color:var(--crimson);" data-bulk="cancel-sel" ' + (n === 0 ? 'disabled' : '') + '>■ Stop Selected (' + n + ')</button>';
       } else {
         actEl.innerHTML =
-          '<button type="button" class="btn-sm btn-reconvert" data-bulk="reconvert-sel" ' + (n === 0 ? 'disabled' : '') + '><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg><span>New Preset (' + n + ')</span></button>' +
+          makeBulkPresetBtn('ms-span-full') +
           '<button type="button" class="btn-sm" data-bulk="del-logs" ' + (n === 0 ? 'disabled' : '') + '>Delete Logs (' + n + ')</button>' +
           '<button type="button" class="btn-sm" style="border-color:rgba(219,10,64,0.5); color:var(--crimson);" data-bulk="del-files" ' + (n === 0 ? 'disabled' : '') + '>Delete Files (' + n + ')</button>';
       }
@@ -1260,7 +1315,7 @@
                   <div style="display:flex; align-items:center; gap:8px; min-width:0;">
                     ${state.selectMode ? `<input type="checkbox" data-sel-id="${esc(q.id)}" ${state.selectedIds.has(q.id) ? 'checked' : ''} style="width:16px; height:16px; accent-color:var(--crimson);">` : ''}
                     <div style="min-width:0;">
-                      <div style="display:flex; align-items:center; flex-wrap:wrap; gap:5px; margin-bottom:2px;">${!isRun ? `<span class="${posCls}">${posLabel}</span><span class="mod-tag">SINGLE</span>` : ''}</div>
+                      <div style="display:flex; align-items:center; flex-wrap:wrap; gap:5px; margin-bottom:2px;">${!isRun ? `<span class="${posCls}">${posLabel}</span>` : ''}<span class="${modTagClass(q.mod, q.modLabel)}">${esc(q.modLabel || 'Media Engine')}</span></div>
                       <div class="job-title">${esc(q.title)}</div>
                       <div class="job-sub">${esc(q.sub)}</div>
                     </div>
@@ -1278,10 +1333,10 @@
                   ${(isPaused && q.inputExists !== false) ? `<button type="button" class="btn-sm primary" data-qact="resume" data-id="${esc(q.id)}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg><span>Restart</span></button>` : ''}
                   <button type="button" class="btn-sm" data-qact="folder" data-id="${esc(q.id)}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg><span>Folder</span></button>
                   <button type="button" class="btn-sm" style="background:var(--crimson-soft); border-color:rgba(219,10,64,0.45); color:var(--crimson);" data-qact="${(!isRun && q.inputExists === false) ? 'remove-missing' : 'cancel'}" data-id="${esc(q.id)}"><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="16" height="16" rx="2"/></svg><span>${(!isRun && q.inputExists === false) ? 'Remove' : 'Stop'}</span></button>
-                  <button type="button" class="btn-sm qh-more-btn ${state.openIds.has(q.id) ? 'is-open' : ''}" data-qact="toggle-q" data-id="${esc(q.id)}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg><span>${state.openIds.has(q.id) ? 'Less ▴' : 'More ▾'}</span></button>
+                  ${q.mod !== 'repaired' ? `<button type="button" class="btn-sm qh-more-btn ${state.openIds.has(q.id) ? 'is-open' : ''}" data-qact="toggle-q" data-id="${esc(q.id)}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg><span>${state.openIds.has(q.id) ? 'Less ▴' : 'More ▾'}</span></button>` : ''}
                 </div>
               </div>
-              ${state.openIds.has(q.id) ? `
+              ${(q.mod !== 'repaired' && state.openIds.has(q.id)) ? `
                 <div class="hist-drawer">
                   <div class="cv-action-grid">
                     <button type="button" class="cv-tile-btn t-blue" data-qact="reconvert" data-id="${esc(q.id)}"><span class="cv-tile-ico"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg></span><span>New Preset</span></button>
@@ -1316,6 +1371,8 @@
       // Helper to render one History file card (identical theme outside & inside a batch!)
       function renderHistoryFileCard(h) {
         const fileMissing = (h.status === 'done' && h.outputExists === false);
+        const isRepaired = (h.mod === 'repaired');
+        const repairDesc = isRepaired ? describeRepairAction(h.commandArgs, false) : '';
         const cardCls = fileMissing ? 'is-missing' : (h.status === 'done' ? 'is-done' : (h.status === 'cancelled' ? 'is-cancelled' : 'is-err'));
         const pillCls = fileMissing ? 'sp-missing' : (h.status === 'done' ? 'sp-done' : (h.status === 'cancelled' ? 'sp-cancel' : 'sp-err'));
         const pillText = fileMissing ? 'FILE DELETED' : h.status.toUpperCase();
@@ -1329,7 +1386,7 @@
                   <div style="min-width:0;">
                     <div style="display:flex; align-items:center; flex-wrap:wrap; gap:4px; margin-bottom:2px;">
                       <span class="kind-chip kind-single">${singleIcon}<span>Single</span></span>
-                      <span class="${modTagClass(h.mod, h.modLabel)}">${esc(h.modLabel)}</span>${isCvGradeJob(h) && h.mod !== 'cv_grade' ? ' <span class="mod-tag mod-tag-red">Color Lab</span>' : ''}
+                      <span class="${modTagClass(h.mod, h.modLabel)}">${esc(h.modLabel)}</span>
                     </div>
                     <div class="job-title">${esc(h.title)}</div>
                     <div class="job-sub">${esc(h.preset)} · ${esc(h.when)}</div>
@@ -1347,24 +1404,24 @@
                 ${(fileMissing && h.inputExists) ? `<button type="button" class="btn-sm primary" data-qact="resume" data-id="${esc(h.id)}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg><span>Convert Again</span></button>` : ''}
                 ${(h.status !== 'done' && h.inputExists !== false) ? `<button type="button" class="btn-sm primary" data-qact="resume" data-id="${esc(h.id)}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg><span>Restart</span></button>` : ''}
                 ${(h.status !== 'done' && h.inputExists !== false) ? `<button type="button" class="btn-sm btn-reconvert" data-hact="reconvert" data-id="${esc(h.id)}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg><span>Restart w/ New Preset</span></button>` : ''}
-                ${(fileMissing || h.status !== 'done') ? `<button type="button" class="btn-sm" style="background:rgba(168,85,247,0.12); border-color:rgba(168,85,247,0.42); color:#c084fc;" data-hact="check-preset" data-id="${esc(h.id)}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg><span>Preset</span></button>` : ''}
-                ${(fileMissing || h.status !== 'done') ? `<button type="button" class="btn-sm" style="background:var(--crimson-soft); border-color:rgba(219,10,64,0.45); color:var(--crimson);" data-hact="delete" data-id="${esc(h.id)}"><span>${fileMissing ? 'Remove Log' : 'Delete'}</span></button>` : ''}
+                ${(h.status === 'failed' && h.inputExists !== false) ? `<button type="button" class="btn-sm" style="background:rgba(56,189,248,0.12); border-color:rgba(56,189,248,0.45); color:#38bdf8;" data-hact="check-source" data-id="${esc(h.id)}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg><span>Check Source</span></button>` : ''}
+                ${(fileMissing || h.status !== 'done') ? `<button type="button" class="btn-sm" style="background:var(--crimson-soft); border-color:rgba(219,10,64,0.45); color:var(--crimson);" data-hact="delete" data-id="${esc(h.id)}"><span>Remove Log</span></button>` : ''}
                 <button type="button" class="btn-sm qh-more-btn ${h.open ? 'is-open' : ''}" data-hact="toggle" data-id="${esc(h.id)}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg><span>${h.open ? 'Less ▴' : 'More ▾'}</span></button>
               </div>
             </div>
             ${h.open ? `
               <div class="hist-drawer">
                 <div class="cv-action-grid">
-                  <button type="button" class="cv-tile-btn t-blue" data-hact="reconvert" data-id="${esc(h.id)}"><span class="cv-tile-ico"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg></span><span>New Preset</span></button>
-                  <button type="button" class="cv-tile-btn t-purple" data-hact="check-preset" data-id="${esc(h.id)}"><span class="cv-tile-ico"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></span><span>Check Preset</span></button>
+                  ${!isRepaired ? `<button type="button" class="cv-tile-btn t-blue" data-hact="reconvert" data-id="${esc(h.id)}"><span class="cv-tile-ico"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg></span><span>New Preset</span></button>` : ''}
+                  ${!isRepaired ? `<button type="button" class="cv-tile-btn t-purple" data-hact="check-preset" data-id="${esc(h.id)}"><span class="cv-tile-ico"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></span><span>Check Preset</span></button>` : ''}
                   ${(h.status === 'done' && !fileMissing) ? `<button type="button" class="cv-tile-btn t-emerald" data-hact="rename" data-id="${esc(h.id)}"><span class="cv-tile-ico"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg></span><span>Rename File</span></button>` : ''}
                   ${h.status === 'done' ? `<button type="button" class="cv-tile-btn t-gold" data-hact="compare" data-id="${esc(h.id)}"><span class="cv-tile-ico"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg></span><span>Compare</span></button>` : ''}
-                  ${h.status === 'done' ? `<button type="button" class="cv-tile-btn t-blue" data-hact="runinfo" data-id="${esc(h.id)}"><span class="cv-tile-ico"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></span><span>Run Info</span></button>` : ''}
+                  ${h.status === 'done' ? `<button type="button" class="cv-tile-btn t-blue" data-hact="runinfo" data-id="${esc(h.id)}"><span class="cv-tile-ico"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></span><span>${isRepaired ? 'Repair Info' : 'Run Info'}</span></button>` : ''}
                   ${h.status === 'done' ? `<button type="button" class="cv-tile-btn" data-hact="folder" data-id="${esc(h.id)}"><span class="cv-tile-ico"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></span><span>File Manager</span></button>` : ''}
                   <button type="button" class="cv-tile-btn" data-hact="delete" data-id="${esc(h.id)}"><span class="cv-tile-ico"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span><span>Remove Log</span></button>
                   ${(h.status === 'done' && !fileMissing) ? `<button type="button" class="cv-tile-btn t-crimson" data-hact="delfile" data-id="${esc(h.id)}"><span class="cv-tile-ico"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg></span><span>Delete File</span></button>` : ''}
                 </div>
-                ${h.presetName ? `<div style="font-size:11.5px;"><strong>Preset Used:</strong> ${esc(h.presetName)}</div>` : ''}
+                ${isRepaired ? `<div style="font-size:11.5px;"><strong>Repair Done:</strong> ${esc(repairDesc)}</div>` : (h.presetName ? `<div style="font-size:11.5px;"><strong>Preset Used:</strong> ${esc(h.presetName)}</div>` : '')}
                 <div style="font-size:11.5px; word-break:break-all;"><strong>${fileMissing ? 'Last Saved Path (Missing):' : 'Saved To:'}</strong> ${esc(h.dest)}</div>
                 <div class="cmd-box" style="word-break:break-word;">${esc(h.cmd)}</div>
               </div>
@@ -1510,7 +1567,7 @@
                 <button type="button" class="btn-sm" style="background:rgba(168,85,247,0.12); border-color:rgba(168,85,247,0.42); color:#c084fc;" data-hact="check-batch-presets" data-bid="${esc(b.batchId)}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg><span>Presets</span></button>
                 ${(b.splitKind === 'cancelled' || allCancelled || b.cancelCnt > 0 || b.failCnt > 0) ? `<button type="button" class="btn-sm" data-qact="resume-cancelled-batch" data-ids="${idsAttr}"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg><span>Restart</span></button>` : ''}
                 ${(b.splitKind === 'cancelled' || allCancelled || b.cancelCnt > 0 || b.failCnt > 0) ? `<button type="button" class="btn-sm btn-reconvert" data-hact="reconvert-batch" data-ids="${idsAttr}"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg><span>Restart w/ New Preset</span></button>` : ''}
-                ${allCancelled ? `<button type="button" class="btn-sm" style="background:var(--crimson-soft); border-color:rgba(219,10,64,0.45); color:var(--crimson);" data-hact="delete-batch" data-ids="${idsAttr}"><span>Delete</span></button>` : (b.cancelCnt > 0 ? `<button type="button" class="btn-sm" style="background:var(--crimson-soft); border-color:rgba(219,10,64,0.45); color:var(--crimson);" data-hact="delete-batch" data-ids="${esc(JSON.stringify(b.members.filter(m => m.status === 'cancelled').map(m => m.id)))}"><span>Clear Cancelled (${b.cancelCnt})</span></button>` : '')}
+                ${allCancelled ? `<button type="button" class="btn-sm" style="background:var(--crimson-soft); border-color:rgba(219,10,64,0.45); color:var(--crimson);" data-hact="delete-batch" data-ids="${idsAttr}"><span>Remove Logs</span></button>` : (b.cancelCnt > 0 ? `<button type="button" class="btn-sm" style="background:var(--crimson-soft); border-color:rgba(219,10,64,0.45); color:var(--crimson);" data-hact="delete-batch" data-ids="${esc(JSON.stringify(b.members.filter(m => m.status === 'cancelled').map(m => m.id)))}"><span>Clear Cancelled (${b.cancelCnt})</span></button>` : '')}
               </div>
             </div>
           </div>
@@ -1862,7 +1919,9 @@
       const pipeMode = ri.pipelineMode || 'Decode: SW · Encode: SW';
       const isHw = pipeMode.includes('HW') || pipeMode.includes('Direct');
 
-      if (titleEl) titleEl.textContent = 'Conversion Info · ' + (a.filename || b.filename || 'File');
+      const histEntry = state.history.find(x => x.id === String(jobId));
+      const isRepInfo = Boolean(histEntry && histEntry.mod === 'repaired');
+      if (titleEl) titleEl.textContent = (isRepInfo ? 'Repair Info · ' : 'Conversion Info · ') + (a.filename || b.filename || 'File');
 
       const rows = [];
       function addInfoRow(label, val, accentCls) {
@@ -1870,15 +1929,26 @@
         rows.push('<tr><td class="cmp-k" style="width:42%;">' + esc(label) + '</td><td class="cmp-new ' + (accentCls || '') + '" style="width:58%;">' + esc(val) + '</td></tr>');
       }
 
-      const histEntry = state.history.find(x => x.id === String(jobId));
-      if (histEntry && histEntry.presetName) addInfoRow('Preset Used', histEntry.presetName, 'changed');
-      addInfoRow('Decode Engine', ri.decodeMode || 'Software (CPU)', (ri.decodeMode || '').includes('Hardware') ? 'changed' : '');
-      addInfoRow('Encode Engine', ri.encodeMode || 'Software (CPU)', (ri.encodeMode || '').includes('Hardware') ? 'changed' : '');
+      const isStreamCopyRepair = isRepInfo && /-c\s+copy\b/i.test(String(histEntry.commandArgs || ''));
+      if (isRepInfo) {
+        addInfoRow('Repair Method', describeRepairAction(histEntry.commandArgs, false), 'changed');
+        if (isStreamCopyRepair) {
+          addInfoRow('Repair Mode', 'Lossless Stream Copy (Zero Re-encode)', 'changed');
+        } else {
+          addInfoRow('Recovery Engine', 'Software (CPU)', '');
+        }
+      } else {
+        if (histEntry && histEntry.presetName) {
+          addInfoRow('Preset Used', histEntry.presetName, 'changed');
+        }
+        addInfoRow('Decode Engine', ri.decodeMode || 'Software (CPU)', (ri.decodeMode || '').includes('Hardware') ? 'changed' : '');
+        addInfoRow('Encode Engine', ri.encodeMode || 'Software (CPU)', (ri.encodeMode || '').includes('Hardware') ? 'changed' : '');
+      }
       if (ri.fallbackReason) addInfoRow('Auto-Adjusted', ri.fallbackReason, 'changed');
       addInfoRow('Time Taken', fmtElapsedMs(ri.elapsedMs), 'changed');
       if (Number(ri.avgFps) > 0 || ri.avgSpeed) {
         const spTxt = [Number(ri.avgFps) > 0 ? (Number(ri.avgFps).toFixed(1) + ' fps') : '', ri.avgSpeed || ''].filter(Boolean).join(' · ');
-        addInfoRow('Encode Speed', spTxt, '');
+        addInfoRow(isRepInfo ? (isStreamCopyRepair ? 'Remux Speed' : 'Recovery Speed') : 'Encode Speed', spTxt, '');
       }
       if (ri.threadsUsed) addInfoRow('CPU Threads', ri.threadsUsed + ' threads', '');
       if (inB > 0 && outB > 0) {
@@ -2247,6 +2317,24 @@
           openConversionInfoModal(id);
         } else if (act === 'reconvert') {
           reconvertJobs([id], false);
+        } else if (act === 'check-source') {
+          const srcPath = String(item.inputPath || '').trim();
+          if (!srcPath) { showToast('Original source file unavailable'); return; }
+          if (window.AndroidBridge && typeof window.AndroidBridge.checkFileExists === 'function' && !window.AndroidBridge.checkFileExists(srcPath)) {
+            showToast('Original source file no longer exists on device');
+            loadJobsFromNative();
+            return;
+          }
+          const srcName = srcPath.split('/').pop() || item.title || 'media_file';
+          const payload = JSON.stringify([{ name: srcName, path: srcPath, uri: srcPath, size: Number(item.inSizeBytes || 0) }]);
+          try {
+            if (window.AndroidBridge && typeof window.AndroidBridge.setAppState === 'function') {
+              window.AndroidBridge.setAppState('cv_active_files', payload);
+            }
+            localStorage.setItem('cv_active_files', payload);
+          } catch (_) {}
+          if (window.VaultBridge && window.VaultBridge.navigateTo) window.VaultBridge.navigateTo('conversion_vault_t8_integrity.html');
+          else window.location.href = 'conversion_vault_t8_integrity.html';
         } else if (act === 'check-preset') {
           openCheckPresetModal(item);
         } else if (act === 'rename') {

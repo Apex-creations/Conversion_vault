@@ -756,6 +756,7 @@
     const stabDMatch = args.match(/-cv_vidstab_d=([a-zA-Z0-9=:._-]+)/);
     const stabTMatch = args.match(/-cv_vidstab_t=([a-zA-Z0-9=:._-]+)/);
     const stabSharp = /-cv_vidstab_sharp=1\b/.test(args);
+    const isTwoPassAbr = /-cv_twopass=1\b/.test(args);
     const wantBurnSubs = /-cv_burn_subs\b/.test(args);
     const afadeMatch = args.match(/-cv_afade_out=(\d+(?:\.\d+)?)/);
     const afadeOutSec = afadeMatch ? parseFloat(afadeMatch[1]) : 0;
@@ -818,6 +819,14 @@
     }
 
     const finalCmd = 'ffmpeg ' + args;
+    if (isTwoPassAbr && (args.includes('libx264') || args.includes('libx265'))) {
+      const p1Base = args.replace(/-c:a\s+\S+(?:\s+-b:a\s+\S+)?/, '-an').replace(/-movflags\s+\S+/, '').replace(/"[^"]*"\s*$/, '-f null /dev/null').replace(/\s+/g, ' ').trim();
+      const p1Cmd = 'ffmpeg ' + (args.includes('libx265') ? p1Base.replace('-c:v libx265', '-c:v libx265 -x265-params pass=1:stats=cv2p.log') : p1Base.replace('-c:v libx264', '-c:v libx264 -pass 1 -passlogfile cv2p'));
+      const p2Cmd = 'ffmpeg ' + (args.includes('libx265') ? args.replace('-c:v libx265', '-c:v libx265 -x265-params pass=2:stats=cv2p.log') : args.replace('-c:v libx264', '-c:v libx264 -pass 2 -passlogfile cv2p'));
+      const twoLines = preLines.concat([p1Cmd, p2Cmd, 'rm -f cv2p*.log* cv2p*.cutree']);
+      return o.multiline ? twoLines.join('\n') : twoLines.join(' && ');
+    }
+
     if (preLines.length) {
       return o.multiline ? preLines.concat([finalCmd]).join('\n') : preLines.concat([finalCmd]).join(' && ');
     }
@@ -6254,11 +6263,84 @@
           e.preventDefault(); e.stopImmediatePropagation();
           const files = getActiveFiles();
           const f0 = files[0] || {};
+          const rep = window.__cvLastIntegrityReport || {};
           const rawExt = String(f0.name || f0.path || '').split('.').pop().toLowerCase();
-          const isAud = A_EXT.has(rawExt);
-          const outExt = isAud ? (['mp3','flac','opus','m4a','wav','ogg'].includes(rawExt) ? rawExt : 'm4a') : (['mkv','mov','webm','mp4'].includes(rawExt) ? rawExt : 'mp4');
+          const isAud = rep.mediaKind ? (rep.mediaKind === 'audio') : A_EXT.has(rawExt);
+          const vCodec = String(rep.videoCodec || '').toLowerCase();
+          const aCodec = String(rep.audioCodec || '').toLowerCase();
+          const badCoverArt = isAud && (Number(rep.coverArtCount) || 0) > 0 && rep.coverArtValid === false;
+          let outExt = 'mkv';
+          let mapFlags = '-map 0:v:0? -map 0:a:0? -map 0:s?';
+          if (isAud) {
+            if (aCodec === 'mp3') outExt = 'mp3';
+            else if (aCodec === 'flac') outExt = 'flac';
+            else if (aCodec === 'opus') outExt = 'opus';
+            else if (aCodec === 'vorbis') outExt = 'ogg';
+            else if (aCodec === 'aac' || aCodec === 'alac') outExt = 'm4a';
+            else if (aCodec.startsWith('pcm_')) outExt = 'wav';
+            else outExt = ['mp3','flac','opus','m4a','wav','ogg'].includes(rawExt) ? rawExt : 'mka';
+            mapFlags = badCoverArt ? '-vn -map 0:a:0' : '-map 0:a:0 -map 0:v?';
+          } else {
+            const mp4VidOk = !vCodec || ['h264','hevc','h265','mpeg4'].includes(vCodec);
+            const mp4AudOk = !aCodec || ['aac','mp3','ac3','eac3','alac'].includes(aCodec);
+            if (mp4VidOk && mp4AudOk && ['mp4','mov','m4v'].includes(rawExt) && !rep.signatureMismatch) {
+              outExt = rawExt === 'mov' ? 'mov' : 'mp4';
+            } else if (mp4VidOk && mp4AudOk && !['mkv','webm'].includes(rawExt)) {
+              outExt = 'mp4';
+            } else {
+              outExt = 'mkv';
+            }
+          }
           const faststart = (outExt === 'mp4' || outExt === 'mov' || outExt === 'm4a') ? ' -movflags +faststart' : '';
-          enqueueSimpleToolJob('Integrity_Repair', isAud ? 'Audio' : 'Video', outExt, '-y -fflags +genpts+igndts -err_detect ignore_err -i {INPUT} -ignore_unknown -c copy' + faststart + ' {OUTPUT}', 'repaired_output');
+          const cmd = '-y -fflags +genpts -err_detect ignore_err -i {INPUT} ' + mapFlags + ' -c copy -avoid_negative_ts make_zero' + faststart + ' {OUTPUT}';
+          enqueueSimpleToolJob('Integrity_Repair', isAud ? 'Audio' : 'Video', outExt, cmd, 'repaired_output');
+        }, true);
+
+        const bSwRec = document.getElementById('btn-sw-recover');
+        if (bSwRec) bSwRec.addEventListener('click', (e) => {
+          if (!hasBridge) return;
+          e.preventDefault(); e.stopImmediatePropagation();
+          const files = getActiveFiles();
+          const f0 = files[0] || {};
+          const rep = window.__cvLastIntegrityReport || {};
+          const rawExt = String(f0.name || f0.path || '').split('.').pop().toLowerCase();
+          const isAud = rep.mediaKind ? (rep.mediaKind === 'audio') : A_EXT.has(rawExt);
+          const vCodec = String(rep.videoCodec || '').toLowerCase();
+          const aCodec = String(rep.audioCodec || '').toLowerCase();
+          const vErrs = Number(rep.videoDecodeErrors) || 0;
+          const aErrs = Number(rep.audioDecodeErrors) || 0;
+          const aBps = Number(rep.audioBitrate) || 0;
+          const aKbps = aBps > 0 ? Math.max(128, Math.min(320, Math.round(aBps / 1000))) : 192;
+          const vBps = Number(rep.videoBitrate) || Math.max(0, (Number(rep.overallBitrate) || 0) - (aBps || 128000));
+          const vKbps = vBps > 150000 ? Math.round(vBps / 1000) : 0;
+
+          if (isAud) {
+            const isLossless = ['flac','alac','wav'].includes(aCodec) || aCodec.startsWith('pcm_') || ['flac','wav','aiff'].includes(rawExt);
+            let outExt = isLossless ? 'flac' : 'm4a';
+            let encArgs = isLossless ? '-c:a flac' : ('-c:a aac -b:a ' + Math.max(192, aKbps) + 'k -movflags +faststart');
+            if (!isLossless && aCodec === 'mp3') { outExt = 'mp3'; encArgs = '-c:a libmp3lame -b:a ' + Math.max(192, aKbps) + 'k'; }
+            else if (!isLossless && aCodec === 'opus') { outExt = 'opus'; encArgs = '-c:a libopus -b:a ' + Math.max(128, Math.min(256, aKbps)) + 'k'; }
+            const cmd = '-cv_sw_only -y -fflags +genpts+discardcorrupt -err_detect ignore_err -i {INPUT} -vn -map 0:a:0 ' + encArgs + ' {OUTPUT}';
+            enqueueSimpleToolJob('Integrity_Repair', 'Audio', outExt, cmd, 'recovered_output');
+          } else if (vErrs === 0 && aErrs > 0) {
+            // Hybrid Recovery: Video stream is 100% intact -> copy video losslessly (-c:v copy) and only rebuild audio in CPU!
+            const mp4VidOk = !vCodec || ['h264','hevc','h265','mpeg4'].includes(vCodec);
+            const outExt = mp4VidOk ? 'mp4' : 'mkv';
+            const faststart = outExt === 'mp4' ? ' -movflags +faststart' : '';
+            const cmd = '-cv_sw_only -y -fflags +genpts+discardcorrupt -err_detect ignore_err -i {INPUT} -map 0:v:0? -map 0:a:0? -c:v copy -c:a aac -b:a ' + aKbps + 'k -af "aresample=async=1:first_pts=0"' + faststart + ' {OUTPUT}';
+            enqueueSimpleToolJob('Integrity_Repair', 'Video', outExt, cmd, 'recovered_output');
+          } else {
+            // Video bitstream damaged -> high-quality VBV-constrained CRF 16 matching source bitrate/size; copy audio losslessly if audio has 0 errors!
+            const vbvFlags = vKbps > 0
+              ? ('-crf 16 -maxrate ' + Math.round(vKbps * 1.15) + 'k -bufsize ' + Math.round(vKbps * 2.0) + 'k')
+              : '-crf 16';
+            const audCanCopy = aErrs === 0 && (!aCodec || ['aac','mp3','ac3','eac3','alac'].includes(aCodec));
+            const audArgs = audCanCopy
+              ? '-c:a copy'
+              : ('-c:a aac -b:a ' + aKbps + 'k -af "aresample=async=1:first_pts=0"');
+            const cmd = '-cv_sw_only -y -fflags +genpts+discardcorrupt -err_detect ignore_err -i {INPUT} -map 0:v:0? -map 0:a:0? -c:v libx264 ' + vbvFlags + ' -preset fast -pix_fmt yuv420p -vf "scale=trunc(iw/2)*2:trunc(ih/2)*2" -fps_mode cfr ' + audArgs + ' -movflags +faststart {OUTPUT}';
+            enqueueSimpleToolJob('Integrity_Repair', 'Video', 'mp4', cmd, 'recovered_output');
+          }
         }, true);
       }
     }
