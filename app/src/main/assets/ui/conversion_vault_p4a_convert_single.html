@@ -1388,8 +1388,10 @@
       if (!p) { showToast('Original source file unavailable'); return; }
       if (window.AndroidBridge && typeof window.AndroidBridge.checkFileExists === 'function') {
         try {
-          const chk = JSON.parse(window.AndroidBridge.checkFileExists(p) || '{}');
-          if (!chk.exists) { showToast('Original source file no longer exists on device'); return; }
+          const rawChk = window.AndroidBridge.checkFileExists(p);
+          const exists = (typeof rawChk === 'boolean') ? rawChk
+            : (typeof rawChk === 'string' && rawChk.trim().startsWith('{') ? !!JSON.parse(rawChk).exists : !!rawChk);
+          if (!exists) { showToast('Original source file no longer exists on device'); return; }
         } catch (_) {}
       }
       const name = p.split('/').pop() || 'file';

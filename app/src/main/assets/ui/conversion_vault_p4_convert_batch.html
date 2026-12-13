@@ -1983,7 +1983,7 @@
         seen.add(p);
         let exists = true;
         if (window.AndroidBridge && typeof window.AndroidBridge.checkFileExists === 'function') {
-          try { exists = !!JSON.parse(window.AndroidBridge.checkFileExists(p) || '{}').exists; } catch (_) {}
+          try { const rawChk = window.AndroidBridge.checkFileExists(p); exists = (typeof rawChk === 'boolean') ? rawChk : (typeof rawChk === 'string' && rawChk.trim().startsWith('{') ? !!JSON.parse(rawChk).exists : !!rawChk); } catch (_) {}
         }
         if (!exists) { missing++; return; }
         const name = p.split('/').pop() || 'file';
