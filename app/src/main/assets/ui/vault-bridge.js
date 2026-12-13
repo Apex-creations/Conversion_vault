@@ -901,7 +901,7 @@
       const ssMatch = args.match(/(?:^|\s)(-ss\s+\S+)/);
       const toMatch = args.match(/(?:^|\s)(-to\s+\S+|-t\s+\S+)/);
       const trimPart = [ssMatch ? ssMatch[1] : '', toMatch ? toMatch[1] : ''].filter(Boolean).join(' ');
-      const pass1 = 'ffmpeg -y ' + (trimPart ? trimPart + ' ' : '') + '-i "' + inEsc + '" -vf "vidstabdetect=' + stabDMatch[1] + ':result=${TMP_TRF}" -an -f null -';
+      const pass1 = 'ffmpeg -y ' + (trimPart ? trimPart + ' ' : '') + '-i "' + inEsc + '" -vf "vidstabdetect=fileformat=ascii:' + stabDMatch[1] + ':result=${TMP_TRF}" -an -f null -';
       const tfFilter = 'vidstabtransform=input=${TMP_TRF}:' + stabTMatch[1] + (stabSharp ? ',unsharp=5:5:0.5:3:3:0.0' : '');
       const pass2 = 'ffmpeg ' + injectFilterIntoArgs(args, '-vf', tfFilter, 'prepend');
       const allLines = preLines.concat([

@@ -792,10 +792,20 @@ class ConversionForegroundService : Service() {
             jobPipelineModes[job.id] = activePipelineMode
             emitEvent("job_progress", job.id, 1, 0f, if (useDecoupledStab) "Stage 1/3 · Analyzing motion..." else "Pass 1/2 · Analyzing motion...")
 
-            val pass1Cmd = "-nostdin -y -filter_threads 2 -threads $pass1Threads $trimPart -i \"$escapedInPass1\" -vf \"${pass1PrePrefix}format=yuv420p,vidstabdetect=$safeDetectOpts:result=$escapedTrf\" -an -sn -dn -f null -"
+            // FFmpeg 6.1-8.x + libvidstab 1.1.1 defaults vidstabdetect to binary .trf which vidstabtransform
+            // cannot read back on Pass 2 (FFmpeg Trac #10730). Explicitly force fileformat=ascii with legacy fallback.
+            val pass1CmdAscii = "-nostdin -y -filter_threads 2 -threads $pass1Threads $trimPart -i \"$escapedInPass1\" -vf \"${pass1PrePrefix}format=yuv420p,vidstabdetect=fileformat=ascii:$safeDetectOpts:result=$escapedTrf\" -an -sn -dn -f null -"
                 .replace(Regex("\\s+"), " ").trim()
             updateActiveNotification(1, false, if (useDecoupledStab) "Stage 1/3 · Analyzing motion..." else "Pass 1/2 · Analyzing motion...")
-            val pass1Res = executeFfmpegBlocking(job, pass1Cmd, pctMin = 0, pctMax = pass1MaxPct, passLabel = "Pass 1/2")
+            var pass1Res = executeFfmpegBlocking(job, pass1CmdAscii, pctMin = 0, pctMax = pass1MaxPct, passLabel = "Pass 1/2")
+            if (!pass1Res.first && !isJobCancelledDirect(job.id) && !queuePaused.get() &&
+                (pass1Res.second.contains("fileformat", ignoreCase = true) || pass1Res.second.contains("Option not found", ignoreCase = true))
+            ) {
+                try { if (trfFile.exists()) trfFile.delete() } catch (_: Throwable) {}
+                val pass1CmdLegacy = "-nostdin -y -filter_threads 2 -threads $pass1Threads $trimPart -i \"$escapedInPass1\" -vf \"${pass1PrePrefix}format=yuv420p,vidstabdetect=$safeDetectOpts:result=$escapedTrf\" -an -sn -dn -f null -"
+                    .replace(Regex("\\s+"), " ").trim()
+                pass1Res = executeFfmpegBlocking(job, pass1CmdLegacy, pctMin = 0, pctMax = pass1MaxPct, passLabel = "Pass 1/2")
+            }
             if (isJobCancelledDirect(job.id) || queuePaused.get()) {
                 try { trfFile.delete() } catch (_: Throwable) {}
                 return Pair(false, "Stopped during stabilization analysis")
@@ -1732,12 +1742,20 @@ class ConversionForegroundService : Service() {
                     val ringLogs = try { liveLogRing.joinToString("\n").trim() } catch (_: Throwable) { "" }
                     val rawStack = try { session.failStackTrace?.trim().orEmpty() } catch (_: Throwable) { "" }
                     val err = if (ok || ReturnCode.isCancel(rc)) "" else {
-                        (when {
+                        val fullDiag = when {
                             rawLogs.isNotBlank() -> rawLogs
                             ringLogs.isNotBlank() -> ringLogs
                             rawStack.isNotBlank() -> rawStack
                             else -> "FFmpeg failed (code $rc)"
-                        }).takeLast(800)
+                        }
+                        val logTag = if (isStabTransform || passLabel.startsWith("Pass 1")) "stab_fail" else "engine_fail"
+                        writeEngineDiagLog(
+                            job = job,
+                            tag = logTag,
+                            command = resolvedCmdArgs,
+                            details = "ReturnCode: $rc\nPass: $passLabel\nPipeline: $activePipelineMode\n\nFFmpeg Logs:\n$fullDiag"
+                        )
+                        fullDiag.takeLast(800)
                     }
                     if (activeFfmpegCont === cont) activeFfmpegCont = null
                     if (cont.isActive) cont.resumeWith(Result.success(Pair(ok, err)))
@@ -1899,14 +1917,13 @@ class ConversionForegroundService : Service() {
                                 waited += 250
                             }
                             val tailLog = try { liveLogRing.toList().takeLast(6).joinToString(" | ").takeLast(260) } catch (_: Throwable) { "" }
-                            if (isStabTransform) {
-                                try {
-                                    val logDir = VaultStorageManager.getModuleDir(applicationContext, "Logs")
-                                    val safeId = job.id.replace(Regex("[^a-zA-Z0-9_-]"), "_").take(24)
-                                    val diagFile = VaultStorageManager.resolveNonConflictingFile(logDir, "stab_stall_${safeId}", "log")
-                                    diagFile.writeText("Command:\n$resolvedCmdArgs\n\nLive Log Tail:\n" + liveLogRing.toList().joinToString("\n"))
-                                } catch (_: Throwable) {}
-                            }
+                            val stallTag = if (isStabTransform) "stab_stall" else "engine_stall"
+                            writeEngineDiagLog(
+                                job = job,
+                                tag = stallTag,
+                                command = resolvedCmdArgs,
+                                details = "Watchdog Timeout (silentMs=${silentMs}ms, lastFrame=${lastFrameRef.get()}, lastTimeMs=${lastTimeMsRef.get()})\nPass: $passLabel\nPipeline: $activePipelineMode\n\nLive Log Tail:\n" + liveLogRing.toList().joinToString("\n")
+                            )
                             val reason = when {
                                 isHwAttempt -> "Hardware pipeline stalled (no progress for 18s) — switching to Software CPU"
                                 zeroFrameStalled -> "Engine stalled at 0 frames for ${effZeroTimeout / 1000L}s" + (if (tailLog.isNotBlank()) " ($tailLog)" else "")
@@ -1925,10 +1942,39 @@ class ConversionForegroundService : Service() {
             }
         } catch (t: Throwable) {
             try { watchdogJob?.cancel() } catch (_: Throwable) {}
+            writeEngineDiagLog(
+                job = job,
+                tag = "engine_exc",
+                command = resolvedCmdArgs,
+                details = "Exception: ${t.javaClass.simpleName}: ${t.message}\nPass: $passLabel\nPipeline: $activePipelineMode"
+            )
             if (cont.isActive) {
                 cont.resumeWith(Result.success(Pair(false, "${t.javaClass.simpleName}: ${t.message}")))
             }
         }
+    }
+
+    private fun writeEngineDiagLog(job: JobEntity, tag: String, command: String, details: String) {
+        try {
+            val logDir = VaultStorageManager.getModuleDir(applicationContext, "Logs")
+            val safeId = job.id.replace(Regex("[^a-zA-Z0-9_-]"), "_").take(24).ifBlank { "job" }
+            val diagFile = VaultStorageManager.resolveNonConflictingFile(logDir, "${tag}_${safeId}", "log")
+            val body = buildString {
+                append("Timestamp: ").append(java.util.Date().toString()).append("\n")
+                append("Job ID: ").append(job.id).append("\n")
+                append("Input: ").append(job.inputPath).append("\n")
+                append("Output: ").append(job.outputPath).append("\n")
+                append("Command:\n").append(command).append("\n\n")
+                append(details).append("\n")
+            }
+            diagFile.writeText(body)
+            MediaScannerConnection.scanFile(
+                applicationContext,
+                arrayOf(diagFile.absolutePath),
+                arrayOf("text/plain"),
+                null
+            )
+        } catch (_: Throwable) {}
     }
 
     private fun emitEvent(
