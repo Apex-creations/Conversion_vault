@@ -1,27 +1,27 @@
-<div align="center">
+&lt;div align=&quot;center&quot;&gt;
 
 # Conversion Vault
 
 **Offline Media Engine · 3D LUT Color Lab · 2-Pass Video Stabilization · Media Utilities**
 
-<p>
-  <img src="https://img.shields.io/badge/Version-v2.8.29-DB0A40?style=for-the-badge" alt="Version v2.8.29" />
-  <img src="https://img.shields.io/badge/Android-8.0%2B%20%7C%2015%20%26%2016-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android 8.0+ | 15 & 16" />
-  <img src="https://img.shields.io/badge/FFmpeg-8.1%20Full--GPL-007808?style=for-the-badge&logo=ffmpeg&logoColor=white" alt="FFmpeg 8.1 Full-GPL" />
-  <img src="https://img.shields.io/badge/100%25%20Offline-Zero%20Ads-10B981?style=for-the-badge" alt="100% Offline Zero Ads" />
-  <img src="https://img.shields.io/badge/License-GPLv3-0284C7?style=for-the-badge" alt="License GPLv3" />
-</p>
+&lt;p&gt;
+  &lt;img src=&quot;https://img.shields.io/badge/Version-v2.8.29-DB0A40?style=for-the-badge&quot; alt=&quot;Version v2.8.29&quot; /&gt;
+  &lt;img src=&quot;https://img.shields.io/badge/Android-8.0%2B%20%7C%2015%20%26%2016-3DDC84?style=for-the-badge&amp;logo=android&amp;logoColor=white&quot; alt=&quot;Android 8.0+ | 15 &amp; 16&quot; /&gt;
+  &lt;img src=&quot;https://img.shields.io/badge/FFmpeg-8.1%20Full--GPL-007808?style=for-the-badge&amp;logo=ffmpeg&amp;logoColor=white&quot; alt=&quot;FFmpeg 8.1 Full-GPL&quot; /&gt;
+  &lt;img src=&quot;https://img.shields.io/badge/100%25%20Offline-Zero%20Ads-10B981?style=for-the-badge&quot; alt=&quot;100% Offline Zero Ads&quot; /&gt;
+  &lt;img src=&quot;https://img.shields.io/badge/License-GPLv3-0284C7?style=for-the-badge&quot; alt=&quot;License GPLv3&quot; /&gt;
+&lt;/p&gt;
 
-<p>
-  <a href="#why-conversion-vault">Why Conversion Vault</a> ·
-  <a href="#interface-showcase">Showcase</a> ·
-  <a href="#flagship-features">Features</a> ·
-  <a href="#six-built-in-tools">Built-In Tools</a> ·
-  <a href="#technical-deep-dive">Deep Dive</a> ·
-  <a href="#faq">FAQ</a>
-</p>
+&lt;p&gt;
+  &lt;a href=&quot;#why-conversion-vault&quot;&gt;Why Conversion Vault&lt;/a&gt; ·
+  &lt;a href=&quot;#interface-showcase&quot;&gt;Showcase&lt;/a&gt; ·
+  &lt;a href=&quot;#flagship-features&quot;&gt;Features&lt;/a&gt; ·
+  &lt;a href=&quot;#six-built-in-tools&quot;&gt;Built-In Tools&lt;/a&gt; ·
+  &lt;a href=&quot;#technical-deep-dive&quot;&gt;Deep Dive&lt;/a&gt; ·
+  &lt;a href=&quot;#faq&quot;&gt;FAQ&lt;/a&gt;
+&lt;/p&gt;
 
-</div>
+&lt;/div&gt;
 
 ## Why Conversion Vault?
 
@@ -40,32 +40,32 @@ Most mobile media converters force an unfair compromise: oversimplified "High / 
 
 ## Interface Showcase
 
-<table>
-  <tr>
-    <td align="center" width="50%">
-      <img src="docs/screenshots/01_home.png" width="320" alt="Conversion Vault Home & Hardware Telemetry" /><br />
-      <b>Home &amp; Live Hardware Telemetry</b><br />
-      <sub>Instant SoC, RAM, storage &amp; codec readout, quick access to Master Engine, Color Lab, and one-tap clean Exit</sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="docs/screenshots/02_media_engine.png" width="320" alt="Media Engine Single File Workspace" /><br />
-      <b>Media Engine &amp; Deep FFprobe</b><br />
-      <sub>Full stream breakdown (4K 60fps 10-bit HEVC), independent HW/SW pipeline, smart presets &amp; live ETA</sub>
-    </td>
-  </tr>
-  <tr>
-    <td align="center" width="50%">
-      <img src="docs/screenshots/03_color_lab.png" width="320" alt="Color Lab 3D LUT & Grading Studio" /><br />
-      <b>Color Lab (3D LUT &amp; Grade Studio)</b><br />
-      <sub>Real-time GPU preview, Pre-LUT Clean Denoise, Base LUT lock, Quick Looks, scopes &amp; swipe diagnostics</sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="docs/screenshots/04_settings.png" width="320" alt="Settings & Smart Runtime Control" /><br />
-      <b>Settings, AMOLED Theme &amp; Built-In Guides</b><br />
-      <sub>Midnight Dark &amp; True AMOLED Black, contextual <code>?</code> guides on every control, and Smart Auto-Shutdown</sub>
-    </td>
-  </tr>
-</table>
+&lt;table&gt;
+  &lt;tr&gt;
+    &lt;td align=&quot;center&quot; width=&quot;50%&quot;&gt;
+      &lt;img src=&quot;docs/screenshots/01_home.png&quot; width=&quot;320&quot; alt=&quot;Conversion Vault Home &amp; Hardware Telemetry&quot; /&gt;&lt;br /&gt;
+      &lt;b&gt;Home &amp;amp; Live Hardware Telemetry&lt;/b&gt;&lt;br /&gt;
+      &lt;sub&gt;Instant SoC, RAM, storage &amp;amp; codec readout, quick access to Master Engine, Color Lab, and one-tap clean Exit&lt;/sub&gt;
+    &lt;/td&gt;
+    &lt;td align=&quot;center&quot; width=&quot;50%&quot;&gt;
+      &lt;img src=&quot;docs/screenshots/02_media_engine.png&quot; width=&quot;320&quot; alt=&quot;Media Engine Single File Workspace&quot; /&gt;&lt;br /&gt;
+      &lt;b&gt;Media Engine &amp;amp; Deep FFprobe&lt;/b&gt;&lt;br /&gt;
+      &lt;sub&gt;Full stream breakdown (4K 60fps 10-bit HEVC), independent HW/SW pipeline, smart presets &amp;amp; live ETA&lt;/sub&gt;
+    &lt;/td&gt;
+  &lt;/tr&gt;
+  &lt;tr&gt;
+    &lt;td align=&quot;center&quot; width=&quot;50%&quot;&gt;
+      &lt;img src=&quot;docs/screenshots/03_color_lab.png&quot; width=&quot;320&quot; alt=&quot;Color Lab 3D LUT &amp; Grading Studio&quot; /&gt;&lt;br /&gt;
+      &lt;b&gt;Color Lab (3D LUT &amp;amp; Grade Studio)&lt;/b&gt;&lt;br /&gt;
+      &lt;sub&gt;Real-time GPU preview, Pre-LUT Clean Denoise, Base LUT lock, Quick Looks, scopes &amp;amp; swipe diagnostics&lt;/sub&gt;
+    &lt;/td&gt;
+    &lt;td align=&quot;center&quot; width=&quot;50%&quot;&gt;
+      &lt;img src=&quot;docs/screenshots/04_settings.png&quot; width=&quot;320&quot; alt=&quot;Settings &amp; Smart Runtime Control&quot; /&gt;&lt;br /&gt;
+      &lt;b&gt;Settings, AMOLED Theme &amp;amp; Built-In Guides&lt;/b&gt;&lt;br /&gt;
+      &lt;sub&gt;Midnight Dark &amp;amp; True AMOLED Black, contextual &lt;code&gt;?&lt;/code&gt; guides on every control, and Smart Auto-Shutdown&lt;/sub&gt;
+    &lt;/td&gt;
+  &lt;/tr&gt;
+&lt;/table&gt;
 
 ## Flagship Features
 
@@ -113,18 +113,20 @@ Grade videos and photos right on your phone with a DaVinci-inspired workspace:
 
 ## Technical Deep Dive
 
-<details>
-<summary><b>Supported Codecs, Containers &amp; Native Photo Engine</b></summary>
+*Tap any topic below to expand:*
+
+&lt;details&gt;
+&lt;summary&gt;&lt;b&gt;Supported Codecs, Containers &amp;amp; Native Photo Engine&lt;/b&gt; &amp;nbsp;&lt;code&gt;Tap to expand ▾&lt;/code&gt;&lt;/summary&gt;
 
 - **Video Codecs**: `H.264 (AVC)`, `H.265 (HEVC 8-bit & 10-bit)`, `AV1 (SVT-AV1 & MediaCodec)`, `VP9`, `ProRes`, `MJPEG`
 - **Audio Codecs**: `AAC`, `Opus`, `FLAC`, `MP3`, `WAV (PCM)`, `AC3`, `Vorbis`, lossless stream copy
 - **Containers**: `MP4`, `MKV`, `MOV`, `WebM`, `TS`, `M4A`, `OGG`, `MP3`, `FLAC`, `WAV`
 - **Native Photo Pipeline**: Powered by **Android Skia + AndroidX ExifInterface** for ultra-fast `JPEG`, `PNG`, `WebP`, and `HEIF` conversion, resizing, compression, and lossless EXIF editing.
 
-</details>
+&lt;/details&gt;
 
-<details>
-<summary><b>Structured 15-Folder Vault Architecture</b></summary>
+&lt;details&gt;
+&lt;summary&gt;&lt;b&gt;Structured 15-Folder Vault Architecture&lt;/b&gt; &amp;nbsp;&lt;code&gt;Tap to expand ▾&lt;/code&gt;&lt;/summary&gt;
 
 Every export, preset, LUT, workflow, hardware report, command script, and backup is organized automatically in `/ConversionVault/`:
 - `01_Converted_Videos/`, `02_Converted_Audio/`, `03_Converted_Photos/`
@@ -132,19 +134,19 @@ Every export, preset, LUT, workflow, hardware report, command script, and backup
 - `08_Saved_Presets/`, `09_Color_Grades_and_LUTs/`, `10_Automated_Workflows/`, `11_Custom_Modules/`
 - `12_Vault_Backups/`, `13_Terminal_Commands/`, `14_Engine_Logs/`, `15_Hardware_Details/`
 
-</details>
+&lt;/details&gt;
 
-<details>
-<summary><b>Custom Modules, Security Guard &amp; Universal Backup</b></summary>
+&lt;details&gt;
+&lt;summary&gt;&lt;b&gt;Custom Modules, Security Guard &amp;amp; Universal Backup&lt;/b&gt; &amp;nbsp;&lt;code&gt;Tap to expand ▾&lt;/code&gt;&lt;/summary&gt;
 
 - **Custom Modules**: Import `.json` command modules or sandboxed `.html` mini-apps straight from your File Manager — every module, LUT, and command is screened by Conversion Vault's built-in **Security Guard** before saving or executing.
 - **Individual Exports &amp; Universal Import**: Export presets, `.cvgrade` looks, `.cube` LUTs, workflows, or modules as clean named files, or back up your entire setup into one `.json` vault backup.
 - **Built-In `?` Help System**: Contextual plain-English help buttons across every Settings option and Color Lab control.
 
-</details>
+&lt;/details&gt;
 
-<details>
-<summary><b>Build From Source &amp; Automated Verification</b></summary>
+&lt;details&gt;
+&lt;summary&gt;&lt;b&gt;Build From Source &amp;amp; Automated Verification&lt;/b&gt; &amp;nbsp;&lt;code&gt;Tap to expand ▾&lt;/code&gt;&lt;/summary&gt;
 
 Requirements: **JDK 17**, **Android SDK (API 35)**, **Gradle 8.9**
 
@@ -156,12 +158,14 @@ python3 tools/verify_all.py
 gradle assembleFlagshipArm64Release assembleStandardArm64Release assembleLegacyArmV7Release assembleUniversalSmartRelease --no-daemon
 ```
 
-</details>
+&lt;/details&gt;
 
 ## FAQ
 
-<details>
-<summary><b>Which APK variant should I install?</b></summary>
+*Tap any question below to view the answer:*
+
+&lt;details&gt;
+&lt;summary&gt;&lt;b&gt;Which APK variant should I install?&lt;/b&gt; &amp;nbsp;&lt;code&gt;View answer ▾&lt;/code&gt;&lt;/summary&gt;
 
 Check the **Releases** tab for all four builds:
 - **Flagship ARM64 (Android 14–16)**: Best for modern 64-bit phones with 8+ GB RAM.
@@ -169,39 +173,39 @@ Check the **Releases** tab for all four builds:
 - **Legacy ARMv7 (32-bit)**: Only for older 32-bit Android phones.
 - **Universal Smart**: Works on any Android 8+ phone if you're unsure.
 
-</details>
+&lt;/details&gt;
 
-<details>
-<summary><b>Does Conversion Vault ever use the internet?</b></summary>
+&lt;details&gt;
+&lt;summary&gt;&lt;b&gt;Does Conversion Vault ever use the internet?&lt;/b&gt; &amp;nbsp;&lt;code&gt;View answer ▾&lt;/code&gt;&lt;/summary&gt;
 
 No. Every conversion, FFprobe scan, 2-pass stabilization, 3D LUT render, and metadata scrub runs 100% locally on your phone with zero cloud servers, ads, or analytics.
 
-</details>
+&lt;/details&gt;
 
-<details>
-<summary><b>Can I grade 10-bit HDR or Log footage in Color Lab?</b></summary>
+&lt;details&gt;
+&lt;summary&gt;&lt;b&gt;Can I grade 10-bit HDR or Log footage in Color Lab?&lt;/b&gt; &amp;nbsp;&lt;code&gt;View answer ▾&lt;/code&gt;&lt;/summary&gt;
 
 Yes. Color Lab supports importing standard `.cube` 3D LUTs (including Log-to-Rec.709 base LUTs), locking a Base LUT while applying creative grades or Quick Looks, cleaning shadow noise with Pre-LUT Clean Denoise, and exporting in 16-bit internal precision (`gbrp16le`) with proper Rec.709 color tagging.
 
-</details>
+&lt;/details&gt;
 
-<details>
-<summary><b>Where are my exported files, presets, and logs saved?</b></summary>
+&lt;details&gt;
+&lt;summary&gt;&lt;b&gt;Where are my exported files, presets, and logs saved?&lt;/b&gt; &amp;nbsp;&lt;code&gt;View answer ▾&lt;/code&gt;&lt;/summary&gt;
 
 Everything is stored in standard internal storage under `/ConversionVault/` in 15 clearly named folders (for example `01_Converted_Videos/`, `09_Color_Grades_and_LUTs/`, and `14_Engine_Logs/`). You can also customize your vault folder in **Settings → Output &amp; Storage Defaults**.
 
-</details>
+&lt;/details&gt;
 
-<details>
-<summary><b>Does the app stay running in RAM when nothing is converting?</b></summary>
+&lt;details&gt;
+&lt;summary&gt;&lt;b&gt;Does the app stay running in RAM when nothing is converting?&lt;/b&gt; &amp;nbsp;&lt;code&gt;View answer ▾&lt;/code&gt;&lt;/summary&gt;
 
 No. The background engine starts only when a conversion runs and shuts down automatically once the queue completes. With **Smart Auto-Shutdown** enabled (default), leaving idle top-level screens frees RAM after 20 seconds, while keeping active conversions, Color Lab sessions, and file-selected pages safely open.
 
-</details>
+&lt;/details&gt;
 
 ## License &amp; Credits
 
-Conversion Vault is free, open-source software licensed under the **GNU General Public License v3.0 (GPLv3)** — see [`LICENSE`](LICENSE).
+Conversion Vault is free, open-source software licensed under the **GNU General Public License v3.0 (GPLv3)** — see [LICENSE](https://www.google.com/search?q=LICENSE).
 
 - Powered by **FFmpeg 8.1 Full-GPL** (`libx264`, `libx265`, `libsvtav1`, `libvpx-vp9`, `libvidstab`, `Opus`, `FLAC`) and **FFmpegKit**.
 - Built with **Kotlin**, **AndroidX Room**, **WorkManager**, **ExifInterface**, **MediaCodec**, **OpenGL ES 3.0**, and **Native Skia**.
