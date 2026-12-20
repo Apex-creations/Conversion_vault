@@ -1,134 +1,207 @@
-# Conversion Vault v2.4.0
+<div align="center">
+
+# Conversion Vault
+
+**Offline Media Engine · 3D LUT Color Lab · 2-Pass Video Stabilization · Media Utilities**
 
 <p>
-  <img src="https://img.shields.io/badge/Version-v2.4.0-DB0A40?style=for-the-badge" alt="Version v2.4.0" />
-  <img src="https://img.shields.io/badge/Android-8.0%2B%20%7C%2015%20Ready-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android 8.0+ | 15 Ready" />
-  <img src="https://img.shields.io/badge/APK%20Builds-4%20Variants-1E293B?style=for-the-badge" alt="4 APK Variants" />
-  <img src="https://img.shields.io/badge/16%20KB%20Page%20Size-Android%2015-0284C7?style=for-the-badge" alt="16 KB Page Size Android 15" />
+  <img src="https://img.shields.io/badge/Version-v2.8.29-DB0A40?style=for-the-badge" alt="Version v2.8.29" />
+  <img src="https://img.shields.io/badge/Android-8.0%2B%20%7C%2015%20%26%2016-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android 8.0+ | 15 & 16" />
   <img src="https://img.shields.io/badge/FFmpeg-8.1%20Full--GPL-007808?style=for-the-badge&logo=ffmpeg&logoColor=white" alt="FFmpeg 8.1 Full-GPL" />
-  <img src="https://img.shields.io/badge/Stabilizer-2--Pass%20libvidstab-D97706?style=for-the-badge" alt="2-Pass libvidstab Stabilizer" />
-  <img src="https://img.shields.io/badge/Color%20Studio-3D%20LUT%20.cube-9333EA?style=for-the-badge" alt="3D LUT Color Studio" />
-  <img src="https://img.shields.io/badge/Metadata-Zero--Loss%20EXIF-0D9488?style=for-the-badge" alt="Zero-Loss Metadata Modifier" />
-  <img src="https://img.shields.io/badge/Kotlin-Room%20%2B%20WorkManager-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white" alt="Kotlin Room + WorkManager" />
-  <img src="https://img.shields.io/badge/Engine-MediaCodec%20%2B%20Skia-0EA5E9?style=for-the-badge" alt="MediaCodec + Skia" />
   <img src="https://img.shields.io/badge/100%25%20Offline-Zero%20Ads-10B981?style=for-the-badge" alt="100% Offline Zero Ads" />
-  <img src="https://img.shields.io/badge/Vibe--Coded-FCD116?style=for-the-badge&logoColor=090D16" alt="Vibe-Coded" />
+  <img src="https://img.shields.io/badge/License-GPLv3-0284C7?style=for-the-badge" alt="License GPLv3" />
 </p>
+
+<p>
+  <a href="#why-conversion-vault">Why Conversion Vault</a> ·
+  <a href="#interface-showcase">Showcase</a> ·
+  <a href="#flagship-features">Features</a> ·
+  <a href="#six-built-in-tools">Built-In Tools</a> ·
+  <a href="#technical-deep-dive">Deep Dive</a> ·
+  <a href="#faq">FAQ</a>
+</p>
+
+</div>
 
 ## Why Conversion Vault?
 
-Most mobile media converters force an unfair trade-off: oversimplified "High / Medium / Low" buttons, cloud uploads that compromise your privacy, intrusive ads, or broken exports on real phone footage (like variable frame rate clips and 10-bit HDR).
+Most mobile media converters force an unfair compromise: oversimplified "High / Medium / Low" toggles, cloud uploads that send your personal footage to external servers, aggressive ads, or broken exports on real smartphone clips like Variable Frame Rate (VFR) and 10-bit HDR video.
 
-**Conversion Vault** puts a complete desktop-grade media converter, 2-pass video stabilizer, color grading studio, and automation toolkit directly on your Android device—**100% offline, with zero ads, zero telemetry, and full technical control.** Whether you are stabilizing shaky 4K footage, preparing crisp 60fps Reels, archiving 10-bit HEVC masters, scrubbing GPS/EXIF metadata without quality loss, batch-converting mixed folders of videos, audio, and photos, or building your own custom tools, everything runs locally on your phone with transparent FFmpeg commands and predictable results.
+**Conversion Vault** puts a complete offline post-production studio directly on your Android device — combining **Full-GPL FFmpeg 8.1**, **Android MediaCodec hardware acceleration**, **OpenGL ES 3.0 GPU color grading**, and a **Native Skia photo engine** inside one fast, transparent workspace.
 
-- **Full-GPL FFmpeg 8.1 + Native Photo Engine**: Combines `libx264`, `libx265`, `libsvtav1`, `libvpx-vp9`, `libvidstab`, `Opus`, `FLAC`, and Android **MediaCodec** hardware acceleration with a fast **Native Skia + AndroidX ExifInterface** photo pipeline.
-- **Built for Real-World Mobile Footage**: Automatically checks every clip before encoding so VFR, 10-bit HDR, odd dimensions, or interlaced videos don't silently fail or drift out of sync.
-- **Your Files, Your Folders**: Every export, preset, LUT, workflow, hardware report, and backup is stored in a structured, human-readable 15-folder vault in standard storage—created cleanly on install and automatically organized.
-
----
-
-## Release APK Variants
-
-Choose the APK tailored to your device—all four share the same app package and features, with native binaries and thread profiles tuned for each hardware class:
-
-| APK File | Architecture & Android | Best For |
+| Area | Conversion Vault | Other Mobile Converters |
 | :--- | :--- | :--- |
-| **`ConversionVault_v2.4.0_Flagship_Arm64_A14Plus_MaxPerf.apk`** | `arm64-v8a` · Android 14/15+ | Modern 64-bit flagships (8+ GB RAM). Zero 32-bit bloat, 16 KB page-aligned native libs, high-core thermal-aware engine scaling. |
-| **`ConversionVault_v2.4.0_Standard_Arm64_A8Plus.apk`** | `arm64-v8a` · Android 8+ | Mid-range and older 64-bit phones (4–6 GB RAM). Compact 64-bit build with balanced memory and thread budgets. |
-| **`ConversionVault_v2.4.0_Legacy_ArmV7_32bit.apk`** | `armeabi-v7a` · Android 8+ | Older 32-bit Android phones. Zero 64-bit bloat with strict 32-bit low-RAM guardrails. |
-| **`ConversionVault_v2.4.0_Universal_Smart.apk`** | `arm64-v8a` + `armeabi-v7a` · Android 8+ | One APK for any Android 8+ phone; auto-detects device architecture, RAM, and Android version at runtime. |
+| **Privacy &amp; Network** | ✅ **100% offline**, zero ads, zero tracking | ❌ Cloud uploads, ads, telemetry |
+| **Encoding Control** | ✅ **Full FFmpeg 8.1** (CRF, 10-bit, pixel format, GOP, audio, CLI export) | ❌ Vague "High / Med / Low" presets |
+| **Hardware Pipeline** | ✅ **Independent HW/SW Decode &amp; Encode** with pre-flight Auto-Fallback | ❌ Single blunt HW toggle that breaks on HDR/VFR |
+| **Color Grading** | ✅ **Real-time GPU Color Lab** (3D `.cube` LUTs, 3-way wheels, curves, HSL, scopes) | ❌ Basic filter overlays |
+| **Stabilization** | ✅ **2-Pass `libvidstab`** with ASCII `.trf` motion vectors &amp; LUT decoupling | ❌ Heavy-crop single-pass jitter |
+| **Storage &amp; Backups** | ✅ **Clean 15-folder `/ConversionVault/`** + universal JSON backup | ❌ Hidden internal app folders |
 
----
+## Interface Showcase
 
-## Core Features That Set Conversion Vault Apart
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/01_home.png" width="320" alt="Conversion Vault Home & Hardware Telemetry" /><br />
+      <b>Home &amp; Live Hardware Telemetry</b><br />
+      <sub>Instant SoC, RAM, storage &amp; codec readout, quick access to Master Engine, Color Lab, and one-tap clean Exit</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/02_media_engine.png" width="320" alt="Media Engine Single File Workspace" /><br />
+      <b>Media Engine &amp; Deep FFprobe</b><br />
+      <sub>Full stream breakdown (4K 60fps 10-bit HEVC), independent HW/SW pipeline, smart presets &amp; live ETA</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/03_color_lab.png" width="320" alt="Color Lab 3D LUT & Grading Studio" /><br />
+      <b>Color Lab (3D LUT &amp; Grade Studio)</b><br />
+      <sub>Real-time GPU preview, Pre-LUT Clean Denoise, Base LUT lock, Quick Looks, scopes &amp; swipe diagnostics</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/04_settings.png" width="320" alt="Settings & Smart Runtime Control" /><br />
+      <b>Settings, AMOLED Theme &amp; Built-In Guides</b><br />
+      <sub>Midnight Dark &amp; True AMOLED Black, contextual <code>?</code> guides on every control, and Smart Auto-Shutdown</sub>
+    </td>
+  </tr>
+</table>
 
-### 1. Independent Hybrid Pipeline (Decode & Encode) + Smart Auto-Fallback
-Instead of a single blunt "Hardware On/Off" switch, Conversion Vault lets you control **Decode** and **Encode** independently—so you can choose the exact trade-off you want:
-- **Max Quality**: **Software CPU** for both Decode & Encode (maximum sharpness and precision, slower speed).
-- **Balanced**: **Hardware Decode + Software CPU Encode** (good speed with software-grade output quality).
-- **Max Speed**: **Hardware** for both Decode & Encode (fastest conversion, slightly lower compression efficiency).
+## Flagship Features
 
-Before conversion begins, a fast **Auto-Fallback Preview** inspects your files and preset flags. If your device lacks a hardware codec—or a clip is VFR, 10-bit HDR, interlaced, odd-sized, or uses software-only flags like All-I (`-g 1`), Lossless (`CRF 0`), `yuv422p`, or 10-bit H.264—Conversion Vault clearly warns you upfront and automatically falls back only the incompatible stage to Software CPU instead of crashing or producing glitches.
+### 1. Independent Hybrid Pipeline (Decode &amp; Encode)
+Control **Decode** and **Encode** independently instead of a single all-or-nothing Hardware switch:
+- **Max Quality**: Software CPU for both stages (`libx264`, `libx265`, `libsvtav1`, `libvpx-vp9`) for maximum sharpness and compression precision.
+- **Balanced**: Hardware Decode + Software CPU Encode for fast decoding paired with archival-grade output quality.
+- **Max Speed**: Hardware MediaCodec for both stages when raw throughput and battery efficiency matter most.
+- **Pre-Flight Auto-Fallback**: Inspects every clip and flag before starting; if a clip is VFR, 10-bit HDR, interlaced, odd-sized, or uses CPU-only flags (`All-I`, `CRF 0`, `yuv422p`, 10-bit H.264), Conversion Vault warns you upfront and falls back only the incompatible stage automatically.
 
-### 2. 2-Pass Video Stabilization (`libvidstab`) for Mobile & 4K Footage
-Stabilize handheld footage up to 4K 10-bit HEVC with full control over **Shakiness**, **Accuracy**, **Step Size**, **Smoothing**, **Zoom / Adaptive Border Fill**, **Interpolation (`bicubic` / `bilinear`)**, and optional **Post-Stabilization Sharpening**:
-- **FFmpeg 8 ASCII `.trf` Pipeline**: Writes portable ASCII motion vectors (`fileformat=ascii`) in Pass 1 so Pass 2 (`vidstabtransform`) runs reliably across every container and codec.
-- **Automatic 3-Stage Decoupling with 3D LUTs**: When Video Stabilization and 3D LUT color grading are combined, Conversion Vault automatically decouples motion analysis, near-lossless stabilization, and final LUT color grading into clean stages to prevent peak memory spikes.
-- **Automatic Diagnostic Engine Logging**: Any FFmpeg error or stall writes a timestamped `.log` file directly into `14_Engine_Logs/` for immediate inspection.
+### 2. Color Lab — Offline 3D LUT &amp; Film Grading Studio
+Grade videos and photos right on your phone with a DaVinci-inspired workspace:
+- **Pro Grading Toolset**: Primaries, 3-Way Color Wheels, RGB Curves, 8-Color HSL, Film / Bleach Bypass, and Spatial Finishing FX (Contrast Adaptive Sharpen &amp; film texture) organized into color-coded sections with a collapsible Undo/Redo toolbar.
+- **Pre-LUT Clean Denoise**: Always-visible `Off` / `Light` / `Medium` temporal+spatial cleanup applied *before* 3D LUTs, paired with a live `DN:` status badge.
+- **Base LUT Lock, Smart Merge &amp; Quick Looks**: Lock a Base `.cube` LUT while trying non-destructive Quick Looks, Smart-Merge `.cvgrade` recipes, or export portable `.cube` 3D LUTs and editable `.cvgrade` profiles.
+- **On-Preview Gesture Diagnostics &amp; Scopes**: Swipe left or right directly on the preview frame to cycle `Off` ↔ `Zebras` ↔ `False Color`, or open `Tools` for RGB Parade / Luma Waveform scopes and instant Before/After comparison.
 
-### 3. Offline 3D LUT & Color Grade Studio (`.cvgrade` & `.cube`)
-Grade your footage directly on your phone with a DaVinci-inspired offline color workspace featuring **Primaries**, **3-Way Color Wheels**, **RGB Curves**, **8-Color HSL**, **Film / Bleach Bypass looks**, and **Spatial Finishing FX** (Contrast Adaptive Sharpen & film texture).
-- Save looks as editable **`.cvgrade`** profiles or industry-standard **`.cube` 3D LUTs**.
-- Link color grades directly inside your presets—save a preset **with its CV Grade**, **preset only**, or **CV Grade only** in one tap.
-- Converted jobs automatically cache unsaved grade files inside the log folder (auto-cleaned on your retention schedule) so history and re-runs remain reliable even if the original LUT file is moved or deleted.
+### 3. 2-Pass Video Stabilization (`libvidstab`)
+- Stabilizes handheld footage up to **4K 10-bit HEVC** with full control over Shakiness, Accuracy, Step Size, Smoothing, Adaptive Zoom, Interpolation (`bicubic` / `bilinear`), and Post-Stabilization Sharpening.
+- Uses FFmpeg 8 ASCII `.trf` motion vectors and automatically decouples Stabilization + 3D LUT grading into clean multi-stage renders to prevent memory spikes.
 
-### 4. Extensible Custom Modules (`.json` + Sandboxed `.html`) with Security Inspection
-Add brand-new tools to Conversion Vault without waiting for an app update. Import **`.json` command modules** or **sandboxed `.html` mini-apps** (such as a live frame-scrubbing **Thumbnail Capturer**) straight from your File Manager.
-- Every imported `.json` module, `.html` plugin, FFmpeg execution command, `.cube` LUT, and `.cvgrade` file is screened by Conversion Vault's built-in **Security Guard** before it can save or run.
+### 4. Mixed-Folder Batching, Automated Workflows &amp; Self-Calibrating ETA
+- Pick a single file, multi-select across folders, or load an entire mixed folder — Conversion Vault automatically sorts items into **Video**, **Audio**, and **Photo** buckets.
+- Pre-wire your favorite Video, Audio, and Photo presets, output folders, naming rules, and privacy policies into one-tap **Automated Workflows**.
+- **Self-Calibrating Estimator**: Combines device benchmarks, filter complexity, thermal throttling, and your phone's real conversion history for accurate, non-flickering progress and batch ETAs.
 
-### 5. Self-Calibrating Time Estimator & Flicker-Free Progress
-Estimating mobile software encoding time is notoriously difficult because synthetic benchmarks don't reflect real footage, filters, or thermal throttling. Conversion Vault solves this at two levels:
-- **Pre-Conversion Estimator**: Normalizes device benchmarks for real footage, accounts for 3D LUTs, stabilization, denoise/deinterlace filters, scaling, and sustained CPU thermal throttling, and **self-calibrates from your device's actual past conversion history**.
-- **Live Engine & Batch ETA**: Combines a 7-second rolling throughput window, FFmpeg's live speed multiplier, and an asymmetric EMA (adapting quickly when CPU throttling slows a software encode). In batches, overall ETA calculates the **live remaining time of the active file plus every queued file still waiting** by media type—paired with universally clamped, **non-flickering monotonic progress bars** across every screen.
+### 5. Power-User CLI Transparency
+- Never wonder what the engine is running under the hood. Copy exact, ready-to-run **FFmpeg terminal commands** in one tap, or export runnable `.sh` shell scripts directly into `13_Terminal_Commands/`.
 
-### 6. Automated Workflows & Smart Mixed-Folder Sorting
-Pick a single file, multi-pick across folders, or select an entire mixed folder. Conversion Vault automatically sorts everything into **Video**, **Audio**, and **Photo** buckets, calculates total time, size shift, peak RAM, and battery impact, and lets you apply presets globally or per-file.
-- With **Automated Workflows**, pre-wire your favorite Video/Audio/Photo presets, output folders, naming rules, and privacy policies once—then pick files and hit **Start**.
+### 6. Smart Runtime &amp; RAM Efficiency
+- **On-Demand Engine**: Starts the background service only when a conversion runs and shuts it down cleanly the moment your queue completes.
+- **Smart Auto-Shutdown**: Automatically releases RAM 20 seconds after leaving idle screens (Home, Settings, Presets, empty Queue/Inspector) while strictly protecting running or queued jobs, open Color Lab sessions, and any tool with a selected file.
+- **Persistent Active Notifications (Android 14–16)**: Live progress notifications automatically restore if accidentally swiped away while encoding, paired with one-tap **Exit &amp; Free RAM** controls on Home and in Settings.
 
-### 7. Individual Named Exports & Universal Backup / Restore
-- **Easy Sharing**: Bulk or selected exports of **Presets**, **Color Grades / LUTs**, **Workflows**, and **Custom Modules** save each item as its **own separate named file** rather than burying them in a single unreadable dump.
-- **Clean Vault Backups**: Full **Selective Vault Backups** save as one complete `.json` file (`12_Vault_Backups/conversion_vault_backup_YYYYMMDD.json`), automatically separating any `.html` custom modules alongside it.
-- **Universal `Import Backup / File`**: Drop a full Vault Backup, a legacy `.html` backup, or even a single standalone Preset, `.cvgrade`, `.cube`, Workflow, or Custom Module into **Settings → Backup & Restore**—Conversion Vault auto-detects each file and stores it directly into its library.
-
-### 8. Power-User Transparency (One-Tap CLI Copy & `.sh` Script Export)
-Never wonder what the engine is doing under the hood. Copy exact, ready-to-run **FFmpeg terminal commands** (with or without file paths) in a single tap, or open the **Export Command & `.sh`** sheet to save `.txt` commands or runnable `.sh` shell scripts directly to `13_Terminal_Commands/`.
-
----
-
-## Signature Built-In Tools & Extras
-
-### 6 Signature Studio Tools
+## Six Built-In Tools
 
 | Tool | What It Does |
 | :--- | :--- |
-| **Metadata Modifier** | Inspect 20+ stream and EXIF/ID3 fields, edit tags, auto-backup extracted metadata to `.json`, or run zero-loss **Forensic Scrub** (`-map_metadata -1`, `-map_chapters -1`, `+bitexact`) to wipe GPS, camera model, and encoder fingerprints—using bit-exact lossless file copy + in-place EXIF for photos (`JPEG`, `PNG`, `WebP`, `HEIF`) and full stream-copy (`-c copy`, `+use_metadata_tags+faststart`, ID3v2.3) for video and audio. |
-| **Stream Inspector** | Deep FFprobe + EXIF inspection of every video, audio, and subtitle stream—codecs, bitrates, resolution, CFR/VFR frame rate, chroma/bit depth, color space, and raw tags—with exportable reports in `04_Media_Analysis_Reports/`. |
-| **Smart Format Suggestor** | Recommends ranked formats and presets tailored to your device's actual hardware codecs, target platform, and quality/size priority. |
-| **Target-Size Compressor** | Automatically compresses any video, audio, or photo to hit an exact MB or KB size target offline. |
-| **Integrity Check & Repair** | Scans videos, audio, and photos for broken headers, corrupt frames, frozen/black segments, audio silence/clipping, or incomplete downloads and repairs playable outputs offline into `05_Recovered_Files/`. |
-| **Sample & Playback Tester** | Generates instant offline test clips (`H.264`, `HEVC`, `AV1`, `VP9`, `Opus`) into `07_Sample_Test_Clips/` to verify smooth playback on phones, editors, or TVs before committing to a long encode. |
+| **Metadata Modifier** | Inspect 20+ EXIF, ID3, and stream tags, edit metadata, or run zero-loss **Forensic Scrub** (`-map_metadata -1`, `+bitexact`) to wipe GPS, camera model, and encoder fingerprints without re-encoding. |
+| **Stream Inspector** | Deep FFprobe + EXIF inspection of every video, audio, and subtitle stream (codecs, bitrates, CFR/VFR, chroma/bit depth, color space) with exportable reports. |
+| **Smart Format Suggestor** | Recommends ranked formats and presets tailored to your device's hardware codecs, target platform, and quality/size goal. |
+| **Target-Size Compressor** | Automatically compresses any video, audio, or photo offline to hit an exact MB or KB file size target. |
+| **Integrity Check &amp; Repair** | Scans media for broken headers, corrupt frames, frozen/black segments, or audio issues and repairs playable outputs offline. |
+| **Sample &amp; Playback Tester** | Generates instant offline test clips (`H.264`, `HEVC`, `AV1`, `VP9`, `Opus`) to verify playback smoothly on phones, editors, or TVs before committing to a long render. |
 
-### Everyday Craftsmanship & Performance Controls
-- **45-Flag FFmpeg Parameter Encyclopedia**: Searchable offline reference right inside Settings covering Video, Color, Audio, Subtitles, Privacy, Muxer, and Engine flags.
-- **OLED Focus Mode**: True-black distraction-free live progress ring for long or overnight conversions—featuring pixel-shift burn-in protection, a live battery indicator, locked Android Back navigation, **2.5-second hold-to-wake**, and complete background ETA/telemetry freeze while locked so zero unnecessary UI math runs.
-- **Thermal-Aware Multi-Core Engine**: Scales CPU and filter threads to match your device's architecture, RAM, and live thermal state, with optional manual thread/affinity tuning and automatic **Thermal Guard** throttling if temperature rises.
-- **Hardware Diagnostics Export**: Export full **Device & Engine Reports** and **Deep Hardware Codec Inspector** profiles directly into `15_Hardware_Details/`.
-- **Smart Output & Queue Management**: Choose between **ConversionVault**, **Source Folder**, or any **Custom Folder**, enable **Separate by Media Type** (`Videos/`, `Audio/`, `Images/`), set real file collision policies (**Rename**, **Overwrite**, or **Skip**), and track bundled batches in **Queue & History** with automatic log/history retention cleanup.
+## Technical Deep Dive
 
-### Clean 15-Folder Storage Layout
-All outputs and exports are organized locally under `/storage/emulated/0/ConversionVault/` (or your custom folder in Settings). The full folder tree is created automatically with safe migration and empty-folder hygiene:
+<details>
+<summary><b>Supported Codecs, Containers &amp; Native Photo Engine</b></summary>
 
-```text
-ConversionVault/
-├── 01_Media_Engine/            # Converted videos, audio & photos (optional type subfolders)
-├── 02_Color_Lab_Exports/       # Color Lab graded media exports
-├── 03_Metadata_Modifier/       # Lossless metadata-edited & scrubbed files + Extracted_Metadata/
-├── 04_Media_Analysis_Reports/  # Stream Inspector & media analysis reports
-├── 05_Recovered_Files/         # Repaired & recovered media from Integrity Check & Repair
-├── 06_Target_Compressor/       # Size-targeted compressed outputs
-├── 07_Sample_Test_Clips/       # Generated playback test clips
-├── 08_Saved_Presets/           # Individual named Preset .json files
-├── 09_Color_LUTs_and_Grades/   # Exported .cvgrade & .cube 3D LUT files
-├── 10_Saved_Workflows/         # Individual named Workflow .json files
-├── 11_Custom_Modules/          # Imported/exported .json & .html custom modules
-├── 12_Vault_Backups/           # Full Vault Backup .json (+ separated .html modules)
-├── 13_Terminal_Commands/       # Saved FFmpeg .txt commands & runnable .sh scripts
-├── 14_Engine_Logs/             # Engine diagnostic logs & auto-cleaned grade cache
-└── 15_Hardware_Details/        # Device hardware profiles & Deep Hardware Codec reports
+- **Video Codecs**: `H.264 (AVC)`, `H.265 (HEVC 8-bit & 10-bit)`, `AV1 (SVT-AV1 & MediaCodec)`, `VP9`, `ProRes`, `MJPEG`
+- **Audio Codecs**: `AAC`, `Opus`, `FLAC`, `MP3`, `WAV (PCM)`, `AC3`, `Vorbis`, lossless stream copy
+- **Containers**: `MP4`, `MKV`, `MOV`, `WebM`, `TS`, `M4A`, `OGG`, `MP3`, `FLAC`, `WAV`
+- **Native Photo Pipeline**: Powered by **Android Skia + AndroidX ExifInterface** for ultra-fast `JPEG`, `PNG`, `WebP`, and `HEIF` conversion, resizing, compression, and lossless EXIF editing.
+
+</details>
+
+<details>
+<summary><b>Structured 15-Folder Vault Architecture</b></summary>
+
+Every export, preset, LUT, workflow, hardware report, command script, and backup is organized automatically in `/ConversionVault/`:
+- `01_Converted_Videos/`, `02_Converted_Audio/`, `03_Converted_Photos/`
+- `04_Media_Analysis_Reports/`, `05_Recovered_Files/`, `06_Metadata_Backups/`, `07_Sample_Test_Clips/`
+- `08_Saved_Presets/`, `09_Color_Grades_and_LUTs/`, `10_Automated_Workflows/`, `11_Custom_Modules/`
+- `12_Vault_Backups/`, `13_Terminal_Commands/`, `14_Engine_Logs/`, `15_Hardware_Details/`
+
+</details>
+
+<details>
+<summary><b>Custom Modules, Security Guard &amp; Universal Backup</b></summary>
+
+- **Custom Modules**: Import `.json` command modules or sandboxed `.html` mini-apps straight from your File Manager — every module, LUT, and command is screened by Conversion Vault's built-in **Security Guard** before saving or executing.
+- **Individual Exports &amp; Universal Import**: Export presets, `.cvgrade` looks, `.cube` LUTs, workflows, or modules as clean named files, or back up your entire setup into one `.json` vault backup.
+- **Built-In `?` Help System**: Contextual plain-English help buttons across every Settings option and Color Lab control.
+
+</details>
+
+<details>
+<summary><b>Build From Source &amp; Automated Verification</b></summary>
+
+Requirements: **JDK 17**, **Android SDK (API 35)**, **Gradle 8.9**
+
+```bash
+# Run all 5 automated verification gates (JS/HTML syntax, bridge parity, Color Lab math, JVM rules, live FFmpeg)
+python3 tools/verify_all.py
+
+# Build release APK variants
+gradle assembleFlagshipArm64Release assembleStandardArm64Release assembleLegacyArmV7Release assembleUniversalSmartRelease --no-daemon
 ```
 
----
+</details>
 
-## Support & Feedback
+## FAQ
 
-For custom modules, custom presets, updates, or bug reports, reach out on Instagram: **[@apex.max3](https://www.instagram.com/apex.max3/)**
+<details>
+<summary><b>Which APK variant should I install?</b></summary>
+
+Check the **Releases** tab for all four builds:
+- **Flagship ARM64 (Android 14–16)**: Best for modern 64-bit phones with 8+ GB RAM.
+- **Standard ARM64 (Android 8+)**: Best for mid-range 64-bit phones (4–6 GB RAM).
+- **Legacy ARMv7 (32-bit)**: Only for older 32-bit Android phones.
+- **Universal Smart**: Works on any Android 8+ phone if you're unsure.
+
+</details>
+
+<details>
+<summary><b>Does Conversion Vault ever use the internet?</b></summary>
+
+No. Every conversion, FFprobe scan, 2-pass stabilization, 3D LUT render, and metadata scrub runs 100% locally on your phone with zero cloud servers, ads, or analytics.
+
+</details>
+
+<details>
+<summary><b>Can I grade 10-bit HDR or Log footage in Color Lab?</b></summary>
+
+Yes. Color Lab supports importing standard `.cube` 3D LUTs (including Log-to-Rec.709 base LUTs), locking a Base LUT while applying creative grades or Quick Looks, cleaning shadow noise with Pre-LUT Clean Denoise, and exporting in 16-bit internal precision (`gbrp16le`) with proper Rec.709 color tagging.
+
+</details>
+
+<details>
+<summary><b>Where are my exported files, presets, and logs saved?</b></summary>
+
+Everything is stored in standard internal storage under `/ConversionVault/` in 15 clearly named folders (for example `01_Converted_Videos/`, `09_Color_Grades_and_LUTs/`, and `14_Engine_Logs/`). You can also customize your vault folder in **Settings → Output &amp; Storage Defaults**.
+
+</details>
+
+<details>
+<summary><b>Does the app stay running in RAM when nothing is converting?</b></summary>
+
+No. The background engine starts only when a conversion runs and shuts down automatically once the queue completes. With **Smart Auto-Shutdown** enabled (default), leaving idle top-level screens frees RAM after 20 seconds, while keeping active conversions, Color Lab sessions, and file-selected pages safely open.
+
+</details>
+
+## License &amp; Credits
+
+Conversion Vault is free, open-source software licensed under the **GNU General Public License v3.0 (GPLv3)** — see [`LICENSE`](LICENSE).
+
+- Powered by **FFmpeg 8.1 Full-GPL** (`libx264`, `libx265`, `libsvtav1`, `libvpx-vp9`, `libvidstab`, `Opus`, `FLAC`) and **FFmpegKit**.
+- Built with **Kotlin**, **AndroidX Room**, **WorkManager**, **ExifInterface**, **MediaCodec**, **OpenGL ES 3.0**, and **Native Skia**.

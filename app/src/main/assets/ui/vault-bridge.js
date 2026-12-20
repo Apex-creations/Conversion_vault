@@ -5,7 +5,9 @@
       .replace(/:/g, '\\:')
       .replace(/'/g, "\\'")
       .replace(/\[/g, '\\[')
-      .replace(/\]/g, '\\]');
+      .replace(/\]/g, '\\]')
+      .replace(/,/g, '\\,')
+      .replace(/;/g, '\\;');
   }
 
   function buildAtempoChain(speedVal) {
@@ -41,21 +43,30 @@
 
   function resolveSafeContainerVideoCodec(ext, vCodec) {
     if (vCodec === 'copy') return 'copy';
-    if (ext === 'webm' && (vCodec === 'libx264' || vCodec === 'libx265')) return 'libvpx-vp9';
-    if (ext === 'ts' && (vCodec === 'libvpx-vp9' || vCodec === 'libsvtav1')) return 'libx264';
+    const e = String(ext || 'mp4').toLowerCase();
+    if (e === 'webm' && vCodec !== 'libvpx-vp9' && vCodec !== 'libsvtav1' && vCodec !== 'libaom-av1') return 'libvpx-vp9';
+    if ((e === 'ts' || e === 'avi' || e === 'flv' || e === '3gp') && (vCodec === 'libvpx-vp9' || vCodec === 'libsvtav1' || vCodec === 'libaom-av1' || (e !== 'ts' && vCodec === 'libx265'))) return 'libx264';
     return vCodec;
   }
 
   function resolveSafeContainerAudioCodec(ext, aCodec, vCodec, speedVal, hasAudioFilter) {
     let eff = aCodec || 'aac';
-    const hasSpeed = vCodec !== 'copy' && speedVal && String(speedVal) !== '1.0';
+    const e = String(ext || 'mp4').toLowerCase();
+    const spNum = parseFloat(speedVal);
+    const hasSpeed = vCodec !== 'copy' && Number.isFinite(spNum) && Math.abs(spNum - 1.0) > 0.001;
     if ((hasSpeed || hasAudioFilter) && eff === 'copy') {
-      eff = ext === 'webm' ? 'libopus' : 'aac';
+      eff = e === 'webm' ? 'libopus' : 'aac';
     }
-    if (ext === 'webm' && eff !== 'none' && eff !== 'libopus' && eff !== 'libvorbis') {
+    if (e === 'webm' && eff !== 'none' && eff !== 'libopus' && eff !== 'libvorbis') {
       eff = 'libopus';
     }
-    if (ext === 'ts' && eff === 'flac') {
+    if ((e === 'mp4' || e === 'm4v' || e === '3gp') && (eff === 'pcm_s16le' || eff === 'pcm_s24le' || eff === 'libvorbis')) {
+      eff = 'aac';
+    }
+    if (e === 'mov' && eff === 'libvorbis') {
+      eff = 'aac';
+    }
+    if (e === 'ts' && (eff === 'flac' || eff === 'libvorbis' || eff === 'pcm_s16le')) {
       eff = 'aac';
     }
     return eff;
@@ -84,27 +95,81 @@
     return '';
   }
 
-  const HDR_TONEMAP_FILTER = 'zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p';
+  const HDR_TONEMAP_FILTER = 'zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv';
 
-  function buildCvGradeFilters(gradeId) {
+  function buildCvGradeFilters(gradeId, targetPixFmt) {
     const out = [];
     if (!gradeId || gradeId === 'none' || typeof window.AndroidBridge === 'undefined') return out;
+    const is10Bit = String(targetPixFmt || '').toLowerCase().includes('10le');
     try {
       if (typeof window.AndroidBridge.resolveGradeExecution === 'function') {
         const res = JSON.parse(window.AndroidBridge.resolveGradeExecution(String(gradeId)) || '{}');
         if (res && res.ok) {
-          if (res.cubePath) out.push("lut3d=file='" + escapeFfmpegFilterPath(res.cubePath) + "':interp=tetrahedral");
           const fx = res.fx || {};
+          const dnMode = String(fx.denoise || 'off').toLowerCase();
+          if (dnMode === 'light' || dnMode === '1') out.push('hqdn3d=1.6:1.2:3.0:2.5');
+          else if (dnMode === 'medium' || dnMode === '2') out.push('hqdn3d=3.0:2.2:5.0:4.0');
+          if (res.cubePath) out.push("lut3d=file='" + escapeFfmpegFilterPath(res.cubePath) + "':interp=tetrahedral");
           const cl = Number(fx.clarity || 0);
           const sh = Number(fx.sharpness || 0);
           const ha = Number(fx.halation || 0);
+          const bl = Number(fx.bloom || 0);
           const gr = Number(fx.grain || 0);
           const vg = Number(fx.vignette || 0);
-          if (cl > 0.01) out.push('unsharp=13:13:' + Math.min(1.5, cl * 1.4).toFixed(2) + ':13:13:0');
-          if (sh > 0.01) out.push('cas=strength=' + Math.min(1, sh).toFixed(2));
-          if (ha > 0.01) out.push('eq=gamma_r=' + (1 + ha * 0.06).toFixed(3) + ':saturation=' + (1 + ha * 0.05).toFixed(3));
-          if (gr > 0.01) out.push('noise=alls=' + Math.max(1, Math.round(gr * 26)) + ':allf=t+u');
-          if (vg > 0.01) out.push('vignette=PI/' + Math.max(2.4, 6.5 - vg * 3.8).toFixed(2));
+          const ng = Number.isFinite(Number(fx.noiseGuard)) ? Math.max(0, Math.min(1, Number(fx.noiseGuard))) : 0.50;
+          const ngDamp = ng > 0.50 ? (1.0 - (ng - 0.50) * 0.45) : 1.0;
+          if (cl > 0.01) out.push('unsharp=7:7:' + Math.min(1.5, cl * 1.4 * ngDamp).toFixed(2) + ':7:7:0');
+          if (sh > 0.01) out.push('cas=strength=' + Math.min(1, sh * ngDamp).toFixed(2));
+          // Stage 7: True Optical Halation & Atmospheric Bloom (10-bit gbrp10le for 10-bit presets, rgb24 for 8-bit)
+          const hasOptical = (ha > 0.01 || bl > 0.01);
+          if (hasOptical) {
+            const maxV = is10Bit ? 1023 : 255;
+            const halThresh = Number.isFinite(Number(fx.halThresh)) ? Math.max(0.20, Math.min(0.90, Number(fx.halThresh))) : 0.56;
+            const halRadius = Number.isFinite(Number(fx.halRadius)) ? Math.max(0.30, Math.min(2.50, Number(fx.halRadius))) : 1.00;
+            const halHue = Number.isFinite(Number(fx.halHue)) ? Math.max(-25, Math.min(45, Number(fx.halHue))) : 0;
+            const bloomThresh = Number.isFinite(Number(fx.bloomThresh)) ? Math.max(0.20, Math.min(0.90, Number(fx.bloomThresh))) : 0.56;
+            const bloomRadius = Number.isFinite(Number(fx.bloomRadius)) ? Math.max(0.30, Math.min(2.50, Number(fx.bloomRadius))) : 1.00;
+            const haTh = Math.round(halThresh * maxV);
+            const blTh = Math.round(bloomThresh * maxV);
+            const haBlur = Math.max(1, Math.min(8, Math.round(2 * halRadius)));
+            const blBlur = Math.max(1, Math.min(10, Math.round(3 * bloomRadius)));
+            const hueNorm = (halHue + 25) / 70;
+            const haG = (0.32 + hueNorm * 1.15).toFixed(2);
+            const haB = (0.12 + hueNorm * 0.16).toFixed(2);
+            let optGraph = is10Bit ? 'format=gbrp10le' : 'format=rgb24';
+            if (ha > 0.01) {
+              const haOp = Math.min(0.85, ha * 0.78).toFixed(3);
+              optGraph += ",split[cvhb][cvhg];[cvhg]scale=max(2\\,trunc(iw/4)*2):max(2\\,trunc(ih/4)*2):flags=fast_bilinear,lutrgb=r='clip((val-" + haTh + ")*2.4,0," + maxV + ")':g='clip((val-" + haTh + ")*" + haG + ",0," + maxV + ")':b='clip((val-" + haTh + ")*" + haB + ",0," + maxV + ")',boxblur=" + haBlur + ":1[cvhr];[cvhr][cvhb]scale2ref=flags=bilinear[cvhrr][cvhbr];[cvhbr][cvhrr]blend=all_mode=screen:all_opacity=" + haOp;
+            }
+            if (bl > 0.01) {
+              const blOp = Math.min(0.75, bl * 0.65).toFixed(3);
+              optGraph += ",split[cvbb][cvbg];[cvbg]scale=max(2\\,trunc(iw/4)*2):max(2\\,trunc(ih/4)*2):flags=fast_bilinear,lutrgb=r='clip((val-" + blTh + ")*2.2,0," + maxV + ")':g='clip((val-" + blTh + ")*2.2,0," + maxV + ")':b='clip((val-" + blTh + ")*2.2,0," + maxV + ")',boxblur=" + blBlur + ":1[cvbr];[cvbr][cvbb]scale2ref=flags=bilinear[cvbrr][cvbbr];[cvbbr][cvbrr]blend=all_mode=screen:all_opacity=" + blOp;
+            }
+            out.push(optGraph);
+            // Lock BT.709 TV matrix after RGB optical blend when Grain is Off (prevents default BT.601 fallback on RGB -> YUV)
+            if (gr <= 0.01) {
+              out.push('scale=out_color_matrix=bt709:out_range=tv');
+            }
+          }
+          // Stage 8: Organic Luma-Only Film Grain (convert RGB -> BT.709 YUV first so c0s hits Luma Y, never Red!)
+          if (gr > 0.01) {
+            out.push('scale=out_color_matrix=bt709:out_range=tv,format=' + (is10Bit ? 'yuv420p10le' : 'yuv420p'));
+            out.push('noise=c0s=' + Math.max(1, Math.round(gr * 20)) + ':c0f=t+u:c1s=0:c2s=0');
+          }
+          if (vg > 0.01) {
+            const vFea = Number.isFinite(Number(fx.vigFeather)) ? Math.max(0.10, Math.min(1.0, Number(fx.vigFeather))) : 0.50;
+            const vRnd = Number.isFinite(Number(fx.vigRound)) ? Math.max(0.0, Math.min(1.0, Number(fx.vigRound))) : 0.50;
+            const vCx = Number.isFinite(Number(fx.vigCenterX)) ? Math.max(0.15, Math.min(0.85, Number(fx.vigCenterX))) : 0.50;
+            const vCy = Number.isFinite(Number(fx.vigCenterY)) ? Math.max(0.15, Math.min(0.85, Number(fx.vigCenterY))) : 0.50;
+            const vDenom = Math.max(2.2, (6.5 - vg * 3.8) * (0.78 + vFea * 0.44)).toFixed(2);
+            const isDefaultVig = Math.abs(vRnd - 0.50) < 0.01 && Math.abs(vCx - 0.50) < 0.01 && Math.abs(vCy - 0.50) < 0.01 && Math.abs(vFea - 0.50) < 0.01;
+            if (isDefaultVig) {
+              out.push('vignette=PI/' + Math.max(2.4, 6.5 - vg * 3.8).toFixed(2));
+            } else {
+              const vAsp = (1.55 - vRnd * 0.55).toFixed(2);
+              out.push('vignette=angle=PI/' + vDenom + ':x0=w*' + vCx.toFixed(2) + ':y0=h*' + vCy.toFixed(2) + ':aspect=' + vAsp);
+            }
+          }
           return out;
         }
       }
@@ -149,13 +214,18 @@
     if (window.VaultFrame && typeof window.VaultFrame.buildOrientFilters === 'function') {
       window.VaultFrame.buildOrientFilters(vCfg).forEach(f => vfList.push(f));
     }
-    // 4. Spatial Denoise before sharpening/grading
-    if (vCfg.vfilter === 'hqdn3d_light') vfList.push('hqdn3d=1.5:1.5:3:3');
-    else if (vCfg.vfilter === 'hqdn3d') vfList.push('hqdn3d=4:3:6:4.5');
-
     const padOrBlur = !!(window.VaultFrame && typeof window.VaultFrame.isPadOrBlurFraming === 'function' && window.VaultFrame.isPadOrBlurFraming(vCfg));
-    const gradeFilters = (vCfg.lut && vCfg.lut !== 'none' && allowGrade) ? buildCvGradeFilters(vCfg.lut) : [];
-    const sharpFilter = (vCfg.vfilter === 'unsharp') ? 'unsharp=5:5:0.8:5:5:0.0' : '';
+    const gradeFilters = (vCfg.lut && vCfg.lut !== 'none' && allowGrade) ? buildCvGradeFilters(vCfg.lut, vCfg.pixfmt || vCfg.pixFmt || '') : [];
+    const hasGradeDenoise = gradeFilters.some(f => f.startsWith('hqdn3d='));
+    const hasGradeClarity = gradeFilters.some(f => f.startsWith('unsharp=') || f.startsWith('cas='));
+
+    // 4. Spatial Denoise before sharpening/grading (skip if Color Lab Pre-LUT Denoise already runs hqdn3d)
+    if (!hasGradeDenoise) {
+      if (vCfg.vfilter === 'hqdn3d_light') vfList.push('hqdn3d=1.5:1.5:3:3');
+      else if (vCfg.vfilter === 'hqdn3d') vfList.push('hqdn3d=4:3:6:4.5');
+    }
+
+    const sharpFilter = (vCfg.vfilter === 'unsharp' && !hasGradeClarity) ? 'unsharp=5:5:0.8:5:5:0.0' : '';
 
     if (padOrBlur) {
       // 5a. Color grade & sharpen BEFORE black-bar pad or blurred-BG framing so bars stay pure black
@@ -340,12 +410,12 @@
           out.push('scale=trunc(max(iw\\,' + tw + ')/2)*2:trunc(max(ih\\,' + th + ')/2)*2:flags=lanczos,setsar=1');
         } else {
           if (n.fitMode === 'pad') {
-            out.push('scale=' + tw + ':' + th + ':force_original_aspect_ratio=decrease:flags=lanczos,pad=' + tw + ':' + th + ':(ow-iw)/2:(oh-ih)/2:color=black,setsar=1');
+            out.push('scale=' + tw + ':' + th + ':force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos,pad=' + tw + ':' + th + ':(ow-iw)/2:(oh-ih)/2:color=black,setsar=1');
           } else if (n.fitMode === 'blur') {
             out.push(
               'split[cv_bg][cv_fg];' +
               '[cv_bg]scale=' + tw + ':' + th + ':force_original_aspect_ratio=increase:flags=lanczos,crop=' + tw + ':' + th + ',boxblur=luma_radius=min(20\\,min(w\\,h)/4):luma_power=2:chroma_radius=min(20\\,min(cw\\,ch)/4):chroma_power=2[cv_bg2];' +
-              '[cv_fg]scale=' + tw + ':' + th + ':force_original_aspect_ratio=decrease:flags=lanczos[cv_fg2];' +
+              '[cv_fg]scale=' + tw + ':' + th + ':force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos[cv_fg2];' +
               '[cv_bg2][cv_fg2]overlay=(W-w)/2:(H-h)/2,setsar=1'
             );
           } else {
@@ -524,8 +594,10 @@
   function parseTrimSec(str) {
     const s = String(str || '').trim();
     if (!s || /^end$/i.test(s)) return null;
-    const parts = s.split(':').map(p => Number(p.trim()));
-    if (parts.some(n => isNaN(n) || n < 0)) return -1;
+    const rawParts = s.split(':');
+    if (rawParts.some(p => p.trim() === '')) return -1;
+    const parts = rawParts.map(p => Number(p.trim()));
+    if (parts.some(n => !Number.isFinite(n) || n < 0)) return -1;
     if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
     if (parts.length === 2) return parts[0] * 60 + parts[1];
     if (parts.length === 1) return parts[0];
@@ -563,12 +635,14 @@
     }
   }
 
+  let __cvToastTimer = null;
   function toast(msg) {
     const t = document.getElementById('toast');
     if (t) {
       t.textContent = msg;
       t.classList.add('show');
-      setTimeout(() => t.classList.remove('show'), 2000);
+      if (__cvToastTimer) clearTimeout(__cvToastTimer);
+      __cvToastTimer = setTimeout(() => { t.classList.remove('show'); __cvToastTimer = null; }, 2000);
     }
   }
 
@@ -600,6 +674,14 @@
   function setActiveFiles(mode, files) {
     safeSet('cv_active_mode', mode || 'single');
     safeSet('cv_active_files', JSON.stringify(files || []));
+    try {
+      if (window.AndroidBridge && typeof window.AndroidBridge.setActiveWorkState === 'function') {
+        const hasF = Array.isArray(files) && files.length > 0;
+        const pName = (location.pathname || '').split('/').pop() || '';
+        const isIdleTop = (pName === 'conversion_vault_p1_home.html' || pName === 'conversion_vault_p6_settings.html' || pName === 'conversion_vault_p7_presets.html' || pName === 'conversion_vault_p5_queue_history.html');
+        if (!isIdleTop) window.AndroidBridge.setActiveWorkState(hasF);
+      }
+    } catch (_) {}
   }
 
   function buildVidStabMarker(vCfg, vCodec) {
@@ -719,17 +801,6 @@
     return out;
   }
 
-  function escapeFfmpegFilterPath(pathStr) {
-    return String(pathStr || '')
-      .replace(/\\/g, '\\\\\\\\')
-      .replace(/:/g, '\\:')
-      .replace(/'/g, "\\'")
-      .replace(/\[/g, '\\[')
-      .replace(/\]/g, '\\]')
-      .replace(/,/g, '\\,')
-      .replace(/;/g, '\\;');
-  }
-
   function extractFirstInputPathFromArgs(args) {
     const m = String(args || '').match(/(?:^|\s)-i\s+(?:"((?:\\.|[^"\\])*)"|'([^']*)'|(\S+))/);
     if (!m) return '';
@@ -749,13 +820,13 @@
         ? (newFilter + ',' + inner)
         : (inner + ',' + newFilter);
       const quote = m[3] !== undefined && !combined.includes("'") ? "'" : '"';
-      return args.replace(full, lead + flagName + ' ' + quote + combined + quote);
+      return args.replace(full, () => lead + flagName + ' ' + quote + combined + quote);
     }
     const anchorRe = flagName === '-vf'
       ? /(\s-c:v\b|\s-c\b|\s-an\b|\s-movflags\b|\s"(?:\\.|[^"\\])*"\s*$|\s\S+\s*$)/
       : /(\s-c:a\b|\s-c\b|\s-movflags\b|\s"(?:\\.|[^"\\])*"\s*$|\s\S+\s*$)/;
     if (anchorRe.test(args)) {
-      return args.replace(anchorRe, ' ' + flagName + ' "' + newFilter + '"$1');
+      return args.replace(anchorRe, (m0) => ' ' + flagName + ' "' + newFilter + '"' + m0);
     }
     return args + ' ' + flagName + ' "' + newFilter + '"';
   }
@@ -1296,8 +1367,13 @@
       if (!window.__cvHapticsWired) {
         window.__cvHapticsWired = true;
         let lastTickTs = 0;
+        let lastAnyHapticTs = 0;
         const doHaptic = (kind) => {
           try {
+            if (document.hidden) return;
+            const now = Date.now();
+            if (now - lastAnyHapticTs < 40) return;
+            lastAnyHapticTs = now;
             if (hasBridge && typeof window.AndroidBridge.haptic === 'function') {
               window.AndroidBridge.haptic(kind || 'tap');
             }
@@ -2279,10 +2355,7 @@
       'conversion_vault_p2a_single.html',
       'conversion_vault_t1_metadata.html',
       'conversion_vault_t2_compressor.html',
-      'conversion_vault_t3_audio.html',
       'conversion_vault_t4_inspector.html',
-      'conversion_vault_t5_trim_gif.html',
-      'conversion_vault_t6_thumbnail.html',
       'conversion_vault_t8_integrity.html'
     ];
     if (!needsFilePages.includes(page)) return;
@@ -2331,8 +2404,9 @@
           if (ho && ho.gradeId) {
             window.__cvDirectGradeId = ho.gradeId;
             window.__cvDirectGradeName = ho.gradeName || String(ho.gradeId).replace(/^(generated|custom):/, '').replace(/\.(cvgrade|cube)$/i, '').replace(/_/g, ' ');
+            window.__cvDirectGradeEngine = (ho.gradeEngine === 'cpu' || ho.gradeEngine === 'gpu') ? ho.gradeEngine : '';
             if (typeof window.applyDirectGradeToSingle === 'function') {
-              window.applyDirectGradeToSingle(window.__cvDirectGradeId, ho.file || null);
+              window.applyDirectGradeToSingle(window.__cvDirectGradeId, ho.file || null, window.__cvDirectGradeEngine);
             }
           }
           localStorage.setItem('cv_single_back_to_grade_studio', '1');
@@ -2346,7 +2420,7 @@
               b.innerHTML =
                 '<div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">' +
                   '<span style="font-size:12px; font-weight:800; color:var(--emerald);">✓ Active Color Grade Locked In</span>' +
-                  '<span style="font-family:var(--mono); font-size:9.5px; font-weight:800; padding:2px 7px; border-radius:999px; background:var(--emerald-soft); border:1px solid rgba(16,185,129,0.5); color:var(--emerald);">COLOR LAB</span>' +
+                  '<span style="font-family:var(--mono); font-size:9.5px; font-weight:800; padding:2px 7px; border-radius:999px; background:var(--emerald-soft); border:1px solid rgba(16,185,129,0.5); color:var(--emerald);">' + (window.__cvDirectGradeEngine === 'cpu' ? 'CPU 16-BIT CLEAN' : 'GPU FAST · COLOR LAB') + '</span>' +
                 '</div>' +
                 '<div style="font-size:11px; color:var(--text); font-family:var(--mono); font-weight:700;">' + gNameEsc + ' · Color + Spatial FX</div>' +
                 '<div id="cv-direct-grade-banner-sub" style="font-size:10.5px; color:var(--muted); line-height:1.4;">' + String(window.__cvDirectGradeBannerSub || 'Match Source (original format & scale) is pre-selected as default — tap Move to Convert or change any setting below.').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') + '</div>';
@@ -3776,8 +3850,9 @@
                 }
               }
               const swOnlyMarker = (vCfg.forceSoftware ? '-cv_sw_only ' : '') + wfPipeMarker + buildVidStabMarker(vCfg, vCodec);
+              const copyTsFlagW = (ssFlagW || toFlagW) ? ' -avoid_negative_ts make_zero' : '';
               args = vCodec === 'copy'
-                ? ('-y' + ssFlagW + toFlagW + ' -i {INPUT} -c:v copy ' + aPart + afFlag + subFlag + metaFlag + fastPart + ' {OUTPUT}')
+                ? ('-y' + ssFlagW + toFlagW + ' -i {INPUT} -c:v copy' + copyTsFlagW + ' ' + aPart + afFlag + subFlag + metaFlag + fastPart + ' {OUTPUT}')
                 : (swOnlyMarker + '-y' + ssFlagW + toFlagW + ' -i {INPUT} -c:v ' + vCodec + profileFlag + levelFlag + ' -pix_fmt ' + pixFmtFinal + rcFlagW + ' -preset ' + preset + tuneFlag + gopFlag + bfFlagSafe + refsFlag + vfFlag + fpsFlag + fpsModeFlag + colorFlag + tagFlag + ' ' + aPart + afFlag + subFlag + metaFlag + fastPart + ' {OUTPUT}');
               outDir = pass.outputDir || '';
             }
@@ -3904,6 +3979,11 @@
       if (savedSettings.defaultSubfolderStyle) {
         const subPill = document.querySelector('#sub-mode-pills [data-submode="' + savedSettings.defaultSubfolderStyle + '"], #sub-mode-pills [data-sub="' + savedSettings.defaultSubfolderStyle + '"]');
         if (subPill) subPill.click();
+      }
+      const conflictSelInit = document.getElementById('sel-conflict');
+      if (conflictSelInit && savedSettings.duplicateFilePolicy) {
+        conflictSelInit.value = savedSettings.duplicateFilePolicy;
+        conflictSelInit.dispatchEvent(new Event('change'));
       }
       // Hydrate real Source Directory, Custom Folder, and live Output Preview from active files + pending config
       (function hydrateRealOutputPreview() {
@@ -4068,8 +4148,22 @@
             const fadeOutMarker = (aCfg.fade === 'out2' || aCfg.fade === 'both2') ? '-cv_afade_out=2 ' : '';
             const afFlag = afList.length ? (' -af "' + afList.join(',') + '"') : '';
             const tr = window.validateVaultTrimRange(aCfg.trimStart, aCfg.trimEnd);
-            const ssFlag = (tr.ok && tr.startSec > 0) ? (' -ss ' + aCfg.trimStart) : '';
-            const toFlag = (tr.ok && tr.endSec != null) ? (' -to ' + aCfg.trimEnd) : '';
+            const fmtTrimSec = (v) => Number(v).toFixed(3).replace(/\.?0+$/, '');
+            let preTrimFlag = '';
+            let postTrimFlag = '';
+            if (tr.ok) {
+              const sSec = tr.startSec || 0;
+              if (sSec > 5) {
+                preTrimFlag = ' -ss ' + fmtTrimSec(sSec - 5);
+                postTrimFlag = ' -ss 5';
+                if (tr.endSec != null) postTrimFlag += ' -t ' + fmtTrimSec(tr.endSec - sSec);
+              } else if (sSec > 0) {
+                postTrimFlag = ' -ss ' + fmtTrimSec(sSec);
+                if (tr.endSec != null) postTrimFlag += ' -t ' + fmtTrimSec(tr.endSec - sSec);
+              } else if (tr.endSec != null) {
+                postTrimFlag = ' -t ' + fmtTrimSec(tr.endSec);
+              }
+            }
             const effAudMeta = aCfg.meta || (savedSettings.defaultMetadataPolicy === 'forensic' ? 'deep' : (savedSettings.defaultMetadataPolicy === 'keep' ? 'keep' : 'wipe'));
             const metaFlag = effAudMeta === 'deep' ? ' -map_metadata -1 -map_chapters -1 -fflags +bitexact' : (effAudMeta === 'wipe' ? ' -map_metadata -1' : '');
             const codecPart = ext === 'flac' ? '-c:a flac'
@@ -4077,7 +4171,7 @@
                  : (ext === 'mp3' ? '-c:a libmp3lame -b:a ' + br
                  : ((ext === 'opus' || ext === 'ogg') ? '-c:a libopus -b:a ' + br
                                    : '-c:a aac -b:a ' + br)));
-            args = fadeOutMarker + '-y' + ssFlag + toFlag + ' -i {INPUT} -vn ' + codecPart + arFlag + chFlag + afFlag + metaFlag + ' {OUTPUT}';
+            args = fadeOutMarker + '-y' + preTrimFlag + ' -i {INPUT}' + postTrimFlag + ' -vn ' + codecPart + arFlag + chFlag + afFlag + metaFlag + ' {OUTPUT}';
           } else {
             const vCfg = (pendingCfg.mode === 'single_video' && pendingCfg.video) || (pendingCfg.batch && pendingCfg.batch.byName && pendingCfg.batch.byName[f.name]) || (pendingCfg.batch && pendingCfg.batch.byCat && pendingCfg.batch.byCat.video) || {};
             usedPresetName = String(vCfg.presetName || '').trim();
@@ -4145,8 +4239,9 @@
             const thNum = parseInt(vCfg.threads || (pendingCfg.batch && pendingCfg.batch.threads) || '', 10);
             const thFlag = (thNum >= 1 && thNum <= 16) ? (' -threads ' + thNum) : '';
             const swOnlyMarker = (vCfg.forceSoftware ? '-cv_sw_only ' : '') + buildVidStabMarker(vCfg, vCodec);
+            const copyTsFlag = (ssFlag || toFlag) ? ' -avoid_negative_ts make_zero' : '';
             args = vCodec === 'copy'
-              ? ('-y' + thFlag + ssFlag + toFlag + ' -i {INPUT}' + thFlag + ' -c:v copy ' + aPart + afFlag + subFlag + metaFlag + fastPart + ' {OUTPUT}')
+              ? ('-y' + thFlag + ssFlag + toFlag + ' -i {INPUT}' + thFlag + ' -c:v copy' + copyTsFlag + ' ' + aPart + afFlag + subFlag + metaFlag + fastPart + ' {OUTPUT}')
               : (swOnlyMarker + '-y' + thFlag + ssFlag + toFlag + ' -i {INPUT}' + thFlag + ' -c:v ' + vCodec + profileFlag + levelFlag + ' -pix_fmt ' + pixFmtFinal + rcFlagS + ' -preset ' + preset + tuneFlag + gopFlag + bfFlagSafe + refsFlag + vfFlag + fpsFlag + fpsModeFlag + colorFlag + tagFlag + ' ' + aPart + afFlag + subFlag + metaFlag + fastPart + ' {OUTPUT}');
           }
 
@@ -4190,7 +4285,7 @@
           }
 
           const conflictSel = document.getElementById('sel-conflict');
-          const conflictPolicy = (conflictSel && conflictSel.value) || 'rename';
+          const conflictPolicy = (conflictSel && conflictSel.value) || savedSettings.duplicateFilePolicy || 'rename';
 
           const _isColorLabJob = (files.length === 1 && localStorage.getItem('cv_single_source_module') === 'Color_Lab');
           jobSpecs.push({
@@ -4441,7 +4536,12 @@
             rows: [
               ['Default CPU Threads (-threads)', String(st.defaultThreads || '8') + ' Threads'],
               ['Hybrid Decoder / Encoder', 'Decode: ' + (st.decodePreference === 'sw' ? 'Software CPU' : 'Hardware MediaCodec') + ' · Encode: ' + (st.encodePreference === 'sw' ? 'Software CPU' : 'Hardware MediaCodec')],
-              ['Thermal Guard', st.thermalGuard !== false ? 'Enabled (45°C → 4T, 48°C → 2T)' : 'Disabled'],
+              ['Thermal Guard', (() => { const tc = typeof st.thermalGuardTempC === 'number' ? st.thermalGuardTempC : (st.thermalGuard === false ? 0 : 45); return tc > 0 ? ('Enabled (' + tc + '°C → 4T, ' + (tc + 3) + '°C → 2T)') : 'Disabled'; })()],
+              ['Low-Battery Auto-Pause', (() => { const bp = typeof st.lowBatteryPausePct === 'number' ? st.lowBatteryPausePct : (st.lowBatteryGuard === false ? 0 : 15); return bp > 0 ? ('Pause below ' + bp + '% (unplugged)') : 'Disabled'; })()],
+              ['Min Free Storage Guard', (() => { const mb = typeof st.minFreeStorageMb === 'number' ? st.minFreeStorageMb : 500; return mb > 0 ? (mb >= 1024 ? (mb / 1024) + ' GB buffer' : mb + ' MB buffer') : 'Disabled'; })()],
+              ['Duplicate File Policy', ({ rename: 'Auto-Rename (_1, _2)', overwrite: 'Overwrite Existing', skip: 'Skip File' })[st.duplicateFilePolicy || 'rename'] || 'Auto-Rename (_1, _2)'],
+              ['Haptics & Completion Alert', (st.hapticsEnabled !== false ? 'Haptics ON' : 'Haptics OFF') + ' · Alert: ' + ({ sound_vibrate: 'Sound + Vibrate', sound: 'System Sound', vibrate: 'Vibrate Only', silent: 'Silent' }[st.completionAlertStyle || 'sound_vibrate'] || 'Sound + Vibrate')],
+              ['Auto-Delete Partials', st.autoDeletePartials !== false ? 'Enabled (Clean cancel/error partials)' : 'Disabled (Keep partials)'],
               ['Keep Screen Awake', st.keepScreenAwake ? 'Enabled during active runs' : 'Disabled'],
               ['FFmpeg Log Level', String(st.logLevel || 'info')],
               ['Default Vault Folder', st.defaultVaultFolder || '/storage/emulated/0/ConversionVault']
@@ -4583,6 +4683,15 @@
         return (n / (1024 * 1024)).toFixed(2) + ' MB';
       }
 
+      const bExitRam = document.getElementById('btn-exit-free-ram');
+      if (bExitRam) bExitRam.addEventListener('click', (e) => {
+        if (!hasBridge || typeof window.AndroidBridge.shutdownAndExitApp !== 'function') return;
+        e.preventDefault(); e.stopImmediatePropagation();
+        const busy = (typeof window.AndroidBridge.isEngineActive === 'function') && !!window.AndroidBridge.isEngineActive();
+        if (busy && !window.confirm('A conversion is currently running or paused. Stop the engine and exit completely?')) return;
+        window.AndroidBridge.shutdownAndExitApp();
+      }, true);
+
       const bClearCache = document.getElementById('btn-clear-cache');
       if (bClearCache) bClearCache.addEventListener('click', (e) => {
         if (!hasBridge || typeof window.AndroidBridge.clearCache !== 'function') return;
@@ -4691,12 +4800,110 @@
             }, true);
           }
 
-          const chkTherm = document.getElementById('chk-thermal-guard');
-          if (chkTherm) {
-            if (typeof s.thermalGuard === 'boolean') chkTherm.checked = s.thermalGuard;
-            chkTherm.addEventListener('change', () => {
-              window.AndroidBridge.saveSettings(JSON.stringify({ thermalGuard: !!chkTherm.checked }));
-              toast('Thermal Guard ' + (chkTherm.checked ? 'enabled' : 'disabled'));
+          const syncSecSum = () => {
+            if (typeof window.refreshSettingsSectionSummaries === 'function') {
+              try { window.refreshSettingsSectionSummaries(); } catch (_) {}
+            }
+          };
+          const chkHaptics = document.getElementById('chk-haptics');
+          if (chkHaptics) {
+            chkHaptics.checked = (s.hapticsEnabled !== false);
+            try { localStorage.setItem('cv_haptics_enabled', chkHaptics.checked ? '1' : '0'); } catch (_) {}
+            chkHaptics.addEventListener('change', () => {
+              const on = !!chkHaptics.checked;
+              try { localStorage.setItem('cv_haptics_enabled', on ? '1' : '0'); } catch (_) {}
+              window.AndroidBridge.saveSettings(JSON.stringify({ hapticsEnabled: on }));
+              syncSecSum();
+              toast('Haptic Feedback ' + (on ? 'ON' : 'OFF'));
+            });
+          }
+          const selAlert = document.getElementById('sel-completion-alert');
+          if (selAlert) {
+            if (s.completionAlertStyle) selAlert.value = s.completionAlertStyle;
+            selAlert.addEventListener('change', () => {
+              window.AndroidBridge.saveSettings(JSON.stringify({ completionAlertStyle: selAlert.value }));
+              syncSecSum();
+              toast('Completion alert updated ✓');
+            });
+          }
+          const selDup = document.getElementById('sel-dup-policy');
+          if (selDup) {
+            if (s.duplicateFilePolicy) selDup.value = s.duplicateFilePolicy;
+            selDup.addEventListener('change', () => {
+              window.AndroidBridge.saveSettings(JSON.stringify({ duplicateFilePolicy: selDup.value }));
+              syncSecSum();
+              toast('Duplicate file policy saved ✓');
+            });
+          }
+          const selMinStor = document.getElementById('sel-min-storage-mb');
+          if (selMinStor) {
+            if (typeof s.minFreeStorageMb === 'number') selMinStor.value = String(s.minFreeStorageMb);
+            selMinStor.addEventListener('change', () => {
+              const mb = parseInt(selMinStor.value, 10) || 0;
+              window.AndroidBridge.saveSettings(JSON.stringify({ minFreeStorageMb: mb }));
+              syncSecSum();
+              toast(mb > 0 ? ('Storage guard set to ' + (mb >= 1024 ? (mb / 1024) + ' GB' : mb + ' MB')) : 'Storage guard turned off');
+            });
+          }
+          const selTherm = document.getElementById('sel-thermal-guard');
+          if (selTherm) {
+            const tc = (typeof s.thermalGuardTempC === 'number') ? s.thermalGuardTempC : (s.thermalGuard === false ? 0 : 45);
+            selTherm.value = String(tc);
+            selTherm.addEventListener('change', () => {
+              const v = parseInt(selTherm.value, 10) || 0;
+              window.AndroidBridge.saveSettings(JSON.stringify({ thermalGuardTempC: v, thermalGuard: v > 0 }));
+              syncSecSum();
+              toast(v > 0 ? ('Thermal Guard set to ' + v + '°C') : 'Thermal Guard turned off');
+            });
+          }
+          const selLowBatt = document.getElementById('sel-low-battery-pct');
+          if (selLowBatt) {
+            const bp = (typeof s.lowBatteryPausePct === 'number') ? s.lowBatteryPausePct : (s.lowBatteryGuard === false ? 0 : 15);
+            selLowBatt.value = String(bp);
+            selLowBatt.addEventListener('change', () => {
+              const v = parseInt(selLowBatt.value, 10) || 0;
+              window.AndroidBridge.saveSettings(JSON.stringify({ lowBatteryPausePct: v, lowBatteryGuard: v > 0 }));
+              syncSecSum();
+              toast(v > 0 ? ('Low-Battery Auto-Pause set to ' + v + '%') : 'Low-Battery Auto-Pause turned off');
+            });
+          }
+          const chkAutoShut = document.getElementById('chk-smart-auto-shutdown');
+          if (chkAutoShut) {
+            chkAutoShut.checked = (s.smartAutoShutdown !== false);
+            chkAutoShut.addEventListener('change', () => {
+              window.AndroidBridge.saveSettings(JSON.stringify({ smartAutoShutdown: !!chkAutoShut.checked }));
+              toast('Smart Auto-Shutdown ' + (chkAutoShut.checked ? 'ON (20s idle)' : 'OFF'));
+            });
+          }
+          const chkDelPart = document.getElementById('chk-auto-delete-partials');
+          if (chkDelPart) {
+            chkDelPart.checked = (s.autoDeletePartials !== false);
+            chkDelPart.addEventListener('change', () => {
+              window.AndroidBridge.saveSettings(JSON.stringify({ autoDeletePartials: !!chkDelPart.checked }));
+              syncSecSum();
+              toast('Auto-Delete Partials ' + (chkDelPart.checked ? 'ON' : 'OFF'));
+            });
+          }
+          const selCvgCtrl = document.getElementById('sel-cvg-ctrl-style');
+          if (selCvgCtrl) {
+            if (s.colorLabControlStyle) selCvgCtrl.value = s.colorLabControlStyle;
+            selCvgCtrl.addEventListener('change', () => {
+              const m = selCvgCtrl.value === 'list' ? 'list' : 'dial';
+              try { localStorage.setItem('cv_slider_view_mode', m); } catch (_) {}
+              window.AndroidBridge.saveSettings(JSON.stringify({ colorLabControlStyle: m }));
+              syncSecSum();
+              toast('Color Lab default: ' + (m === 'list' ? 'Slider List' : 'Dial Mode'));
+            });
+          }
+          const selCvgSwitch = document.getElementById('sel-cvg-clip-switch');
+          if (selCvgSwitch) {
+            if (s.colorLabClipSwitch) selCvgSwitch.value = s.colorLabClipSwitch;
+            selCvgSwitch.addEventListener('change', () => {
+              const m = selCvgSwitch.value === 'keep' ? 'keep' : 'reset';
+              try { localStorage.setItem('cv_clip_switch_mode', m); } catch (_) {}
+              window.AndroidBridge.saveSettings(JSON.stringify({ colorLabClipSwitch: m }));
+              syncSecSum();
+              toast('Clip switch: ' + (m === 'keep' ? 'Keep Grade' : 'Reset Adjustments'));
             });
           }
           const chkAwake = document.getElementById('chk-keep-awake');
@@ -4707,6 +4914,7 @@
               toast('Keep Screen Awake ' + (chkAwake.checked ? 'ON' : 'OFF'));
             });
           }
+          syncSecSum();
         } catch (_) {}
       }
       if (bOpenFm) bOpenFm.addEventListener('click', (e) => { if (hasBridge) { e.preventDefault(); e.stopImmediatePropagation(); window.AndroidBridge.openFolder(''); } }, true);
@@ -5357,6 +5565,7 @@
             stObj.workflowTrashTtl = safeGet('cv_workflow_trash_ttl', '30') || '30';
             stObj.showHints = safeGet('cv_show_hints', '1') || '1';
             stObj.gradeHandoffMode = safeGet('cv_grade_handoff_mode', 'match_source') || 'match_source';
+            stObj.gradeEngine = safeGet('cv_grade_engine', 'gpu') || 'gpu';
             stObj.gradeHandoffVideoPreset = safeGet('cv_grade_video_preset', '') || '';
             stObj.gradeHandoffPhotoPreset = safeGet('cv_grade_photo_preset', '') || '';
             bundle.settings = stObj;
@@ -5426,7 +5635,7 @@
                 try {
                   const hb = new Blob([hm.htmlContent], { type: 'text/html' });
                   const ha = document.createElement('a');
-                  ha.href = URL.createObjectURL(hb);
+                  const __cvObjUrl = URL.createObjectURL(hb); ha.href = __cvObjUrl; setTimeout(() => { try { URL.revokeObjectURL(__cvObjUrl); } catch (_) {} }, 10000);
                   ha.download = hm.baseName + '.html';
                   ha.click();
                   htmlExportedCnt++;
@@ -5449,7 +5658,7 @@
           try {
             const blob = new Blob([jsonStr], { type: 'application/json' });
             const a = document.createElement('a');
-            a.href = URL.createObjectURL(blob);
+            const __cvObjUrl = URL.createObjectURL(blob); a.href = __cvObjUrl; setTimeout(() => { try { URL.revokeObjectURL(__cvObjUrl); } catch (_) {} }, 10000);
             a.download = baseName + '.json';
             a.click();
             toast('Exported ' + exportedLabels.join(' + ') + ' (' + baseName + '.json)' + htmlSuffix);
@@ -5549,8 +5758,12 @@
               if (st.workflowTrashTtl) safeSet('cv_workflow_trash_ttl', String(st.workflowTrashTtl));
               if (st.showHints === '0' || st.showHints === '1') safeSet('cv_show_hints', String(st.showHints));
               if (st.gradeHandoffMode) safeSet('cv_grade_handoff_mode', String(st.gradeHandoffMode));
+              if (st.gradeEngine) safeSet('cv_grade_engine', String(st.gradeEngine) === 'cpu' ? 'cpu' : 'gpu');
               if (typeof st.gradeHandoffVideoPreset === 'string') safeSet('cv_grade_video_preset', st.gradeHandoffVideoPreset);
               if (typeof st.gradeHandoffPhotoPreset === 'string') safeSet('cv_grade_photo_preset', st.gradeHandoffPhotoPreset);
+              if (typeof st.hapticsEnabled === 'boolean') safeSet('cv_haptics_enabled', st.hapticsEnabled ? '1' : '0');
+              if (typeof st.colorLabControlStyle === 'string') safeSet('cv_slider_view_mode', st.colorLabControlStyle === 'list' ? 'list' : 'dial');
+              if (typeof st.colorLabClipSwitch === 'string') safeSet('cv_clip_switch_mode', st.colorLabClipSwitch === 'reset' ? 'reset' : 'keep');
               if (st.theme) {
                 document.documentElement.setAttribute('data-theme', st.theme);
                 safeSet('cv_theme', st.theme);
@@ -5786,7 +5999,7 @@
               try {
                 const blob = new Blob([htmlContent], { type: 'text/html' });
                 const a = document.createElement('a');
-                a.href = URL.createObjectURL(blob);
+                const __cvObjUrl = URL.createObjectURL(blob); a.href = __cvObjUrl; setTimeout(() => { try { URL.revokeObjectURL(__cvObjUrl); } catch (_) {} }, 10000);
                 a.download = safeBase + '.html';
                 a.click();
                 exported++; lastName = safeBase + '.html';
@@ -5804,7 +6017,7 @@
               try {
                 const blob = new Blob([jsonStr], { type: 'application/json' });
                 const a = document.createElement('a');
-                a.href = URL.createObjectURL(blob);
+                const __cvObjUrl = URL.createObjectURL(blob); a.href = __cvObjUrl; setTimeout(() => { try { URL.revokeObjectURL(__cvObjUrl); } catch (_) {} }, 10000);
                 a.download = safeBase + '.json';
                 a.click();
                 exported++; lastName = safeBase + '.json';
@@ -5999,7 +6212,7 @@
           try {
             const blob = new Blob([str], { type: 'application/json' });
             const a = document.createElement('a');
-            a.href = URL.createObjectURL(blob);
+            const __cvObjUrl = URL.createObjectURL(blob); a.href = __cvObjUrl; setTimeout(() => { try { URL.revokeObjectURL(__cvObjUrl); } catch (_) {} }, 10000);
             a.download = safeBase + '.json';
             a.click();
             exported++; lastName = safeBase + '.json';
@@ -6224,10 +6437,7 @@
       const TOOL_MOD_DIRS = {
         'conversion_vault_t1_metadata.html': 'Metadata_Modifier',
         'conversion_vault_t2_compressor.html': 'Target_Compressor',
-        'conversion_vault_t3_audio.html': 'Audio_Extract_Mute',
         'conversion_vault_t4_inspector.html': 'Reports',
-        'conversion_vault_t5_trim_gif.html': 'Trim_GIF',
-        'conversion_vault_t6_thumbnail.html': 'Thumbnail_Capturer',
         'conversion_vault_t7_suggestor.html': 'Media Engine Conversion',
         'conversion_vault_t8_integrity.html': 'Integrity_Repair'
       };
@@ -6281,7 +6491,7 @@
           } else {
             toast('Engine error: ' + ((res && res.error) || 'Failed to queue'));
           }
-        } else if (['conversion_vault_t3_audio.html','conversion_vault_t5_trim_gif.html','conversion_vault_t6_thumbnail.html'].includes(page)) {
+        } else if (false) {
           const files = getActiveFiles();
           if (!files.length) { toast('Pick a file first'); window.AndroidBridge.pickFile(); return; }
           const modMap = {
@@ -7241,6 +7451,23 @@
     });
   }
 
+  (function bindGlobalExitBtn() {
+    const attach = () => {
+      const btn = document.getElementById('btn-home-exit-ram');
+      if (!btn || btn.dataset.boundExit) return;
+      btn.dataset.boundExit = '1';
+      btn.addEventListener('click', (e) => {
+        if (!window.AndroidBridge || typeof window.AndroidBridge.shutdownAndExitApp !== 'function') return;
+        e.preventDefault(); e.stopImmediatePropagation();
+        const busy = (typeof window.AndroidBridge.isEngineActive === 'function') && !!window.AndroidBridge.isEngineActive();
+        if (busy && !window.confirm('A conversion is currently running or paused. Stop the engine and exit completely?')) return;
+        window.AndroidBridge.shutdownAndExitApp();
+      }, true);
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', attach);
+    else attach();
+  })();
+
   window.VaultBridge = {
     isNative: hasBridge,
     navigateTo,
@@ -7271,6 +7498,95 @@
       }
     } catch (_) {}
     if (document.body) document.body.classList.toggle('hide-hints', v === '0');
+  }
+  function fmtStorageSizeMB(mb) {
+    const v = Math.max(0, Number(mb) || 0);
+    if (v >= 1024) return (v / 1024).toFixed(2).replace(/\.?0+$/, '') + ' GB';
+    if (v >= 100) return Math.round(v) + ' MB';
+    return v.toFixed(1).replace(/\.0$/, '') + ' MB';
+  }
+  function checkStoragePreFlight(neededMB, targetPath) {
+    const req = Math.max(50, Number(neededMB) || 50);
+    let info = null;
+    try {
+      if (window.AndroidBridge && typeof window.AndroidBridge.getStorageInfo === 'function') {
+        info = JSON.parse(window.AndroidBridge.getStorageInfo(String(targetPath || '')) || '{}');
+      }
+    } catch (_) {}
+    if (!info || !info.ok || !(Number(info.freeMB) >= 0)) {
+      return { ok: true, status: 'unknown', freeMB: -1, neededMB: req, deficitMB: 0, freeText: '—', needText: fmtStorageSizeMB(req) };
+    }
+    const freeMB = Number(info.freeMB);
+    const deficitMB = Math.max(0, req - freeMB);
+    const remainMB = Math.max(0, freeMB - req);
+    let status = 'ok';
+    if (freeMB < req) status = 'low';
+    else if (remainMB < Math.max(250, req * 0.5)) status = 'tight';
+    return {
+      ok: status !== 'low',
+      status: status,
+      freeMB: freeMB,
+      neededMB: req,
+      deficitMB: deficitMB,
+      remainMB: remainMB,
+      freeText: fmtStorageSizeMB(freeMB),
+      needText: fmtStorageSizeMB(req),
+      deficitText: fmtStorageSizeMB(deficitMB),
+      remainText: fmtStorageSizeMB(remainMB),
+      path: info.path || ''
+    };
+  }
+  function renderStoragePreFlight(el, neededMB, targetPath, opts) {
+    if (!el) return checkStoragePreFlight(neededMB, targetPath);
+    const res = checkStoragePreFlight(neededMB, targetPath);
+    const o = opts || {};
+    const isBatch = !!o.isBatch;
+    const countLabel = o.fileCount ? (' for ' + o.fileCount + ' files') : '';
+    const extraNote = o.extraNote ? (' · ' + o.extraNote) : '';
+    el.classList.remove('is-ok', 'is-tight', 'is-low');
+    if (res.status === 'unknown') {
+      el.classList.add('is-ok');
+      el.innerHTML =
+        '<div class="sp-main">' +
+          '<div class="sp-title">Storage Pre-Flight Check</div>' +
+          '<div class="sp-sub">Est. needed: ~' + res.needText + countLabel + extraNote + ' · Checked live on start</div>' +
+        '</div>' +
+        '<span class="sp-pill">AUTO</span>';
+      return res;
+    }
+    if (res.status === 'low') {
+      el.classList.add('is-low');
+      const hint = isBatch
+        ? 'Free up ~' + res.deficitText + ' — files that do not fit will stop with a storage warning'
+        : 'Free up at least ~' + res.deficitText + ' before converting (file will stop if disk is full)';
+      el.innerHTML =
+        '<div class="sp-main">' +
+          '<div class="sp-title">⚠ Not Enough Storage Space</div>' +
+          '<div class="sp-sub">Need ~' + res.needText + countLabel + ' · Only ' + res.freeText + ' free' + extraNote + ' — ' + hint + '</div>' +
+        '</div>' +
+        '<span class="sp-pill">LOW</span>';
+    } else if (res.status === 'tight') {
+      el.classList.add('is-tight');
+      el.innerHTML =
+        '<div class="sp-main">' +
+          '<div class="sp-title">Storage Space Tight</div>' +
+          '<div class="sp-sub">Need ~' + res.needText + countLabel + ' · ' + res.freeText + ' free (~' + res.remainText + ' left after)' + extraNote + '</div>' +
+        '</div>' +
+        '<span class="sp-pill">TIGHT</span>';
+    } else {
+      el.classList.add('is-ok');
+      el.innerHTML =
+        '<div class="sp-main">' +
+          '<div class="sp-title">Storage Check Passed</div>' +
+          '<div class="sp-sub">Need ~' + res.needText + countLabel + ' · ' + res.freeText + ' free' + extraNote + '</div>' +
+        '</div>' +
+        '<span class="sp-pill">OK ✓</span>';
+    }
+    return res;
+  }
+  if (window.VaultBridge) {
+    window.VaultBridge.checkStoragePreFlight = checkStoragePreFlight;
+    window.VaultBridge.renderStoragePreFlight = renderStoragePreFlight;
   }
   window.applyCvHintsPreference = applyCvHintsPreference;
   if (document.readyState === 'loading') {

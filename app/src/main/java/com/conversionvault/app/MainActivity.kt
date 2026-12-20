@@ -55,26 +55,111 @@ class MainActivity : AppCompatActivity() {
     private var webFileChooserCallback: ValueCallback<Array<Uri>>? = null
     @Volatile
     private var isOledImmersive: Boolean = false
+    @Volatile
+    private var isActivityVisible: Boolean = false
+    @Volatile
+    private var lastHapticElapsedMs: Long = 0L
     private var currentKeepAwake: Boolean = false
     @Volatile
     var isViewingPluginPage: Boolean = false
         private set
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    @Volatile
+    private var currentPageUrl: String = ""
+    @Volatile
+    private var currentPageHasSelectedFile: Boolean = false
+    @Volatile
+    private var jsActiveWorkProtected: Boolean = false
+    @Volatile
+    private var isSystemPickerOpen: Boolean = false
+
+    fun setJsActiveWorkProtected(active: Boolean) {
+        jsActiveWorkProtected = active
+    }
+
+    private fun isCurrentPageProtected(): Boolean {
+        val url = currentPageUrl.lowercase(java.util.Locale.US)
+        if (isViewingPluginPage || url.contains("/plugins/")) return true
+        if (url.contains("conversion_vault_grade_studio.html")) return true
+        if (url.contains("conversion_vault_p4_convert_batch.html")) return true
+        if (url.contains("conversion_vault_p4a_convert_single.html")) return true
+        if (url.contains("conversion_vault_p2a_single.html")) return true
+        if (url.contains("conversion_vault_p2b_multi_collector.html")) return true
+        if (url.contains("conversion_vault_p3_batch.html")) return true
+        if (url.contains("conversion_vault_p3b_output.html")) return true
+        if (url.contains("conversion_vault_p3b_output_single.html")) return true
+        if (currentPageHasSelectedFile || jsActiveWorkProtected) return true
+        return false
+    }
+
+    private val idleShutdownRunnable = Runnable {
+        if (isActivityVisible || isSystemPickerOpen || isFinishing || isDestroyed) return@Runnable
+        if (isCurrentPageProtected() || ConversionForegroundService.isEngineBusyOrPaused()) return@Runnable
+        val enabled = try {
+            getSharedPreferences("vault_settings", Context.MODE_PRIVATE).getBoolean("smart_auto_shutdown", true)
+        } catch (_: Throwable) { true }
+        if (!enabled) return@Runnable
+        Thread {
+            val hasDbActiveJobs = try {
+                val dao = com.conversionvault.app.data.VaultDatabase.getInstance(applicationContext).jobDao()
+                kotlinx.coroutines.runBlocking {
+                    dao.getAllJobs().any { it.status == "RUNNING" || it.status == "QUEUED" }
+                }
+            } catch (_: Throwable) { false }
+            if (hasDbActiveJobs) return@Thread
+            runOnUiThread {
+                if (isActivityVisible || isSystemPickerOpen || isFinishing || isDestroyed) return@runOnUiThread
+                if (isCurrentPageProtected() || ConversionForegroundService.isEngineBusyOrPaused()) return@runOnUiThread
+                performIdleShutdownOnly()
+            }
+        }.start()
+    }
+
+    private fun performIdleShutdownOnly() {
+        try { stopService(Intent(this, ConversionForegroundService::class.java)) } catch (_: Throwable) {}
+        try { if (::webView.isInitialized) webView.clearCache(false) } catch (_: Throwable) {}
+        try { finishAndRemoveTask() } catch (_: Throwable) {}
+        try { finishAffinity() } catch (_: Throwable) {}
+    }
+
+    fun performCleanShutdownAndExit() {
+        mainHandler.removeCallbacks(idleShutdownRunnable)
+        try {
+            if (ConversionForegroundService.isEngineBusyOrPaused()) {
+                val exitIntent = Intent(this, ConversionForegroundService::class.java).apply {
+                    action = ConversionForegroundService.ACTION_EXIT_SESSION
+                }
+                startService(exitIntent)
+            } else {
+                stopService(Intent(this, ConversionForegroundService::class.java))
+            }
+        } catch (_: Throwable) {}
+        try { if (::webView.isInitialized) webView.clearCache(false) } catch (_: Throwable) {}
+        try { finishAndRemoveTask() } catch (_: Throwable) {}
+        try { finishAffinity() } catch (_: Throwable) {}
+    }
 
     private val webChooserLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        isSystemPickerOpen = false
         val uris = WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data)
+        if (uris != null && uris.isNotEmpty()) currentPageHasSelectedFile = true
         webFileChooserCallback?.onReceiveValue(uris)
         webFileChooserCallback = null
     }
 
     private val singleFileLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        isSystemPickerOpen = false
         uri?.let {
+            currentPageHasSelectedFile = true
             try { contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
             dispatchPickedFiles(listOf(it))
         }
     }
 
     private val multiFileLauncher = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
+        isSystemPickerOpen = false
         if (uris.isNotEmpty()) {
+            currentPageHasSelectedFile = true
             uris.forEach {
                 try { contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
             }
@@ -83,7 +168,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private val folderLauncher = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { treeUri: Uri? ->
+        isSystemPickerOpen = false
         treeUri?.let { uri ->
+            currentPageHasSelectedFile = true
             try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
             Thread {
                 val tree = DocumentFile.fromTreeUri(this, uri)
@@ -115,21 +202,14 @@ class MainActivity : AppCompatActivity() {
 
     private var permissionPromptShown = false
 
-    private val notificationPermLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) ensureSessionNotificationRunning()
+    private val notificationPermLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ ->
+        isSystemPickerOpen = false
         scheduleAllFilesPromptIfNeeded()
     }
 
-    private fun ensureSessionNotificationRunning() {
-        try {
-            val svcIntent = Intent(this, ConversionForegroundService::class.java).apply {
-                action = ConversionForegroundService.ACTION_START_SESSION
-            }
-            ContextCompat.startForegroundService(this, svcIntent)
-        } catch (_: Throwable) {}
+    private val storagePermLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { _ ->
+        isSystemPickerOpen = false
     }
-
-    private val storagePermLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { _ -> }
 
     private val exitReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -199,6 +279,7 @@ class MainActivity : AppCompatActivity() {
         Thread {
             try { VaultStorageManager.syncVaultFolderTreeIfNeeded(applicationContext) } catch (_: Throwable) {}
             try { VaultStorageManager.cleanupExpiredSamples(applicationContext, sampleRetDays) } catch (_: Throwable) {}
+            try { VaultStorageManager.pruneStagedInputsCache(applicationContext) } catch (_: Throwable) {}
             try { VaultStorageManager.scheduleSampleCleanup(applicationContext) } catch (_: Throwable) {}
             try {
                 val db = com.conversionvault.app.data.VaultDatabase.getInstance(applicationContext)
@@ -265,7 +346,6 @@ class MainActivity : AppCompatActivity() {
         } else if (!handleIncomingShareIntent(intent)) {
             loadUiPage("conversion_vault_p1_home.html")
         }
-        ensureSessionNotificationRunning()
         rootContainer.postDelayed({ requestRequiredPermissions() }, 650L)
 
         val needsInitialHwScan = !com.conversionvault.app.hardware.HardwareProfiler.hasSavedTelemetry(applicationContext) ||
@@ -311,8 +391,29 @@ class MainActivity : AppCompatActivity() {
         })
     }
 
+    private fun cancelSystemVibration() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val vm = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? android.os.VibratorManager
+                vm?.defaultVibrator?.cancel()
+            } else {
+                @Suppress("DEPRECATION")
+                val v = getSystemService(Context.VIBRATOR_SERVICE) as? android.os.Vibrator
+                v?.cancel()
+            }
+        } catch (_: Throwable) {}
+    }
+
+    override fun onStart() {
+        super.onStart()
+        mainHandler.removeCallbacks(idleShutdownRunnable)
+    }
+
     override fun onResume() {
         super.onResume()
+        isActivityVisible = true
+        isSystemPickerOpen = false
+        mainHandler.removeCallbacks(idleShutdownRunnable)
         val filter = IntentFilter().apply {
             addAction(ConversionForegroundService.BROADCAST_PROGRESS)
             addAction(ConversionForegroundService.ACTION_FINISH_APP)
@@ -328,12 +429,42 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
+        isActivityVisible = false
+        cancelSystemVibration()
+        evalJs("window.onVaultAppPaused && window.onVaultAppPaused();")
         super.onPause()
         try { unregisterReceiver(progressReceiver) } catch (_: Exception) {}
     }
 
+    override fun onStop() {
+        isActivityVisible = false
+        cancelSystemVibration()
+        super.onStop()
+        if (!isChangingConfigurations && !isFinishing && !isSystemPickerOpen) {
+            val enabled = try {
+                getSharedPreferences("vault_settings", Context.MODE_PRIVATE).getBoolean("smart_auto_shutdown", true)
+            } catch (_: Throwable) { true }
+            if (enabled && !isCurrentPageProtected() && !ConversionForegroundService.isEngineBusyOrPaused()) {
+                mainHandler.removeCallbacks(idleShutdownRunnable)
+                mainHandler.postDelayed(idleShutdownRunnable, 20_000L)
+            }
+        }
+    }
+
     override fun onDestroy() {
+        mainHandler.removeCallbacks(idleShutdownRunnable)
         try { unregisterReceiver(exitReceiver) } catch (_: Exception) {}
+        try {
+            val cutoff = System.currentTimeMillis() - 30 * 60 * 1000L
+            listOf("cv_filmstrip", "cvgrade_cubes").forEach { sub ->
+                val d = File(cacheDir, sub)
+                if (d.exists() && d.isDirectory) {
+                    d.listFiles()?.forEach { f ->
+                        if (f.lastModified() < cutoff) try { f.deleteRecursively() } catch (_: Throwable) {}
+                    }
+                }
+            }
+        } catch (_: Throwable) {}
         super.onDestroy()
     }
 
@@ -361,6 +492,7 @@ class MainActivity : AppCompatActivity() {
                     val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
                         data = Uri.parse("package:$packageName")
                     }
+                    isSystemPickerOpen = true
                     startActivity(intent)
                     return@runOnUiThread
                 }
@@ -404,8 +536,17 @@ class MainActivity : AppCompatActivity() {
     }
 
     fun triggerHaptic(kind: String) {
+        if (!isActivityVisible || isFinishing || isDestroyed) return
+        val hapticsOn = try {
+            getSharedPreferences("vault_settings", Context.MODE_PRIVATE).getBoolean("haptics_enabled", true)
+        } catch (_: Throwable) { true }
+        if (!hapticsOn) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastHapticElapsedMs < 40L) return
+        lastHapticElapsedMs = now
         runOnUiThread {
             try {
+                if (!isActivityVisible || isFinishing || isDestroyed || !hasWindowFocus()) return@runOnUiThread
                 val code = when (kind) {
                     "tick" -> android.view.HapticFeedbackConstants.CLOCK_TICK
                     "confirm" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -416,26 +557,29 @@ class MainActivity : AppCompatActivity() {
                     "heavy" -> android.view.HapticFeedbackConstants.LONG_PRESS
                     else -> android.view.HapticFeedbackConstants.KEYBOARD_TAP
                 }
-                webView.performHapticFeedback(
-                    code,
-                    android.view.HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING
-                )
+                webView.performHapticFeedback(code)
             } catch (_: Throwable) {}
         }
     }
 
     fun loadUiPage(filename: String) {
         if (!::webView.isInitialized) return
+        currentPageHasSelectedFile = false
+        jsActiveWorkProtected = false
         if (filename.startsWith("plugin:")) {
             isViewingPluginPage = true
             val cleanPlug = filename.removePrefix("plugin:").substringAfterLast('/')
                 .replace(Regex("[^a-zA-Z0-9._-]"), "_")
-            webView.loadUrl("https://appassets.androidplatform.net/plugins/$cleanPlug")
+            val targetUrl = "https://appassets.androidplatform.net/plugins/$cleanPlug"
+            currentPageUrl = targetUrl
+            webView.loadUrl(targetUrl)
             return
         }
         isViewingPluginPage = false
         val clean = filename.substringAfterLast('/')
-        webView.loadUrl("https://appassets.androidplatform.net/assets/ui/$clean")
+        val targetUrl = "https://appassets.androidplatform.net/assets/ui/$clean"
+        currentPageUrl = targetUrl
+        webView.loadUrl(targetUrl)
     }
 
 
@@ -536,6 +680,7 @@ class MainActivity : AppCompatActivity() {
 
     fun launchPicker(mode: String, mimeFilter: String) {
         currentPickerMode = mode
+        isSystemPickerOpen = true
         val mimes = mimeFilter.split(',').map { it.trim() }.filter { it.isNotEmpty() }.ifEmpty { listOf("*/*") }.toTypedArray()
         when (mode) {
             "folder" -> folderLauncher.launch(null)
@@ -613,7 +758,7 @@ class MainActivity : AppCompatActivity() {
             settings.allowContentAccess = false
             settings.cacheMode = WebSettings.LOAD_DEFAULT
             val initTheme = getSharedPreferences("vault_settings", Context.MODE_PRIVATE).getString("theme", "dark") ?: "dark"
-            setBackgroundColor(if (initTheme == "amoled" || initTheme == "light") Color.parseColor("#000000") else Color.parseColor("#090d16"))
+            setBackgroundColor(when (initTheme) { "light" -> Color.parseColor("#f8fafc"); "amoled" -> Color.parseColor("#000000"); else -> Color.parseColor("#090d16") })
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 try { setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false) } catch (_: Throwable) {}
             }
@@ -628,6 +773,13 @@ class MainActivity : AppCompatActivity() {
 
                 override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                     super.onPageStarted(view, url, favicon)
+                    if (!url.isNullOrBlank()) {
+                        if (url != currentPageUrl) {
+                            currentPageHasSelectedFile = false
+                            jsActiveWorkProtected = false
+                        }
+                        currentPageUrl = url
+                    }
                     isViewingPluginPage = url?.contains("/plugins/") == true
                 }
 
@@ -635,11 +787,18 @@ class MainActivity : AppCompatActivity() {
                     view: WebView,
                     request: WebResourceRequest
                 ): WebResourceResponse? {
-                    val p = request.url?.path ?: ""
+                    val uri = request.url
+                    val scheme = uri?.scheme?.lowercase(java.util.Locale.US) ?: ""
+                    val host = uri?.host?.lowercase(java.util.Locale.US) ?: ""
+                    if (scheme == "data" || scheme == "blob") return null
+                    if (host != "appassets.androidplatform.net") {
+                        return WebResourceResponse("text/plain", "UTF-8", 403, "Offline Blocked", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
+                    }
+                    val p = uri?.path ?: ""
                     if (request.isForMainFrame) {
                         isViewingPluginPage = p.startsWith("/plugins/")
                     }
-                    return assetLoader.shouldInterceptRequest(request.url)
+                    return assetLoader.shouldInterceptRequest(uri)
                 }
 
                 override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
@@ -683,6 +842,7 @@ class MainActivity : AppCompatActivity() {
                             addCategory(Intent.CATEGORY_OPENABLE)
                             type = "*/*"
                         }
+                        isSystemPickerOpen = true
                         webChooserLauncher.launch(intent)
                         true
                     } catch (_: Exception) {
@@ -732,7 +892,7 @@ class MainActivity : AppCompatActivity() {
                 missing.add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
             }
             if (missing.isNotEmpty()) {
-                try { storagePermLauncher.launch(missing.toTypedArray()) } catch (_: Throwable) {}
+                try { isSystemPickerOpen = true; storagePermLauncher.launch(missing.toTypedArray()) } catch (_: Throwable) { isSystemPickerOpen = false }
             }
             return
         }
@@ -740,6 +900,7 @@ class MainActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                 try {
+                    isSystemPickerOpen = true
                     notificationPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                     return
                 } catch (_: Throwable) {}
@@ -768,6 +929,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openAllFilesAccessSettingsSafely() {
+        isSystemPickerOpen = true
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             try {
                 val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {

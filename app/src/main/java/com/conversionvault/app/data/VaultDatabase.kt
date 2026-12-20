@@ -3,7 +3,10 @@ package com.conversionvault.app.data
 import android.content.Context
 import androidx.room.*
 
-@Entity(tableName = "jobs")
+@Entity(
+    tableName = "jobs",
+    indices = [Index(value = ["status"]), Index(value = ["createdAt"]), Index(value = ["updatedAt"])]
+)
 data class JobEntity(
     @PrimaryKey val id: String,
     val module: String,          // Media Engine Conversion, Metadata_Modifier, Target_Compressor, Audio_Extract_Mute, Trim_GIF, Thumbnail_Capturer, Integrity_Check
@@ -22,7 +25,10 @@ data class JobEntity(
     val updatedAt: Long = System.currentTimeMillis()
 )
 
-@Entity(tableName = "presets")
+@Entity(
+    tableName = "presets",
+    indices = [Index(value = ["isDeleted"]), Index(value = ["deletedAt"])]
+)
 data class PresetEntity(
     @PrimaryKey val id: String,
     val name: String,
@@ -88,12 +94,22 @@ interface PresetDao {
     suspend fun purgeExpiredDeletedPresets(cutoffMs: Long)
 }
 
-@Database(entities = [JobEntity::class, PresetEntity::class], version = 1, exportSchema = false)
+@Database(entities = [JobEntity::class, PresetEntity::class], version = 2, exportSchema = false)
 abstract class VaultDatabase : RoomDatabase() {
     abstract fun jobDao(): JobDao
     abstract fun presetDao(): PresetDao
 
     companion object {
+        private val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_jobs_status` ON `jobs` (`status`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_jobs_createdAt` ON `jobs` (`createdAt`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_jobs_updatedAt` ON `jobs` (`updatedAt`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_presets_isDeleted` ON `presets` (`isDeleted`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_presets_deletedAt` ON `presets` (`deletedAt`)")
+            }
+        }
+
         @Volatile
         private var INSTANCE: VaultDatabase? = null
 
@@ -103,7 +119,7 @@ abstract class VaultDatabase : RoomDatabase() {
                     context.applicationContext,
                     VaultDatabase::class.java,
                     "conversion_vault.db"
-                ).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2).build().also { INSTANCE = it }
             }
         }
     }

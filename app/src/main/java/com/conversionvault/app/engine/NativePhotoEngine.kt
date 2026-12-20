@@ -150,8 +150,10 @@ object NativePhotoEngine {
         var workingBitmap: Bitmap? = null
         try {
             var usedImageDecoder = false
+            val inExtLow = inFile.extension.lowercase(Locale.US)
+            val canEmbedThumb = inExtLow in setOf("heic", "heif", "dng", "cr2", "nef", "arw", "orf", "rw2", "jpg", "jpeg")
             val isSuspiciousThumb = { b: Bitmap? ->
-                b != null && b.width <= 400 && b.height <= 400 && inFile.length() > 80_000L
+                canEmbedThumb && b != null && b.width <= 400 && b.height <= 400 && inFile.length() > 80_000L
             }
             val fullResOpts = BitmapFactory.Options().apply {
                 inScaled = false
@@ -286,9 +288,12 @@ object NativePhotoEngine {
                             bestBytes = stepBest
                             break
                         }
-                        // Even Q12 exceeded targetBytes -> scale dimensions down 0.78x and retry
-                        val nextW = (curBmp.width * 0.78f).toInt().coerceAtLeast(320)
-                        val nextH = (curBmp.height * 0.78f).toInt().coerceAtLeast(320)
+                        // Even Q12 exceeded targetBytes -> scale proportionally so aspect ratio is never distorted
+                        val minEdge = minOf(curBmp.width, curBmp.height)
+                        if (minEdge <= 320) break
+                        val scaleFactor = maxOf(0.78f, 320f / minEdge.toFloat())
+                        val nextW = (curBmp.width * scaleFactor).toInt().coerceAtLeast(1)
+                        val nextH = (curBmp.height * scaleFactor).toInt().coerceAtLeast(1)
                         if (nextW == curBmp.width && nextH == curBmp.height) break
                         val shrunk = Bitmap.createScaledBitmap(curBmp, nextW, nextH, true)
                         if (curBmp !== workingBitmap) curBmp.recycle()
@@ -337,8 +342,9 @@ object NativePhotoEngine {
                         @Suppress("DEPRECATION")
                         Bitmap.CompressFormat.WEBP
                     }
+                    val effQuality = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && compressFmt == Bitmap.CompressFormat.WEBP_LOSSLESS) 0 else quality
                     FileOutputStream(outFile).use { fos ->
-                        workingBitmap.compress(compressFmt, quality, fos)
+                        workingBitmap.compress(compressFmt, effQuality, fos)
                     }
                 }
                 "heic", "heif" -> {
@@ -610,7 +616,7 @@ object NativePhotoEngine {
         val meta = when {
             trimmed.contains("bitexact") -> "deep"
             trimmed.contains("-map_metadata -1") -> "wipe"
-            else -> "wipe"
+            else -> "keep"
         }
         return PhotoSpec(
             format = fallbackExt.ifBlank { "webp" },

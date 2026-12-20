@@ -430,7 +430,7 @@
         return months[d.getMonth()] + '_' + String(d.getDate()).padStart(2, '0');
       }
       if (state.subMode === 'custom') {
-        return (state.customSubName || 'Custom_Run').trim().replace(/\/+$/, '') || 'Custom_Run';
+        return (state.customSubName || 'Custom_Run').trim().replace(/\.\./g, '').replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').replace(/^_+|_+$/g, '') || 'Custom_Run';
       }
       return '';
     }

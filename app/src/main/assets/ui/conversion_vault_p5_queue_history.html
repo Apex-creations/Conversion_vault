@@ -560,7 +560,7 @@
       text-align: center;
       cursor: pointer;
       line-height: 1.25;
-      transition: all 0.14s ease;
+      transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease, transform 0.14s ease;
     }
     .ps-mode-btn.active {
       background: var(--crimson-soft);
@@ -784,6 +784,8 @@
       openIds: new Set(),
       userPickedTab: false,
       batchesMeta: [],
+      queuePaused: false,
+      pauseAfterCurrent: false,
       queue: [],
       history: []
     };
@@ -940,6 +942,13 @@
         return;
       }
       try {
+        if (typeof window.AndroidBridge.getQueuePauseState === 'function') {
+          try {
+            const ps = JSON.parse(window.AndroidBridge.getQueuePauseState() || '{}');
+            state.queuePaused = !!ps.queuePaused;
+            state.pauseAfterCurrent = !!ps.pauseAfterCurrent;
+          } catch (_) {}
+        }
         const raw = JSON.parse(window.AndroidBridge.getJobs('ALL', 'ALL') || '[]');
         const q = [];
         const h = [];
@@ -1286,6 +1295,7 @@
                         </div>
                         <div style="display:flex; gap:6px; flex-shrink:0;">
                           ${q.status === 'paused' ? `<button type="button" class="btn-sm primary" data-qact="resume" data-id="${esc(q.id)}">↻ Restart</button>` : ''}
+                          ${q.status === 'queued' ? `<button type="button" class="btn-sm" style="border-color:rgba(16,185,129,0.45); color:var(--emerald);" data-qact="move-top" data-id="${esc(q.id)}">↑ Run Next</button>` : ''}
                           <button type="button" class="btn-sm btn-reconvert" data-qact="reconvert" data-id="${esc(q.id)}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg><span>New Preset</span></button>
                           <button type="button" class="btn-sm" data-qact="cancel" data-id="${esc(q.id)}">■ Stop</button>
                         </div>
@@ -1331,6 +1341,7 @@
                 <div class="job-actions qh-primary-row">
                   ${(isRun || q.inputExists !== false) ? `<button type="button" class="btn-sm primary" data-qact="open" data-id="${esc(q.id)}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg><span>Open Engine</span></button>` : ''}
                   ${(isPaused && q.inputExists !== false) ? `<button type="button" class="btn-sm primary" data-qact="resume" data-id="${esc(q.id)}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg><span>Restart</span></button>` : ''}
+                  ${(!isRun && !isPaused && q.inputExists !== false) ? `<button type="button" class="btn-sm" style="border-color:rgba(16,185,129,0.45); color:var(--emerald);" data-qact="move-top" data-id="${esc(q.id)}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg><span>Run Next</span></button>` : ''}
                   <button type="button" class="btn-sm" data-qact="folder" data-id="${esc(q.id)}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg><span>Folder</span></button>
                   <button type="button" class="btn-sm" style="background:var(--crimson-soft); border-color:rgba(219,10,64,0.45); color:var(--crimson);" data-qact="${(!isRun && q.inputExists === false) ? 'remove-missing' : 'cancel'}" data-id="${esc(q.id)}"><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="16" height="16" rx="2"/></svg><span>${(!isRun && q.inputExists === false) ? 'Remove' : 'Stop'}</span></button>
                   ${q.mod !== 'repaired' ? `<button type="button" class="btn-sm qh-more-btn ${state.openIds.has(q.id) ? 'is-open' : ''}" data-qact="toggle-q" data-id="${esc(q.id)}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg><span>${state.openIds.has(q.id) ? 'Less ▴' : 'More ▾'}</span></button>` : ''}
@@ -1347,12 +1358,41 @@
           `;
         }
 
+        let pauseBarHtml = '';
+        if (runningEntries.length > 0 && state.pauseAfterCurrent) {
+          pauseBarHtml = `
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:9px 12px; margin-bottom:8px; border-radius:11px; background:rgba(245,158,11,0.14); border:1px solid rgba(245,158,11,0.5);">
+              <div style="min-width:0;">
+                <div style="font-size:11.5px; font-weight:800; color:var(--gold-text);">❚❚ Pausing After Current File</div>
+                <div style="font-size:10.5px; color:var(--muted);">Current clip will finish cleanly with zero quality loss, then hold queue.</div>
+              </div>
+              <button type="button" class="btn-sm" style="flex-shrink:0; border-color:rgba(245,158,11,0.55); color:var(--gold-text);" data-qact="cancel-pause-after">Keep Running</button>
+            </div>`;
+        } else if (runningEntries.length > 0 && waitingEntries.length > 0) {
+          pauseBarHtml = `
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 12px; margin-bottom:8px; border-radius:11px; background:var(--card); border:1px solid var(--border);">
+              <div style="min-width:0;">
+                <div style="font-size:11.5px; font-weight:700; color:var(--text);">Safe Universal Pause</div>
+                <div style="font-size:10.5px; color:var(--muted);">Finish active clip cleanly, then hold remaining ${waitingEntries.length} in order</div>
+              </div>
+              <button type="button" class="btn-sm" style="flex-shrink:0; border-color:rgba(245,158,11,0.5); color:var(--gold-text);" data-qact="pause-after">❚❚ Pause After Current</button>
+            </div>`;
+        } else if (runningEntries.length === 0 && waitingEntries.length > 0 && (state.queuePaused || waitingEntries.some(e => e.type === 'batch' ? e.members.some(m => m.status === 'paused') : e.item.status === 'paused'))) {
+          pauseBarHtml = `
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 12px; margin-bottom:8px; border-radius:11px; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.5);">
+              <div style="min-width:0;">
+                <div style="font-size:12px; font-weight:800; color:var(--emerald);">❚❚ Queue Paused Safely</div>
+                <div style="font-size:10.5px; color:var(--muted);">${waitingEntries.length} item${waitingEntries.length === 1 ? '' : 's'} waiting in exact order — tap Resume when ready.</div>
+              </div>
+              <button type="button" class="btn-sm primary" style="flex-shrink:0;" data-qact="resume-queue">▶ Resume Queue</button>
+            </div>`;
+        }
         const runningHtml = runningEntries.map(e => renderQueueEntry(e, 0)).join('');
         const dividerHtml = (runningEntries.length > 0 && waitingEntries.length > 0)
           ? '<div class="q-sec-divider"><span>Up Next in Queue (' + waitingEntries.length + ')</span></div>'
           : '';
         const waitingHtml = waitingEntries.map((e, idx) => renderQueueEntry(e, idx + 1)).join('');
-        qWrap.innerHTML = runningHtml + dividerHtml + waitingHtml;
+        qWrap.innerHTML = pauseBarHtml + runningHtml + dividerHtml + waitingHtml;
       }
 
       // Render History (with Bundled Cancelled Batches + File-Manager Multi-Select!)
@@ -2190,6 +2230,28 @@
           render();
           return;
         }
+        if (act === 'pause-after' && window.AndroidBridge && window.AndroidBridge.pauseAfterCurrent) {
+          window.AndroidBridge.pauseAfterCurrent();
+          state.pauseAfterCurrent = true;
+          render();
+          showToast('Will pause safely after current file ❚❚');
+          return;
+        }
+        if (act === 'cancel-pause-after' && window.AndroidBridge && window.AndroidBridge.cancelPauseAfterCurrent) {
+          window.AndroidBridge.cancelPauseAfterCurrent();
+          state.pauseAfterCurrent = false;
+          render();
+          showToast('Continuing queue ▶');
+          return;
+        }
+        if (act === 'resume-queue' && window.AndroidBridge && window.AndroidBridge.resumeQueue) {
+          window.AndroidBridge.resumeQueue();
+          state.queuePaused = false;
+          state.pauseAfterCurrent = false;
+          showToast('Resuming queue ▶');
+          setTimeout(loadJobsFromNative, 250);
+          return;
+        }
         if (act === 'pause-batch' && window.AndroidBridge && window.AndroidBridge.pauseQueue) {
           window.AndroidBridge.pauseQueue();
           showToast('Batch paused ❚❚');
@@ -2210,6 +2272,18 @@
           showToast('Stopped batch queue');
           loadJobsFromNative();
           setTimeout(loadJobsFromNative, 300);
+          return;
+        }
+        if (act === 'move-top' && window.AndroidBridge && window.AndroidBridge.moveJobToTop) {
+          try {
+            const res = JSON.parse(window.AndroidBridge.moveJobToTop(id) || '{}');
+            if (res && res.ok) {
+              showToast('Moved to top of queue (will run next) ↑');
+              setTimeout(loadJobsFromNative, 180);
+            } else {
+              showToast('Already next in queue');
+            }
+          } catch (_) {}
           return;
         }
         if (act === 'resume' && window.AndroidBridge && window.AndroidBridge.resumeJob) {

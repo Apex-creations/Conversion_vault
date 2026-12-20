@@ -1062,6 +1062,7 @@
           <div class="info-cell"><span class="info-k">Peak RAM Usage</span><span class="info-v" id="perf-ram">~920 MB</span></div>
           <div class="info-cell"><span class="info-k">Storage Write I/O</span><span class="info-v" id="perf-io">&lt;0.15 sec</span></div>
         </div>
+        <div class="storage-preflight-bar is-ok" id="perf-storage-note" style="margin-bottom:8px;"></div>
         <div class="thermal-note" id="perf-thermal-note"></div>
       </section>
     </main>
@@ -1338,7 +1339,7 @@
       } else if (!batchCodecHasDeviceHw(cfg.codec)) {
         reasons.push('Device lacks ' + (cfg.codec === 'libx265' ? 'HEVC' : 'H.264') + ' HW encoder');
       }
-      if (Number(cfg.crf) === 0) reasons.push('Lossless CRF 0');
+      if (cfg.crf !== '' && cfg.crf != null && Number(cfg.crf) === 0) reasons.push('Lossless CRF 0');
       if (String(cfg.gop) === '1') reasons.push('All-I (-g 1)');
       if (cfg.pixfmt === 'yuv422p') reasons.push('4:2:2 pixel format');
       if (cfg.codec === 'libx264' && cfg.pixfmt === 'yuv420p10le') reasons.push('10-bit H.264');
@@ -1346,12 +1347,14 @@
       if (item.width > 0 && item.height > 0 && (item.width % 2 !== 0 || item.height % 2 !== 0)) reasons.push('Odd res');
       return reasons;
     }
-    function batchCfgUsesHardware(cfg) {
+    function batchCfgUsesHardware(cfg, item) {
       if (!cfg || cfg.forceSoftware || BATCH_ENC_ENV.encPref !== 'hw') return false;
       if (cfg.codec !== 'libx264' && cfg.codec !== 'libx265') return false;
       if (!batchCodecHasDeviceHw(cfg.codec)) return false;
-      if (Number(cfg.crf) === 0 || String(cfg.gop) === '1' || cfg.pixfmt === 'yuv422p') return false;
+      if ((cfg.crf !== '' && cfg.crf != null && Number(cfg.crf) === 0) || String(cfg.gop) === '1' || cfg.pixfmt === 'yuv422p') return false;
       if (cfg.codec === 'libx264' && cfg.pixfmt === 'yuv420p10le') return false;
+      if (item && item.width > 0 && item.height > 0 && (item.width % 2 !== 0 || item.height % 2 !== 0)) return false;
+      if (item && item.interlaced) return false;
       return true;
     }
     let __cvBatchHistCalCache = null;
@@ -1437,7 +1440,7 @@
       // Pipeline tip is now informational-only (no quick-toggle buttons)
       let anyUsingHw = false;
       activeVids.forEach(f => {
-        if (batchCfgUsesHardware(f.cfg)) anyUsingHw = true;
+        if (batchCfgUsesHardware(f.cfg, f)) anyUsingHw = true;
       });
       const badge = document.getElementById('batch-enc-mode-badge');
       if (badge) {
@@ -2038,6 +2041,27 @@
       document.getElementById('perf-batt').textContent = '~' + finalBattPct.toFixed(1) + '%';
       document.getElementById('perf-ram').textContent = '~' + finalRamMB + ' MB';
       document.getElementById('perf-io').textContent = '~' + finalIoSec.toFixed(2) + ' sec';
+      const bSpEl = document.getElementById('perf-storage-note');
+      if (bSpEl && window.VaultBridge && window.VaultBridge.renderStoragePreFlight) {
+        let maxStabExtra = 0;
+        try {
+          if (typeof state !== 'undefined' && state.groupCfg) {
+            Object.keys(state.groupCfg).forEach(gk => {
+              const g = state.groupCfg[gk];
+              if (g && g.stabEnabled) {
+                const maxFileMB = Math.max(50, finalInMB / Math.max(1, totalActive));
+                if (maxFileMB > maxStabExtra) maxStabExtra = maxFileMB;
+              }
+            });
+          }
+        } catch (_) {}
+        const batchNeedMB = Math.max(50, (finalOutMB || 0) + 50 + maxStabExtra);
+        window.VaultBridge.renderStoragePreFlight(bSpEl, batchNeedMB, '', {
+          isBatch: true,
+          fileCount: totalActive,
+          extraNote: maxStabExtra > 0 ? 'incl. 2-pass stab temp' : ''
+        });
+      }
       document.getElementById('perf-thermal-note').textContent = totalSec > 180
         ? 'Extended batch (>3 mins) — switching to 6 Threads keeps device thermals cooler with minimal speed loss.'
         : 'Short batch under 3 minutes — 5000mm² Vapor Chamber sustains peak boost clocks with minimal thermal throttling.';
@@ -2926,7 +2950,7 @@
             category: cat === 'audio' ? 'Audio' : (cat === 'image' ? 'Image' : 'Video'),
             codec: savedCopy.codec || savedCopy.fmt || 'libx264',
             container: savedCopy.container || savedCopy.fmt || 'mp4',
-            crfOrBitrate: String(savedCopy.crf || savedCopy.br || savedCopy.qual || '18'),
+            crfOrBitrate: String((savedCopy.crf !== undefined && savedCopy.crf !== null && savedCopy.crf !== '') ? savedCopy.crf : (savedCopy.br || savedCopy.qual || '18')),
             extraFlags: JSON.stringify({ specs: shortTagLine(cat, savedCopy), cfg: savedCopy })
           }));
         } catch (_) {}

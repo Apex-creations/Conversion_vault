@@ -671,7 +671,8 @@
       if (fmt === 'xmp') {
         const xmlEsc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
         const customLines = Object.keys(tags).map(k => {
-          const safeKey = k.replace(/[^a-zA-Z0-9_.-]/g, '_');
+          let safeKey = k.replace(/[^a-zA-Z0-9_.-]/g, '_');
+          if (!/^[A-Za-z_]/.test(safeKey)) safeKey = 'tag_' + safeKey;
           return '      <cv:' + safeKey + '>' + xmlEsc(tags[k]) + '</cv:' + safeKey + '>';
         }).join('\n');
         return [
@@ -711,9 +712,11 @@
       try {
         const blob = new Blob([content], { type: fmt === 'json' ? 'application/json' : (fmt === 'xmp' ? 'application/rdf+xml' : 'text/plain') });
         const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
+        const bUrl = URL.createObjectURL(blob);
+        a.href = bUrl;
         a.download = (state.baseName || 'media') + '_metadata.' + fmt;
         a.click();
+        setTimeout(() => { try { URL.revokeObjectURL(bUrl); } catch (_) {} }, 1000);
         if (!silentToast) showToast('Downloaded metadata .' + fmt + ' ✓');
         return true;
       } catch (_) { return false; }

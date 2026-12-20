@@ -609,7 +609,7 @@
         if (v.colorSpace === 'bt709_tv') colorFlags = ' -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv';
         else if (v.colorSpace === 'bt709_pc') colorFlags = ' -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range pc';
         else if (v.colorSpace === 'bt601_tv') colorFlags = ' -colorspace smpte170m -color_primaries smpte170m -color_trc smpte170m -color_range tv';
-        else if (v.colorSpace === 'bt2020_hdr') colorFlags = ' -colorspace bt2020nc -color_primaries bt2020 -color_trc smpte2084 -color_range tv';
+        else if (v.colorSpace === 'bt2020_hdr') colorFlags = ' -colorspace bt2020nc -color_primaries bt2020 -color_trc smpte2084 -color_range tv' + ((vcodec === 'libx265' || vcodec === 'libsvtav1' || vcodec === 'libvpx-vp9') ? ' -pix_fmt yuv420p10le' : '');
 
         // Codec tag (-tag:v) for MP4 / MOV
         let tagFlag = '';

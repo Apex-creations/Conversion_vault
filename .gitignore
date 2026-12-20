@@ -1,0 +1,29 @@
+# Gradle & Build Outputs
+.gradle/
+.kotlin/
+build/
+app/build/
+captures/
+release_apks/
+
+# Local & IDE Config
+local.properties
+.idea/
+*.iml
+.cxx/
+.externalNativeBuild/
+
+# Signing Keys & Secrets (Never commit)
+*.keystore
+*.jks
+*.p12
+*.pem
+keystore.properties
+.env
+
+# OS & Python Temp Files
+.DS_Store
+Thumbs.db
+__pycache__/
+*.pyc
+*.log

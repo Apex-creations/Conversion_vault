@@ -12,8 +12,8 @@ android {
         applicationId = "com.conversionvault.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 360
-        versionName = "2.4.0"
+        versionCode = 429
+        versionName = "2.8.29"
     }
 
     buildFeatures {

@@ -2230,8 +2230,8 @@
           setTimeout(() => {
             try {
               state.deleted = window.VaultPresets.listDeleted().map((p, idx) => toHubItem(p, 5000 + idx));
-              const tc = document.getElementById('cnt-del');
-              if (tc) tc.textContent = String(state.deleted.length);
+              const tc = document.getElementById('chip-del');
+              if (tc) tc.textContent = 'Deleted (' + state.deleted.length + ')';
             } catch (_) {}
           }, 260);
         }

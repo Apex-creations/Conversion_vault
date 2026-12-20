@@ -561,7 +561,8 @@
 
       const timeMs = Number(m.timeMs) || 0;
       const durMs = Number(m.durationMs) || 0;
-      const spdNum = parseFloat(String(m.speedStr || '').replace(/x$/i, ''));
+      const _spdM = String(m.speedStr || '').match(/(\d+(?:\.\d+)?)x/i);
+      const spdNum = _spdM ? parseFloat(_spdM[1]) : NaN;
       const pctNum = Math.max(0, Math.min(99.5, Number(pct) || 0));
       const effPct = Math.max(c.maxPct, pctNum);
       c.maxPct = effPct;
@@ -714,7 +715,8 @@
       if (oledShiftTimer) { clearInterval(oledShiftTimer); oledShiftTimer = null; }
       if (wasOpen) {
         try { pollJob(); } catch (_) {}
-        if (!pollTimer) pollTimer = setInterval(() => { if (!document.hidden && !window.__cvOledActive) pollJob(); }, 1000);
+        const _doneSt = lastJob && ['DONE', 'FAILED', 'CANCELLED'].includes(String(lastJob.status || '').toUpperCase());
+        if (!pollTimer && !_doneSt) pollTimer = setInterval(() => { if (!document.hidden && !window.__cvOledActive) pollJob(); }, 1000);
       }
     }
 

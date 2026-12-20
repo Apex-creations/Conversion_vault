@@ -578,6 +578,8 @@
             <div class="info-cell"><span class="info-k">RAM &amp; Battery</span><span class="info-v" id="perf-res">—</span></div>
           </div>
 
+          <div class="storage-preflight-bar is-ok" id="perf-storage-note" style="margin-top:8px;"></div>
+
           <div class="enc-mode-wrap" id="single-enc-mode-wrap">
             <div class="enc-mode-lbl">
               <span>Hybrid Pipeline (Decode &amp; Encode)</span>
@@ -916,7 +918,7 @@
       } else if (!codecHasDeviceHw(cfg.codec)) {
         reasons.push('Device lacks ' + (cfg.codec === 'libx265' ? 'HEVC' : 'H.264') + ' HW encoder');
       }
-      if (Number(cfg.crf) === 0) reasons.push('Lossless CRF 0');
+      if (cfg.crf !== '' && cfg.crf != null && Number(cfg.crf) === 0) reasons.push('Lossless CRF 0');
       if (String(cfg.gop) === '1') reasons.push('All-I (-g 1)');
       if (cfg.pixfmt === 'yuv422p') reasons.push('4:2:2 pixel format');
       if (cfg.codec === 'libx264' && cfg.pixfmt === 'yuv420p10le') reasons.push('10-bit H.264');
@@ -1150,6 +1152,15 @@
       document.getElementById('perf-fps').textContent = est.fpsLbl + (est.rt !== '—' ? ' · ' + est.rt : '') + (est.confidence === 'approx' ? ' · ~Approx' : '');
       document.getElementById('perf-size').textContent = FILE.sizeMB > 0 ? (FILE.sizeMB.toFixed(2) + ' → ' + est.outMB.toFixed(2) + ' MB (' + sign + ')') : 'Probing size...';
       document.getElementById('perf-res').textContent = est.ramMB > 0 ? ('~' + est.ramMB + ' MB RAM · ~' + batt.toFixed(1) + '% Batt') : '—';
+      const spEl = document.getElementById('perf-storage-note');
+      if (spEl && window.VaultBridge && window.VaultBridge.renderStoragePreFlight) {
+        const stabExtra = (state.cfg && state.cfg.stabEnabled) ? Math.max(FILE.sizeMB || 0, 50) : 0;
+        const needMB = Math.max(50, (est.outMB || 0) + 50 + stabExtra);
+        window.VaultBridge.renderStoragePreFlight(spEl, needMB, '', {
+          isBatch: false,
+          extraNote: stabExtra > 0 ? 'incl. 2-pass stab temp' : ''
+        });
+      }
 
       const cmdPill = document.getElementById('core-cmd-pill');
       const warnEl = document.getElementById('core-warn-note');
@@ -1734,7 +1745,7 @@
             category: 'Video',
             codec: copy.codec || 'libx264',
             container: copy.container || 'mp4',
-            crfOrBitrate: String(copy.crf || '18'),
+            crfOrBitrate: String((copy.crf !== undefined && copy.crf !== null && copy.crf !== '') ? copy.crf : '18'),
             extraFlags: JSON.stringify({ specs: shortTag(copy), cfg: copy })
           }));
         } catch (_) {}
@@ -1888,7 +1899,7 @@
         if (state.modal && state.modal.open) renderModal();
       });
     }
-    window.applyDirectGradeToSingle = function(gradeId, fileObj) {
+    window.applyDirectGradeToSingle = function(gradeId, fileObj, gradeEngineOverride) {
       if (!gradeId) return;
       const readPref = (k, def) => {
         try {
@@ -2003,6 +2014,13 @@
           state.modal.draft.lut = gradeId;
           if (state.modal.draft.codec === 'copy') state.modal.draft.codec = matchedCodec;
         }
+      }
+      const activeGe = (gradeEngineOverride === 'cpu' || gradeEngineOverride === 'gpu')
+        ? gradeEngineOverride
+        : readPref('cv_grade_engine', 'gpu');
+      window.__cvDirectGradeEngine = activeGe;
+      if (typeof setEncoderPreference === 'function') {
+        setEncoderPreference(activeGe === 'cpu' ? 'sw' : 'hw');
       }
       if (typeof renderMain === 'function') renderMain();
     };

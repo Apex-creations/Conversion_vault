@@ -998,7 +998,7 @@
     });
 
     renderCmd();
-    window.addEventListener('pagehide', () => { if (scanTimerId) { clearInterval(scanTimerId); scanTimerId = null; } });
+    window.addEventListener('pagehide', () => { if (scanTimerId) { clearInterval(scanTimerId); scanTimerId = null; } try { if (window.AndroidBridge && window.AndroidBridge.cancelIntegrityScan) window.AndroidBridge.cancelIntegrityScan(); } catch (_) {} });
   </script>
   <script src="vault-bridge.js"></script>
 </body>

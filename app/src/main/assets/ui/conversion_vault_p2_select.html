@@ -870,10 +870,7 @@
       document.getElementById('intro-box').classList.add('hidden');
     });
 
-    // Back button
-    document.getElementById('btn-back-home').addEventListener('click', () => {
-      showToast('← Returns to Home Base');
-    });
+    // Back button handled by navigation bridge below
 
     // Pickers
     document.getElementById('card-single').addEventListener('click', () => {
@@ -965,7 +962,7 @@
           refreshBanner();
         });
       }
-      const backBtn = document.getElementById('btn-back') || document.getElementById('btn-back-home');
+      const backBtn = document.getElementById('btn-back-home');
       if (backBtn) {
         backBtn.addEventListener('click', () => {
           if (window.VaultPresets) window.VaultPresets.clearPendingPreset();

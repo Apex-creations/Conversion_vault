@@ -295,7 +295,8 @@ object VaultStorageManager {
         val root = ensureVaultFolders(context)
         val safeModule = MODULE_ALIAS_MAP[moduleName] ?: if (MODULE_SUBFOLDERS.contains(moduleName)) moduleName else "01_Media_Engine"
         val modDir = File(root, safeModule)
-        val target = if (!subBucket.isNullOrBlank()) File(modDir, subBucket) else modDir
+        val safeBucket = VaultPathGuard.sanitizeSubBucket(subBucket)
+        val target = if (safeBucket != null) File(modDir, safeBucket) else modDir
         if (!target.exists()) target.mkdirs()
         return target
     }
@@ -305,16 +306,24 @@ object VaultStorageManager {
      */
     fun resolveNextNumberedSubfolder(baseDir: File): String {
         var idx = 1
-        while (File(baseDir, String.format("Batch_Conversion_%02d", idx)).exists() && idx < 999) {
+        while (File(baseDir, String.format(java.util.Locale.US, "Batch_Conversion_%02d", idx)).exists() && idx < 999) {
             idx++
         }
-        return String.format("Batch_Conversion_%02d", idx)
+        return String.format(java.util.Locale.US, "Batch_Conversion_%02d", idx)
     }
 
     fun resolveNonConflictingFile(dir: File, baseName: String, extension: String): File {
         if (!dir.exists()) dir.mkdirs()
-        val cleanExt = extension.trimStart('.')
-        val cleanBase = baseName.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { "output" }
+        val cleanExt = extension.trimStart('.').replace(Regex("[^a-zA-Z0-9]"), "").take(12)
+        var cleanBase = baseName
+            .replace(Regex("[\\u0000-\\u001F\\\\/:*?\"<>|]"), "_")
+            .replace("..", "_")
+            .trim()
+            .trim('.')
+            .ifBlank { "output" }
+        while (cleanBase.toByteArray(Charsets.UTF_8).size > 210 && cleanBase.length > 1) {
+            cleanBase = cleanBase.dropLast(1)
+        }
         var candidate = if (cleanExt.isNotEmpty()) File(dir, "$cleanBase.$cleanExt") else File(dir, cleanBase)
         var counter = 1
         while (candidate.exists()) {
@@ -469,12 +478,24 @@ object VaultStorageManager {
         } catch (_: Throwable) {}
 
         if (displayName != "media_file" && fileSize > 0L) {
-            queryRealPathFromMediaStore(
-                context,
-                MediaStore.Files.getContentUri("external"),
-                "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND ${MediaStore.MediaColumns.SIZE} = ?",
-                arrayOf(displayName, fileSize.toString())
-            )?.let { return it }
+            // Only accept MediaStore name+size match if it is uniquely 1 file on disk (prevents resolving wrong copy)
+            try {
+                val matches = mutableListOf<String>()
+                context.contentResolver.query(
+                    MediaStore.Files.getContentUri("external"),
+                    arrayOf(MediaStore.MediaColumns.DATA),
+                    "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND ${MediaStore.MediaColumns.SIZE} = ?",
+                    arrayOf(displayName, fileSize.toString()),
+                    null
+                )?.use { c ->
+                    val dataIdx = c.getColumnIndex(MediaStore.MediaColumns.DATA)
+                    while (c.moveToNext() && matches.size < 2) {
+                        val p = if (dataIdx >= 0) c.getString(dataIdx) else null
+                        if (!p.isNullOrBlank() && File(p).exists()) matches.add(p)
+                    }
+                }
+                if (matches.size == 1) return matches[0]
+            } catch (_: Throwable) {}
         }
 
         // 4. Fallback: copy cloud/virtual-only stream to app cache staging file
@@ -517,6 +538,64 @@ object VaultStorageManager {
         return name
     }
 
+    fun pruneStagedInputsCache(context: Context, maxBytes: Long = 512L * 1024L * 1024L, maxAgeMs: Long = 24L * 3600L * 1000L): Int {
+        var deleted = 0
+        try {
+            val dir = File(context.cacheDir, "staged_inputs")
+            if (!dir.exists() || !dir.isDirectory) return 0
+            val now = System.currentTimeMillis()
+            val files = dir.listFiles()?.filter { it.isFile }?.sortedBy { it.lastModified() }?.toMutableList() ?: return 0
+            var totalBytes = files.sumOf { it.length() }
+            val iter = files.iterator()
+            while (iter.hasNext()) {
+                val f = iter.next()
+                if ((now - f.lastModified() > maxAgeMs) || totalBytes > maxBytes) {
+                    val len = f.length()
+                    if (f.delete()) {
+                        totalBytes = (totalBytes - len).coerceAtLeast(0L)
+                        deleted++
+                        iter.remove()
+                    }
+                }
+            }
+        } catch (_: Throwable) {}
+        return deleted
+    }
+
+    /**
+     * Returns the dedicated temporary output directory inside the Logs module folder
+     * (`14_Engine_Logs/temp_output`) with a `.nomedia` marker so Android Gallery never indexes partial files.
+     */
+    fun getLogsTempOutputDir(context: Context): File {
+        val logsDir = getModuleDir(context, "Logs")
+        val tmpDir = File(logsDir, "temp_output")
+        if (!tmpDir.exists()) tmpDir.mkdirs()
+        try {
+            val nm = File(tmpDir, ".nomedia")
+            if (!nm.exists()) nm.createNewFile()
+        } catch (_: Throwable) {}
+        return tmpDir
+    }
+
+    /**
+     * Removes orphaned temporary conversion outputs (`cv_tmp_*`) inside `14_Engine_Logs/temp_output`.
+     */
+    fun cleanupLogsTempOutputs(context: Context, minAgeMs: Long = 0L): Int {
+        var removed = 0
+        try {
+            val dir = getLogsTempOutputDir(context)
+            val now = System.currentTimeMillis()
+            dir.listFiles()?.forEach { f ->
+                if (f.isFile && f.name.startsWith("cv_tmp_")) {
+                    if (minAgeMs <= 0L || (now - f.lastModified()) >= minAgeMs) {
+                        if (f.delete()) removed++
+                    }
+                }
+            }
+        } catch (_: Throwable) {}
+        return removed
+    }
+
     fun cleanupExpiredSamples(context: Context, retentionDays: Int = 15): Int {
         if (retentionDays <= 0) return 0
         val samplesDir = getModuleDir(context, "Samples")
@@ -549,6 +628,7 @@ object VaultStorageManager {
                 removed += expiredIds.size
             }
             removed += com.conversionvault.app.engine.ConversionComparisonStore.cleanupExpiredLogs(context, retentionDays)
+        removed += cleanupLogsTempOutputs(context, 6L * 60L * 60L * 1000L)
         } catch (_: Throwable) {}
         return removed
     }

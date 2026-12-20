@@ -15,8 +15,15 @@ import java.util.concurrent.TimeUnit
 object ConversionComparisonStore {
 
     private fun getComparisonDir(context: Context): File {
-        val dir = File(File(VaultStorageManager.getRootDir(context), "Logs"), "comparisons")
+        val dir = File(context.filesDir, "cv_comparisons")
         if (!dir.exists()) dir.mkdirs()
+        try {
+            val pubLogs = File(VaultStorageManager.getRootDir(context), "Logs")
+            if (pubLogs.exists()) {
+                val nm = File(pubLogs, ".nomedia")
+                if (!nm.exists()) nm.createNewFile()
+            }
+        } catch (_: Throwable) {}
         return dir
     }
 
@@ -26,7 +33,7 @@ object ConversionComparisonStore {
     }
 
     fun getGradeCacheDir(context: Context): File {
-        val dir = File(File(VaultStorageManager.getRootDir(context), "Logs"), "grade_cache")
+        val dir = File(context.cacheDir, "cv_grade_cache")
         if (!dir.exists()) dir.mkdirs()
         return dir
     }
@@ -39,7 +46,7 @@ object ConversionComparisonStore {
                 deletedPaths.add(f.absolutePath)
             }
             val safePrefix = jobId.replace(Regex("[^a-zA-Z0-9_-]"), "_").take(28).ifBlank { "job" } + "_"
-            val gcDir = File(File(VaultStorageManager.getRootDir(context), "Logs"), "grade_cache")
+            val gcDir = getGradeCacheDir(context)
             if (gcDir.exists() && gcDir.isDirectory) {
                 gcDir.listFiles()?.forEach { gf ->
                     if (gf.isFile && gf.name.startsWith(safePrefix) && gf.delete()) {
@@ -60,7 +67,7 @@ object ConversionComparisonStore {
         return try {
             val logsRoot = File(VaultStorageManager.getRootDir(context), "Logs")
             val deletedPaths = mutableListOf<String>()
-            listOf(File(logsRoot, "comparisons"), File(logsRoot, "grade_cache")).forEach { dir ->
+            listOf(getComparisonDir(context), getGradeCacheDir(context), File(logsRoot, "comparisons"), File(logsRoot, "grade_cache")).forEach { dir ->
                 if (dir.exists() && dir.isDirectory) {
                     dir.listFiles()?.forEach { file ->
                         if (file.isFile && file.delete()) {
@@ -115,8 +122,10 @@ object ConversionComparisonStore {
     fun readSavedSummary(context: Context, jobId: String): JSONObject? {
         return try {
             val f = getComparisonFile(context, jobId)
-            if (!f.exists() || f.length() <= 0L) return null
-            JSONObject(f.readText())
+            if (f.exists() && f.length() > 0L) return JSONObject(f.readText())
+            val safeId = jobId.replace(Regex("[^a-zA-Z0-9_-]"), "_").ifBlank { "job" }
+            val legacy = File(File(File(VaultStorageManager.getRootDir(context), "Logs"), "comparisons"), "cmp_$safeId.json")
+            if (legacy.exists() && legacy.length() > 0L) JSONObject(legacy.readText()) else null
         } catch (_: Throwable) {
             null
         }

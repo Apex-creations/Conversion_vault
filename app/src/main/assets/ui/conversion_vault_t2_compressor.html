@@ -164,6 +164,7 @@
       <section class="card-box hidden" id="sec-stats">
         <div class="sec-lbl"><span>3. What Will Change (Before → After)</span></div>
         <div class="stat-row" id="stat-row"></div>
+        <div class="storage-preflight-bar is-ok" id="comp-storage-note" style="margin-top:8px;"></div>
       </section>
 
       <section class="card-box hidden" id="sec-cmd">
@@ -433,10 +434,14 @@
       // Video
       const vbr = computeVideoBitrateKbps(tBytes);
       const dims = computeOutDims();
-      const vf = dims.scaled ? ` -vf scale=${dims.w}:${dims.h}` : '';
+      const evenW = Math.max(2, (dims.w || 2) & ~1);
+      const evenH = Math.max(2, (dims.h || 2) & ~1);
+      const vf = dims.scaled ? ` -vf scale=${evenW}:${evenH}` : '';
       const fpsFlag = (state.vFpsCap !== 'original' && state.srcFps > parseFloat(state.vFpsCap)) ? ` -r ${state.vFpsCap}` : '';
       const tag = state.vCodec === 'libx265' ? ' -tag:v hvc1' : '';
-      const aud = state.vAudMode === '0' ? '-an' : (state.vAudMode === 'copy' ? '-c:a copy' : `-c:a aac -b:a ${state.vAudMode}k`);
+      const srcAC = String(state.srcAudioCodec || '').toLowerCase();
+      const mp4UnsafeAudio = /^(opus|vorbis|pcm|flac|wma)/.test(srcAC);
+      const aud = state.vAudMode === '0' ? '-an' : (state.vAudMode === 'copy' ? (mp4UnsafeAudio ? '-c:a aac -b:a 192k' : '-c:a copy') : `-c:a aac -b:a ${state.vAudMode}k`);
       const use2Pass = (state.vMode === '2pass' && (state.vCodec === 'libx264' || state.vCodec === 'libx265'));
       const tpFlag = use2Pass ? '-cv_twopass=1 ' : '';
       const presetVal = state.vCodec === 'libsvtav1' ? '8' : 'fast';
@@ -549,6 +554,19 @@
       const el = document.getElementById('lbl-dest-path');
       if (!el) return;
       el.textContent = getDestDir() + '/' + getOutputFileName();
+      if (state.loaded && window.VaultBridge && window.VaultBridge.renderStoragePreFlight) {
+        const compSpEl2 = document.getElementById('comp-storage-note');
+        const tBytes2 = state.unit === 'KB' ? (state.targetVal * 1024) : (state.targetVal * 1048576);
+        const extraBuf2 = (state.mediaKind === 'video' && state.vMode === '2pass') ? 82 : 50;
+        const spRes2 = window.VaultBridge.renderStoragePreFlight(compSpEl2, Math.max(50, (tBytes2 / 1048576) + extraBuf2), getDestDir(), {
+          isBatch: false,
+          extraNote: (state.mediaKind === 'video' && state.vMode === '2pass') ? 'incl. 2-pass buffer' : ''
+        });
+        if (spRes2 && spRes2.status === 'low') {
+          const runBtn = document.getElementById('btn-run');
+          if (runBtn) runBtn.disabled = true;
+        }
+      }
     }
 
     function render() {
@@ -648,7 +666,18 @@
         `<div class="stat-cell"><span class="stat-k">${esc(s.k)}</span><span class="stat-v ${s.c || ''}">${esc(s.v)}</span></div>`
       ).join('');
 
-      document.getElementById('btn-run').disabled = blocked;
+      const compSpEl = document.getElementById('comp-storage-note');
+      let storageBlocked = false;
+      if (compSpEl && window.VaultBridge && window.VaultBridge.renderStoragePreFlight) {
+        const targetMB = (tBytes || 0) / 1048576;
+        const extraBuf = (state.mediaKind === 'video' && state.vMode === '2pass') ? 82 : 50;
+        const spRes = window.VaultBridge.renderStoragePreFlight(compSpEl, Math.max(50, targetMB + extraBuf), getDestDir(), {
+          isBatch: false,
+          extraNote: (state.mediaKind === 'video' && state.vMode === '2pass') ? 'incl. 2-pass buffer' : ''
+        });
+        if (spRes && spRes.status === 'low') storageBlocked = true;
+      }
+      document.getElementById('btn-run').disabled = blocked || storageBlocked;
       const fullIn = state.path || state.fname;
       const fullOut = getDestDir().replace(/\/$/, '') + '/' + getOutputFileName();
       const rawPreview = buildJobCommand('"' + fullIn + '"', '"' + fullOut + '"');

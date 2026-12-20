@@ -26,6 +26,7 @@ import com.conversionvault.app.engine.ConversionComparisonStore
 import com.conversionvault.app.engine.ConversionForegroundService
 import com.conversionvault.app.engine.NativePhotoEngine
 import com.conversionvault.app.hardware.HardwareProfiler
+import com.conversionvault.app.storage.VaultPathGuard
 import com.conversionvault.app.storage.VaultStorageManager
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
@@ -51,31 +52,13 @@ class AndroidBridge(
         JSONObject().put("ok", false).put("error", "Security Guard: $action is blocked in custom HTML plugins").toString()
 
     private fun escapeFfmpegQuotedPath(path: String): String =
-        path.replace("\\", "\\\\").replace("\"", "\\\"")
+        VaultPathGuard.escapeFfmpegQuotedPath(path)
 
-    private fun sanitizeOutputBaseName(raw: String, fallback: String): String {
-        val clean = raw
-            .replace('\u0000', '_')
-            .replace(Regex("[/\\\\:*?\"<>|\\r\\n]+"), "_")
-            .replace("..", "_")
-            .trim()
-            .trim('.')
-        if (clean.isNotBlank()) return clean.take(180)
-        val fb = fallback
-            .replace('\u0000', '_')
-            .replace(Regex("[/\\\\:*?\"<>|\\r\\n]+"), "_")
-            .replace("..", "_")
-            .trim()
-            .trim('.')
-        return fb.ifBlank { "output" }.take(180)
-    }
+    private fun sanitizeOutputBaseName(raw: String, fallback: String): String =
+        VaultPathGuard.sanitizeOutputBaseName(raw, fallback)
 
-    private fun sanitizeOutputExt(raw: String, fallback: String): String {
-        val clean = raw.trim().trimStart('.').replace(Regex("[^a-zA-Z0-9]"), "").lowercase(Locale.US).take(8)
-        if (clean.isNotBlank()) return clean
-        val fb = fallback.trim().trimStart('.').replace(Regex("[^a-zA-Z0-9]"), "").lowercase(Locale.US).take(8)
-        return fb.ifBlank { "mp4" }
-    }
+    private fun sanitizeOutputExt(raw: String, fallback: String): String =
+        VaultPathGuard.sanitizeOutputExt(raw, fallback)
 
     @JavascriptInterface
     fun checkEngineHealth(): String {
@@ -351,6 +334,45 @@ class AndroidBridge(
     }
 
     @JavascriptInterface
+    fun getStorageInfo(targetPath: String): String {
+        return try {
+            val prefs = context.getSharedPreferences("vault_settings", Context.MODE_PRIVATE)
+            val fallbackDir = prefs.getString("default_vault_folder", null)
+                ?.takeIf { it.isNotBlank() }
+                ?: File(Environment.getExternalStorageDirectory(), "ConversionVault").absolutePath
+            val raw = targetPath.trim().ifBlank { fallbackDir }
+            var checkDir: File? = File(raw)
+            if (checkDir != null && checkDir.exists() && checkDir.isFile) {
+                checkDir = checkDir.parentFile
+            }
+            while (checkDir != null && !checkDir.exists()) {
+                checkDir = checkDir.parentFile
+            }
+            if (checkDir == null || !checkDir.exists()) {
+                checkDir = try { Environment.getExternalStorageDirectory() } catch (_: Throwable) { context.filesDir }
+            }
+            val stat = android.os.StatFs(checkDir!!.absolutePath)
+            val freeBytes = stat.availableBytes.coerceAtLeast(0L)
+            val totalBytes = stat.totalBytes.coerceAtLeast(0L)
+            JSONObject()
+                .put("ok", true)
+                .put("path", checkDir.absolutePath)
+                .put("freeBytes", freeBytes)
+                .put("freeMB", Math.round((freeBytes / 1048576.0) * 10.0) / 10.0)
+                .put("totalBytes", totalBytes)
+                .put("totalMB", Math.round((totalBytes / 1048576.0) * 10.0) / 10.0)
+                .toString()
+        } catch (t: Throwable) {
+            JSONObject()
+                .put("ok", false)
+                .put("freeBytes", -1L)
+                .put("freeMB", -1.0)
+                .put("error", t.message ?: "Storage check unavailable")
+                .toString()
+        }
+    }
+
+    @JavascriptInterface
     fun getBatteryStatus(): String {
         return try {
             val intent = context.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
@@ -570,16 +592,17 @@ class AndroidBridge(
                     put("bitrate", br)
                     put("streamCount", if (isAudio) 1 else 2)
                     put("subtitleCount", 0)
-                    put("videoCodec", if (isAudio) "None" else ext.uppercase(Locale.US))
+                    put("probePartial", true)
+                    put("videoCodec", if (isAudio) "None" else "Unknown")
                     put("videoProfile", "—")
                     put("pixFmt", "—")
                     put("width", w)
                     put("height", h)
                     put("rotation", rotDeg)
                     put("orientation", orientLbl)
-                    put("fps", if (fps > 0.0) fps else if (!isAudio) 30.0 else 0.0)
+                    put("fps", if (fps > 0.0) fps else 0.0)
                     put("colorSpace", "—")
-                    put("audioCodec", if (isAudio) ext.uppercase(Locale.US) else "AAC")
+                    put("audioCodec", if (isAudio) ext.uppercase(Locale.US) else "Unknown")
                     put("sampleRate", sr)
                     put("channels", if (isAudio) 2 else 0)
                     put("audioBitrate", if (isAudio) br else 0L)
@@ -1181,7 +1204,13 @@ class AndroidBridge(
         val inFile = File(inputPath)
 
         var customSubBucket = req.optString("subBucket", "")
-        var customOutDir = req.optString("outputDir", "")
+            .replace("..", "_")
+            .replace(Regex("[\u0000-\u001F\\\\:*?\"<>|]"), "_")
+            .trim('/')
+        var customOutDir = if (isPluginContext()) "" else req.optString("outputDir", "").trim()
+        if (customOutDir.contains("..") || Regex("^/(data|system|proc|dev|etc|root|sys|vendor)(/|$)", RegexOption.IGNORE_CASE).containsMatchIn(customOutDir)) {
+            customOutDir = ""
+        }
         if (customSubBucket.contains("__AUTO_NUMBERED__")) {
             val nextNum = VaultStorageManager.resolveNextNumberedSubfolder(VaultStorageManager.getModuleDir(context, module, null))
             customSubBucket = customSubBucket.replace("__AUTO_NUMBERED__", nextNum)
@@ -1199,13 +1228,16 @@ class AndroidBridge(
         val rawBase = req.optString("outputBaseName", "").trim()
         val baseName = sanitizeOutputBaseName(rawBase, inFile.nameWithoutExtension + suffixStr)
         val ext = sanitizeOutputExt(req.optString("outputExt", ""), inFile.extension)
-        val conflictPolicy = req.optString("conflictPolicy", "rename").lowercase(Locale.US)
+        val conflictPolicy = req.optString("conflictPolicy", prefs.getString("duplicate_file_policy", "rename") ?: "rename").lowercase(Locale.US)
         val directOut = File(outDir, "$baseName.$ext")
         if (conflictPolicy == "skip" && directOut.exists()) {
             return JSONObject().put("ok", false).put("error", "Skipped existing file: ${directOut.name}").toString()
         }
-        val outFile = if (conflictPolicy == "overwrite" || conflictPolicy == "skip") directOut
+        var outFile = if (conflictPolicy == "overwrite" || conflictPolicy == "skip") directOut
         else VaultStorageManager.resolveNonConflictingFile(outDir, baseName, ext)
+        if (VaultPathGuard.isSameFilePath(outFile, inFile)) {
+            outFile = VaultStorageManager.resolveNonConflictingFile(outDir, "${baseName}_converted", ext)
+        }
 
         val templateArgs = req.optString("commandArgs", "-y -i {INPUT} -c copy {OUTPUT}")
         val isNativePhotoCmd = templateArgs.trim().startsWith("NATIVE_PHOTO:")
@@ -1285,10 +1317,13 @@ class AndroidBridge(
         }
         val maxLen = if (strictCustom) 1600 else 6000
         if (cmd.length > maxLen) return "Command too long"
-        if (Regex("\\b(https?|ftps?|wss?|rtmps?|rtsp|tcp|udp|srt|smb|sftp|gopher|tls|ssl|mmsh?|rtmpt|hls\\+http|concat:http)://", RegexOption.IGNORE_CASE).containsMatchIn(cmd)) {
-            return "Network URLs are blocked in offline engine"
+        if (Regex("\\b(https?|ftps?|wss?|rtmps?|rtsp|tcp|udp|srt|smb|sftp|gopher|tls|ssl|mmsh?|rtmpt|hls\\+http|concat:http|file)://|\\b(pipe|fd|subfile|crypto|data):", RegexOption.IGNORE_CASE).containsMatchIn(cmd)) {
+            return "Network/restricted protocols are blocked in offline engine"
         }
-        if (Regex("[;`$\\r\\n]|&&|\\|\\||\\$\\(|>>|<<").containsMatchIn(cmd)) {
+        val cmdForShellCheck = if (!strictCustom) {
+            cmd.replace(Regex("-(?:vf|filter_complex|af)\\s+\"(?:\\\\.|[^\"\\\\])*\""), "")
+        } else cmd
+        if (Regex("[;`$\\r\\n]|&&|\\|\\||\\$\\(|>>|<<").containsMatchIn(cmdForShellCheck)) {
             return "Shell chaining characters are blocked"
         }
         if (Regex("(^|\\s)-(filter_script|filter_complex_script|passlogfile|sdp_file|progress|protocol_whitelist|f\\s+tee)(\\s|$)", RegexOption.IGNORE_CASE).containsMatchIn(cmd)) {
@@ -1332,7 +1367,13 @@ class AndroidBridge(
                 val inFile = File(inputPath)
 
                 var customSubBucket = req.optString("subBucket", "")
-                var customOutDir = req.optString("outputDir", "")
+                    .replace("..", "_")
+                    .replace(Regex("[\u0000-\u001F\\\\:*?\"<>|]"), "_")
+                    .trim('/')
+                var customOutDir = if (isPluginContext()) "" else req.optString("outputDir", "").trim()
+                if (customOutDir.contains("..") || Regex("^/(data|system|proc|dev|etc|root|sys|vendor)(/|$)", RegexOption.IGNORE_CASE).containsMatchIn(customOutDir)) {
+                    customOutDir = ""
+                }
                 if (customSubBucket.contains("__AUTO_NUMBERED__")) {
                     val modBase = VaultStorageManager.getModuleDir(context, module, null)
                     val nextNum = numberedCache.getOrPut(modBase.absolutePath) { VaultStorageManager.resolveNextNumberedSubfolder(modBase) }
@@ -1351,7 +1392,7 @@ class AndroidBridge(
                 val rawBase = req.optString("outputBaseName", "").trim()
                 val baseName = sanitizeOutputBaseName(rawBase, inFile.nameWithoutExtension + suffixStr)
                 val ext = sanitizeOutputExt(req.optString("outputExt", ""), inFile.extension)
-                val conflictPolicy = req.optString("conflictPolicy", "rename").lowercase(Locale.US)
+                val conflictPolicy = req.optString("conflictPolicy", prefs.getString("duplicate_file_policy", "rename") ?: "rename").lowercase(Locale.US)
                 val directOut = File(outDir, "$baseName.$ext")
                 if (conflictPolicy == "skip" && (directOut.exists() || directOut.absolutePath in reservedPaths)) {
                     continue
@@ -1363,9 +1404,12 @@ class AndroidBridge(
                 } else {
                     VaultStorageManager.resolveNonConflictingFile(outDir, baseName, ext)
                 }
+                if (VaultPathGuard.isSameFilePath(outFile, inFile)) {
+                    outFile = VaultStorageManager.resolveNonConflictingFile(outDir, "${baseName}_converted", ext)
+                }
                 if (conflictPolicy == "rename") {
                     var suffixIdx = 1
-                    while (outFile.absolutePath in reservedPaths) {
+                    while (outFile.absolutePath in reservedPaths || outFile.exists()) {
                         outFile = File(outDir, "${baseName}_${suffixIdx}.${ext}")
                         suffixIdx++
                     }
@@ -1469,6 +1513,47 @@ class AndroidBridge(
     }
 
     @JavascriptInterface
+    fun pauseAfterCurrent(): String {
+        if (isPluginContext()) return blockedInPluginJson("pauseAfterCurrent")
+        return try {
+            val i = Intent(context, ConversionForegroundService::class.java).apply {
+                action = ConversionForegroundService.ACTION_PAUSE_AFTER_CURRENT
+            }
+            try { context.startService(i) } catch (_: Throwable) {}
+            JSONObject().put("ok", true).put("pauseAfterCurrent", true).toString()
+        } catch (t: Throwable) {
+            JSONObject().put("ok", false).put("error", t.message ?: "Pause after current failed").toString()
+        }
+    }
+
+    @JavascriptInterface
+    fun cancelPauseAfterCurrent(): String {
+        if (isPluginContext()) return blockedInPluginJson("cancelPauseAfterCurrent")
+        return try {
+            val i = Intent(context, ConversionForegroundService::class.java).apply {
+                action = ConversionForegroundService.ACTION_CANCEL_PAUSE_AFTER_CURRENT
+            }
+            try { context.startService(i) } catch (_: Throwable) {}
+            JSONObject().put("ok", true).put("pauseAfterCurrent", false).toString()
+        } catch (t: Throwable) {
+            JSONObject().put("ok", false).put("error", t.message ?: "Cancel pause failed").toString()
+        }
+    }
+
+    @JavascriptInterface
+    fun getQueuePauseState(): String {
+        return try {
+            JSONObject()
+                .put("ok", true)
+                .put("queuePaused", ConversionForegroundService.isQueuePaused())
+                .put("pauseAfterCurrent", ConversionForegroundService.isPauseAfterCurrent())
+                .toString()
+        } catch (t: Throwable) {
+            JSONObject().put("ok", false).put("queuePaused", false).put("pauseAfterCurrent", false).toString()
+        }
+    }
+
+    @JavascriptInterface
     fun resumeQueue(): String {
         return try {
             runBlocking {
@@ -1485,6 +1570,28 @@ class AndroidBridge(
             JSONObject().put("ok", true).toString()
         } catch (t: Throwable) {
             JSONObject().put("ok", false).put("error", t.message ?: "Resume failed").toString()
+        }
+    }
+
+    @JavascriptInterface
+    fun moveJobToTop(jobId: String): String {
+        if (isPluginContext()) return blockedInPluginJson("moveJobToTop")
+        return try {
+            var moved = false
+            runBlocking {
+                val dao = db.jobDao()
+                val target = dao.getJobById(jobId)
+                if (target != null && target.status == "QUEUED") {
+                    val queued = dao.getAllJobs().filter { it.status == "QUEUED" }
+                    val minCreated = queued.minOfOrNull { it.createdAt } ?: System.currentTimeMillis()
+                    val newCreated = (minCreated - 1000L).coerceAtLeast(1L)
+                    dao.upsertJob(target.copy(createdAt = newCreated, updatedAt = System.currentTimeMillis()))
+                    moved = true
+                }
+            }
+            JSONObject().put("ok", moved).put("jobId", jobId).toString()
+        } catch (t: Throwable) {
+            JSONObject().put("ok", false).put("error", t.message ?: "Priority update failed").toString()
         }
     }
 
@@ -1785,7 +1892,10 @@ class AndroidBridge(
             val job = db.jobDao().getJobById(jobId)
             if (job != null && deleteOutputFile) {
                 val f = File(job.outputPath)
-                if (f.exists()) f.delete()
+                val sameAsIn = VaultPathGuard.isSameFilePath(f, File(job.inputPath))
+                if (f.exists() && !sameAsIn && f.delete()) {
+                    try { android.media.MediaScannerConnection.scanFile(context, arrayOf(f.absolutePath), null, null) } catch (_: Throwable) {}
+                }
             }
             db.jobDao().deleteJob(jobId)
             ConversionComparisonStore.deleteForJob(context, jobId)
@@ -1796,6 +1906,7 @@ class AndroidBridge(
 
     @JavascriptInterface
     fun updateJobPresetMeta(jobId: String, presetName: String, presetCfgJson: String): String {
+        if (isPluginContext()) return blockedInPluginJson("updateJobPresetMeta")
         return try {
             if (jobId.isBlank()) return JSONObject().put("ok", false).put("error", "Missing jobId").toString()
             jobPresetsPrefs.edit().apply {
@@ -1810,6 +1921,7 @@ class AndroidBridge(
 
     @JavascriptInterface
     fun checkFileExists(path: String): Boolean {
+        if (isPluginContext()) return false
         return try {
             if (path.isBlank()) false else File(path).let { it.exists() && it.length() > 0L }
         } catch (_: Throwable) {
@@ -1902,7 +2014,11 @@ class AndroidBridge(
             val editor = jobPresetsPrefs.edit()
             finishedJobs.forEach { j ->
                 if (deleteFiles) {
-                    File(j.outputPath).takeIf { it.exists() }?.delete()
+                    val outF = File(j.outputPath)
+                    val sameAsIn = VaultPathGuard.isSameFilePath(outF, File(j.inputPath))
+                    if (outF.exists() && !sameAsIn && outF.delete()) {
+                        try { android.media.MediaScannerConnection.scanFile(context, arrayOf(outF.absolutePath), null, null) } catch (_: Throwable) {}
+                    }
                 }
                 ConversionComparisonStore.deleteForJob(context, j.id)
                 editor.remove(j.id).remove("cfg_${j.id}")
@@ -2229,7 +2345,21 @@ class AndroidBridge(
             put("decodePreference", prefs.getString("decode_preference", defMode))
             put("encodePreference", prefs.getString("encode_preference", defMode))
             put("logLevel", prefs.getString("log_level", "info"))
-            put("thermalGuard", prefs.getBoolean("thermal_guard", true))
+            val thermTemp = prefs.getInt("thermal_guard_temp_c", if (prefs.getBoolean("thermal_guard", true)) 45 else 0)
+            val lowBattPct = prefs.getInt("low_battery_pause_pct", if (prefs.getBoolean("low_battery_guard", true)) 15 else 0)
+            put("thermalGuard", thermTemp > 0)
+            put("thermalGuardTempC", thermTemp)
+            put("lowBatteryGuard", lowBattPct > 0)
+            put("lowBatteryPausePct", lowBattPct)
+            put("hapticsEnabled", prefs.getBoolean("haptics_enabled", true))
+            put("completionAlertStyle", prefs.getString("completion_alert_style", "sound_vibrate") ?: "sound_vibrate")
+            put("duplicateFilePolicy", prefs.getString("duplicate_file_policy", "rename") ?: "rename")
+            put("minFreeStorageMb", prefs.getInt("min_free_storage_mb", 500))
+            put("autoDeletePartials", prefs.getBoolean("auto_delete_partials", true))
+            put("smartAutoShutdown", prefs.getBoolean("smart_auto_shutdown", true))
+            put("colorLabControlStyle", prefs.getString("color_lab_ctrl_style", "dial") ?: "dial")
+            put("colorLabClipSwitch", prefs.getString("color_lab_clip_switch", "reset") ?: "reset")
+            put("gradeEngine", prefs.getString("grade_engine", "gpu") ?: "gpu")
             put("keepScreenAwake", prefs.getBoolean("keep_screen_awake", true))
             put("benchFps", prefs.getFloat("bench_fps", 0f).toDouble())
             put("isLowEndDevice", prefs.getBoolean("is_low_end_device", false))
@@ -2286,7 +2416,54 @@ class AndroidBridge(
                 putBoolean("user_customized_settings", true)
             }
             if (o.has("logLevel")) putString("log_level", o.getString("logLevel"))
-            if (o.has("thermalGuard")) putBoolean("thermal_guard", o.optBoolean("thermalGuard", true))
+            if (o.has("thermalGuardTempC")) {
+                val tc = o.optInt("thermalGuardTempC", 45).coerceIn(0, 60)
+                putInt("thermal_guard_temp_c", tc)
+                putBoolean("thermal_guard", tc > 0)
+            } else if (o.has("thermalGuard")) {
+                val tg = o.optBoolean("thermalGuard", true)
+                putBoolean("thermal_guard", tg)
+                putInt("thermal_guard_temp_c", if (tg) 45 else 0)
+            }
+            if (o.has("lowBatteryPausePct")) {
+                val bp = o.optInt("lowBatteryPausePct", 15).coerceIn(0, 50)
+                putInt("low_battery_pause_pct", bp)
+                putBoolean("low_battery_guard", bp > 0)
+            } else if (o.has("lowBatteryGuard")) {
+                val lb = o.optBoolean("lowBatteryGuard", true)
+                putBoolean("low_battery_guard", lb)
+                putInt("low_battery_pause_pct", if (lb) 15 else 0)
+            }
+            if (o.has("hapticsEnabled")) putBoolean("haptics_enabled", o.optBoolean("hapticsEnabled", true))
+            if (o.has("completionAlertStyle")) {
+                val cas = o.optString("completionAlertStyle", "sound_vibrate").lowercase(Locale.US)
+                if (cas in setOf("silent", "vibrate", "sound", "sound_vibrate")) {
+                    putString("completion_alert_style", cas)
+                }
+            }
+            if (o.has("duplicateFilePolicy")) {
+                val dfp = o.optString("duplicateFilePolicy", "rename").lowercase(Locale.US)
+                if (dfp in setOf("rename", "overwrite", "skip")) {
+                    putString("duplicate_file_policy", dfp)
+                }
+            }
+            if (o.has("minFreeStorageMb")) {
+                putInt("min_free_storage_mb", o.optInt("minFreeStorageMb", 500).coerceIn(0, 10240))
+            }
+            if (o.has("autoDeletePartials")) putBoolean("auto_delete_partials", o.optBoolean("autoDeletePartials", true))
+            if (o.has("smartAutoShutdown")) putBoolean("smart_auto_shutdown", o.optBoolean("smartAutoShutdown", true))
+            if (o.has("colorLabControlStyle")) {
+                val cs = if (o.optString("colorLabControlStyle", "dial").equals("list", true)) "list" else "dial"
+                putString("color_lab_ctrl_style", cs)
+            }
+            if (o.has("colorLabClipSwitch")) {
+                val csw = if (o.optString("colorLabClipSwitch", "reset").equals("keep", true)) "keep" else "reset"
+                putString("color_lab_clip_switch", csw)
+            }
+            if (o.has("gradeEngine")) {
+                val ge = if (o.optString("gradeEngine", "gpu").equals("cpu", true)) "cpu" else "gpu"
+                putString("grade_engine", ge)
+            }
             if (o.has("keepScreenAwake")) {
                 val keepOn = o.optBoolean("keepScreenAwake", true)
                 putBoolean("keep_screen_awake", keepOn)
@@ -2455,6 +2632,7 @@ class AndroidBridge(
     private fun executeFfmpegWithProgress(
         cmd: String,
         expectedDurationMs: Long,
+        onSessionStarted: ((Long) -> Unit)? = null,
         onTick: (Int, Float, Long) -> Unit
     ): com.arthenica.ffmpegkit.FFmpegSession {
         val latch = CountDownLatch(1)
@@ -2473,6 +2651,7 @@ class AndroidBridge(
                 }
             }
         )
+        try { onSessionStarted?.invoke(session.sessionId) } catch (_: Throwable) {}
         try { latch.await() } catch (_: InterruptedException) {}
         return session
     }
@@ -2617,6 +2796,7 @@ class AndroidBridge(
                     put("error", "${t.javaClass.simpleName}: ${t.message}")
                 }.toString()
             } finally {
+                activeIntegrityFfmpegSessionId = -1L
                 activity.setKeepScreenAwake(false)
             }
             activity.runOnUiThread {
@@ -2663,6 +2843,17 @@ class AndroidBridge(
             JSONObject().put("ok", ok).toString()
         } catch (t: Throwable) {
             JSONObject().put("ok", false).put("error", t.message ?: "Delete failed").toString()
+        }
+    }
+
+    @Volatile private var activeIntegrityFfmpegSessionId: Long = -1L
+
+    @JavascriptInterface
+    fun cancelIntegrityScan() {
+        val sid = activeIntegrityFfmpegSessionId
+        if (sid > 0L) {
+            try { FFmpegKit.cancel(sid) } catch (_: Throwable) {}
+            activeIntegrityFfmpegSessionId = -1L
         }
     }
 
@@ -3144,7 +3335,7 @@ class AndroidBridge(
 
                     if (vCount > 0) {
                         emitUiProgress("onIntegrityProgress", 52, "Fast Keyframe Scan: checking blackouts & freezes...", file.name)
-                        val sKf = executeFfmpegWithProgress("-nostdin -v info -skip_frame nokey -i \"$safePath\" -map 0:v:0 -an -sn -dn -vf \"blackdetect=d=1.5:pix_th=0.10,freezedetect=n=0.001:d=3.0\" -f null -", expDurMs) { pct, fps, _ ->
+                        val sKf = executeFfmpegWithProgress("-nostdin -v info -skip_frame nokey -i \"$safePath\" -map 0:v:0 -an -sn -dn -vf \"blackdetect=d=1.5:pix_th=0.10,freezedetect=n=0.001:d=3.0\" -f null -", expDurMs, onSessionStarted = { activeIntegrityFfmpegSessionId = it }) { pct, fps, _ ->
                             val scaled = 52 + ((pct * 38) / 100)
                             val fpsTxt = if (fps > 0f) " · ${fps.toInt()} kf/s" else ""
                             emitUiProgress("onIntegrityProgress", scaled, "Fast Keyframe Scan · $pct%$fpsTxt", file.name)
@@ -3209,7 +3400,7 @@ class AndroidBridge(
                         val vCodecLow = (vObj?.optString("codec_name", "") ?: "").lowercase(Locale.US)
                         // Always use Software (CPU) decode for Deep/Forensic scans so strict -err_detect CRC/NAL/buffer checks are actually enforced!
                         emitUiProgress("onIntegrityProgress", 36, "Deep scanning Video stream on CPU (v:0)...", file.name)
-                        val sVid = executeFfmpegWithProgress("-nostdin -v error -err_detect +crccheck+bitstream+buffer+explode -i \"$safePath\" -map 0:v:0 -an -sn -dn -f null -", expDurMs) { pct, fps, _ ->
+                        val sVid = executeFfmpegWithProgress("-nostdin -v error -err_detect +crccheck+bitstream+buffer+explode -i \"$safePath\" -map 0:v:0 -an -sn -dn -f null -", expDurMs, onSessionStarted = { activeIntegrityFfmpegSessionId = it }) { pct, fps, _ ->
                             val scaled = 36 + ((pct * 34) / 100)
                             val fpsTxt = if (fps > 0f) " · ${fps.toInt()} fps" else ""
                             emitUiProgress("onIntegrityProgress", scaled, "Deep scan (CPU · v:0) · $pct%$fpsTxt", file.name)
@@ -3292,7 +3483,7 @@ class AndroidBridge(
                     if (aCount > 0) {
                         val expDurMsA = (durationSec * 1000.0).toLong().coerceAtLeast(1000L)
                         emitUiProgress("onIntegrityProgress", if (mediaKind == "video") 72 else 40, "Deep scanning Audio stream (a:0)...", file.name)
-                        val sAud = executeFfmpegWithProgress("-v error -err_detect +crccheck+bitstream+buffer+explode -i \"$safePath\" -map 0:a:0 -vn -sn -dn -f null -", expDurMsA) { pct, _, _ ->
+                        val sAud = executeFfmpegWithProgress("-v error -err_detect +crccheck+bitstream+buffer+explode -i \"$safePath\" -map 0:a:0 -vn -sn -dn -f null -", expDurMsA, onSessionStarted = { activeIntegrityFfmpegSessionId = it }) { pct, _, _ ->
                             val base = if (mediaKind == "video") 72 else 40
                             val span = if (mediaKind == "video") 18 else 48
                             val scaled = base + ((pct * span) / 100)
@@ -3344,7 +3535,7 @@ class AndroidBridge(
                     if (aCount > 0) {
                         val expDurMsA = (durationSec * 1000.0).toLong().coerceAtLeast(1000L)
                         emitUiProgress("onIntegrityProgress", 40, "Deep scanning Audio stream (a:0)...", file.name)
-                        val sAud = executeFfmpegWithProgress("-v error -err_detect +crccheck+bitstream+buffer+explode -i \"$safePath\" -map 0:a:0 -vn -sn -dn -f null -", expDurMsA) { pct, _, _ ->
+                        val sAud = executeFfmpegWithProgress("-v error -err_detect +crccheck+bitstream+buffer+explode -i \"$safePath\" -map 0:a:0 -vn -sn -dn -f null -", expDurMsA, onSessionStarted = { activeIntegrityFfmpegSessionId = it }) { pct, _, _ ->
                             val scaled = 40 + ((pct * 48) / 100)
                             emitUiProgress("onIntegrityProgress", scaled, "Deep scanning Audio stream (a:0) · $pct%", file.name)
                         }
@@ -3813,66 +4004,164 @@ class AndroidBridge(
 
 
 
-    @JavascriptInterface
-    fun extractVideoFrameBase64(inputPath: String, timeMs: Long): String {
+    private val previewFrameExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val latestPreviewReqId = java.util.concurrent.atomic.AtomicLong(0L)
+    private val previewDurationCache = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val previewColorScaleCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val pendingPreviewFrames = java.util.concurrent.ConcurrentHashMap<Long, String>()
+
+    private fun resolvePreviewColorScaleOpts(absPath: String): String {
+        previewColorScaleCache[absPath]?.let { return it }
+        var opts = ""
+        try {
+            val info = com.arthenica.ffmpegkit.FFprobeKit.getMediaInformation(absPath)?.mediaInformation
+            val durSec = info?.duration?.toDoubleOrNull() ?: 0.0
+            if (durSec > 0.0) {
+                previewDurationCache[absPath] = (durSec * 1000.0).toLong()
+            }
+            val streams = info?.streams
+            val vStream = streams?.firstOrNull { (it.type ?: "").equals("video", ignoreCase = true) }
+            val props = vStream?.allProperties
+            val colorSpc = props?.optString("color_space", "")?.lowercase(Locale.US) ?: ""
+            val colorRng = props?.optString("color_range", "")?.lowercase(Locale.US) ?: ""
+            val mat = when {
+                colorSpc.contains("2020") -> "bt2020"
+                colorSpc.contains("709") -> "bt709"
+                colorSpc.contains("170m") || colorSpc.contains("470") || colorSpc.contains("601") -> "bt601"
+                else -> ""
+            }
+            val rng = when (colorRng) {
+                "pc", "jpeg", "full" -> "pc"
+                "tv", "mpeg", "limited" -> "tv"
+                else -> ""
+            }
+            val parts = mutableListOf<String>()
+            if (mat.isNotBlank()) parts.add("in_color_matrix=$mat")
+            if (rng.isNotBlank()) parts.add("in_range=$rng")
+            opts = if (parts.isNotEmpty()) ":" + parts.joinToString(":") else ""
+        } catch (_: Throwable) {}
+        previewColorScaleCache[absPath] = opts
+        return opts
+    }
+
+    private fun decodePreviewFrameInternal(inputPath: String, timeMs: Long): String {
         return try {
             val resolved = VaultStorageManager.resolveInputPath(context, inputPath)
             val file = File(resolved)
             if (!file.exists()) {
-                return JSONObject().put("ok", false).put("error", "Video file not found").toString()
+                return JSONObject().put("ok", false).put("error", "Media file not found").toString()
             }
-            var durationMs = 0L
+            var durationMs = previewDurationCache[file.absolutePath] ?: 0L
             var bmp: android.graphics.Bitmap? = null
+            var usedFfmpegFallback = false
             val extLow = file.extension.lowercase(Locale.US)
-            val isImageFile = extLow in setOf("jpg", "jpeg", "png", "webp", "heic", "heif", "bmp", "gif", "dng", "avif")
+            val isImageFile = extLow in setOf(
+                "jpg", "jpeg", "png", "webp", "heic", "heif", "bmp", "gif",
+                "dng", "avif", "tiff", "tif", "tga", "cr2", "nef", "arw",
+                "raf", "rw2", "orf", "exr", "hdr", "jxl"
+            )
+
+            // 1. Image / RAW path: ImageDecoder (API 28+, native HEIC/AVIF/DNG/EXIF) -> BitmapFactory -> FFmpeg
             if (isImageFile) {
-                try {
-                    val rawBmp = BitmapFactory.decodeFile(file.absolutePath)
-                    if (rawBmp != null) {
-                        var rotDeg = 0f
-                        try {
-                            val ex = androidx.exifinterface.media.ExifInterface(file.absolutePath)
-                            rotDeg = when (ex.getAttributeInt(androidx.exifinterface.media.ExifInterface.TAG_ORIENTATION, androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL)) {
-                                androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-                                androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-                                androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-                                else -> 0f
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                    try {
+                        val src = android.graphics.ImageDecoder.createSource(file)
+                        bmp = android.graphics.ImageDecoder.decodeBitmap(src) { decoder, info, _ ->
+                            decoder.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+                            val w = info.size.width
+                            val h = info.size.height
+                            val maxE = maxOf(w, h)
+                            if (maxE > 2160) {
+                                val sc = 2160.0 / maxE.toDouble()
+                                decoder.setTargetSize(
+                                    (w * sc).toInt().coerceAtLeast(2),
+                                    (h * sc).toInt().coerceAtLeast(2)
+                                )
                             }
-                        } catch (_: Throwable) {}
-                        if (rotDeg != 0f) {
-                            val m = android.graphics.Matrix().apply { postRotate(rotDeg) }
-                            bmp = android.graphics.Bitmap.createBitmap(rawBmp, 0, 0, rawBmp.width, rawBmp.height, m, true)
-                            if (bmp !== rawBmp) try { rawBmp.recycle() } catch (_: Throwable) {}
-                        } else {
-                            bmp = rawBmp
                         }
-                    }
-                } catch (_: Throwable) {}
-            }
-            if (!isImageFile && bmp == null) {
-            val mmr = MediaMetadataRetriever()
-            try {
-                mmr.setDataSource(file.absolutePath)
-                durationMs = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
-                val safeMs = if (durationMs > 0L) timeMs.coerceIn(0L, (durationMs - 40L).coerceAtLeast(0L)) else timeMs.coerceAtLeast(0L)
-                bmp = mmr.getFrameAtTime(safeMs * 1000L, MediaMetadataRetriever.OPTION_CLOSEST)
-                    ?: mmr.getFrameAtTime(safeMs * 1000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-            } catch (_: Throwable) {
-            } finally {
-                try { mmr.release() } catch (_: Throwable) {}
-            }
+                    } catch (_: Throwable) {}
+                }
+                if (bmp == null) {
+                    try {
+                        val rawBmp = BitmapFactory.decodeFile(file.absolutePath)
+                        if (rawBmp != null) {
+                            var rotDeg = 0f
+                            try {
+                                val ex = androidx.exifinterface.media.ExifInterface(file.absolutePath)
+                                rotDeg = when (ex.getAttributeInt(androidx.exifinterface.media.ExifInterface.TAG_ORIENTATION, androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL)) {
+                                    androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                                    androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                                    androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                                    else -> 0f
+                                }
+                            } catch (_: Throwable) {}
+                            if (rotDeg != 0f) {
+                                val m = android.graphics.Matrix().apply { postRotate(rotDeg) }
+                                bmp = android.graphics.Bitmap.createBitmap(rawBmp, 0, 0, rawBmp.width, rawBmp.height, m, true)
+                                if (bmp !== rawBmp) try { rawBmp.recycle() } catch (_: Throwable) {}
+                            } else {
+                                bmp = rawBmp
+                            }
+                        }
+                    } catch (_: Throwable) {}
+                }
             }
 
-            if (bmp == null) {
-                // Fallback to 1-frame FFmpeg snapshot for MKV / AV1 / exotic codecs
-                val tmp = File(context.cacheDir, "cv_frame_${System.currentTimeMillis()}.jpg")
+            // 2. Standard Video path: MediaMetadataRetriever
+            if (!isImageFile && bmp == null) {
+                val mmr = MediaMetadataRetriever()
                 try {
-                    val sec = String.format(Locale.US, "%.3f", timeMs.coerceAtLeast(0L) / 1000.0)
-                    val safeFrameIn = file.absolutePath.replace("\"", "\\\"")
-                    val cmd = "-y -ss $sec -i \"$safeFrameIn\" -frames:v 1 -vf \"scale='min(2160,iw)':-2\" -q:v 1 \"${tmp.absolutePath}\""
+                    mmr.setDataSource(file.absolutePath)
+                    val d = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                    if (d > 0L) {
+                        durationMs = d
+                        previewDurationCache[file.absolutePath] = d
+                    }
+                    val safeMs = if (durationMs > 0L) timeMs.coerceIn(0L, (durationMs - 40L).coerceAtLeast(0L)) else timeMs.coerceAtLeast(0L)
+                    bmp = mmr.getFrameAtTime(safeMs * 1000L, MediaMetadataRetriever.OPTION_CLOSEST)
+                        ?: mmr.getFrameAtTime(safeMs * 1000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                } catch (_: Throwable) {
+                } finally {
+                    try { mmr.release() } catch (_: Throwable) {}
+                }
+            }
+
+            // 3. Universal FFmpeg Fallback for unsupported video/photo/RAW formats (MKV, AV1, ProRes, 10-bit HEVC, MOV, EXR, TIFF, etc.)
+            if (bmp == null) {
+                usedFfmpegFallback = true
+                if (!isImageFile && durationMs <= 0L) {
+                    try {
+                        val info = com.arthenica.ffmpegkit.FFprobeKit.getMediaInformation(file.absolutePath)?.mediaInformation
+                        val durSec = info?.duration?.toDoubleOrNull() ?: 0.0
+                        if (durSec > 0.0) {
+                            durationMs = (durSec * 1000.0).toLong()
+                            previewDurationCache[file.absolutePath] = durationMs
+                        }
+                    } catch (_: Throwable) {}
+                }
+                val colorScaleOpts = if (isImageFile) "" else resolvePreviewColorScaleOpts(file.absolutePath)
+                if (!isImageFile && durationMs <= 0L) durationMs = previewDurationCache[file.absolutePath] ?: 0L
+                val tmp = File(context.cacheDir, "cv_frame_${System.nanoTime()}_${Thread.currentThread().id}.png")
+                try {
+                    val safeFrameIn = escapeFfmpegQuotedPath(file.absolutePath)
+                    val safeTmpOut = escapeFfmpegQuotedPath(tmp.absolutePath)
+                    val cmd = if (isImageFile) {
+                        "-y -threads 2 -i \"$safeFrameIn\" -frames:v 1 -vf \"scale='min(2160,iw)':-2:flags=lanczos$colorScaleOpts\" \"$safeTmpOut\""
+                    } else {
+                        val safeMs = if (durationMs > 0L) timeMs.coerceIn(0L, (durationMs - 80L).coerceAtLeast(0L)) else timeMs.coerceAtLeast(0L)
+                        val sec = String.format(Locale.US, "%.3f", safeMs / 1000.0)
+                        "-y -threads 2 -noaccurate_seek -ss $sec -i \"$safeFrameIn\" -frames:v 1 -vf \"scale='min(2160,iw)':-2:flags=lanczos$colorScaleOpts\" \"$safeTmpOut\""
+                    }
                     val session = FFmpegKit.execute(cmd)
                     if (ReturnCode.isSuccess(session.returnCode) && tmp.exists() && tmp.length() > 0L) {
                         bmp = BitmapFactory.decodeFile(tmp.absolutePath)
+                    } else if (!isImageFile) {
+                        // Retry at frame 0 if seeking past EOF on exotic container
+                        val retryCmd = "-y -threads 2 -i \"$safeFrameIn\" -frames:v 1 -vf \"scale='min(2160,iw)':-2:flags=lanczos$colorScaleOpts\" \"$safeTmpOut\""
+                        val rSess = FFmpegKit.execute(retryCmd)
+                        if (ReturnCode.isSuccess(rSess.returnCode) && tmp.exists() && tmp.length() > 0L) {
+                            bmp = BitmapFactory.decodeFile(tmp.absolutePath)
+                        }
                     }
                 } catch (_: Throwable) {
                 } finally {
@@ -3881,7 +4170,7 @@ class AndroidBridge(
             }
 
             if (bmp == null) {
-                return JSONObject().put("ok", false).put("durationMs", durationMs).put("error", "Could not decode frame").toString()
+                return JSONObject().put("ok", false).put("durationMs", durationMs).put("error", "Could not decode preview frame").toString()
             }
 
             val origW = bmp.width
@@ -3897,18 +4186,236 @@ class AndroidBridge(
                 }
             } else bmp
 
+            // Lossless preview encoding (zero 8x8 JPEG block artifacts & zero 4:2:0 chroma noise when grading!)
             val baos = java.io.ByteArrayOutputStream()
-            finalBmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 98, baos)
+            val mimeType = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                finalBmp.compress(android.graphics.Bitmap.CompressFormat.WEBP_LOSSLESS, 0, baos)
+                "image/webp"
+            } else {
+                finalBmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, baos)
+                "image/png"
+            }
             val b64 = android.util.Base64.encodeToString(baos.toByteArray(), android.util.Base64.NO_WRAP)
             try { finalBmp.recycle() } catch (_: Throwable) {}
 
             JSONObject()
                 .put("ok", true)
                 .put("isImage", isImageFile)
+                .put("isUnsupportedVideo", !isImageFile && usedFfmpegFallback)
                 .put("durationMs", durationMs)
                 .put("width", origW)
                 .put("height", origH)
-                .put("dataUrl", "data:image/jpeg;base64,$b64")
+                .put("dataUrl", "data:$mimeType;base64,$b64")
+                .toString()
+        } catch (t: Throwable) {
+            JSONObject().put("ok", false).put("error", "${t.javaClass.simpleName}: ${t.message}").toString()
+        }
+    }
+
+    @JavascriptInterface
+    fun extractVideoFrameBase64(inputPath: String, timeMs: Long): String {
+        return decodePreviewFrameInternal(inputPath, timeMs)
+    }
+
+    @JavascriptInterface
+    fun consumePreviewFrame(requestId: Long): String {
+        return pendingPreviewFrames.remove(requestId) ?: ""
+    }
+
+    @JavascriptInterface
+    fun extractVideoFrameAsync(inputPath: String, timeMs: Long, requestId: Long) {
+        latestPreviewReqId.set(requestId)
+        previewFrameExecutor.execute {
+            if (latestPreviewReqId.get() != requestId) return@execute
+            val payload = decodePreviewFrameInternal(inputPath, timeMs)
+            if (latestPreviewReqId.get() != requestId) return@execute
+            pendingPreviewFrames.clear()
+            pendingPreviewFrames[requestId] = payload
+            activity.runOnUiThread {
+                if (latestPreviewReqId.get() != requestId) {
+                    pendingPreviewFrames.remove(requestId)
+                    return@runOnUiThread
+                }
+                activity.evalJsFromBridge(
+                    "if(typeof window.onVaultFrameReady==='function'){window.onVaultFrameReady($requestId);}"
+                )
+            }
+        }
+    }
+
+    private val filmstripExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val activeFilmstripSessionId = java.util.concurrent.atomic.AtomicLong(0L)
+
+    private fun getFilmstripCacheDir(): File =
+        File(context.cacheDir, "cv_filmstrip").apply { if (!exists()) mkdirs() }
+
+    private fun clearFilmstripCacheFiles() {
+        try {
+            getFilmstripCacheDir().listFiles()?.forEach { f ->
+                try { f.delete() } catch (_: Throwable) {}
+            }
+        } catch (_: Throwable) {}
+    }
+
+    @Volatile private var activeFilmstripFfmpegSid: Long = -1L
+
+    @JavascriptInterface
+    fun cancelFilmstrip() {
+        activeFilmstripSessionId.incrementAndGet()
+        val fSid = activeFilmstripFfmpegSid
+        if (fSid > 0L) {
+            try { FFmpegKit.cancel(fSid) } catch (_: Throwable) {}
+            activeFilmstripFfmpegSid = -1L
+        }
+        filmstripExecutor.execute { clearFilmstripCacheFiles() }
+    }
+
+    @JavascriptInterface
+    fun startUnsupportedFilmstrip(inputPath: String, durationMsHint: Long, requestedCount: Int): Long {
+        val sid = activeFilmstripSessionId.incrementAndGet()
+        val count = requestedCount.coerceIn(3, 8)
+        filmstripExecutor.execute {
+            if (activeFilmstripSessionId.get() != sid) return@execute
+            clearFilmstripCacheFiles()
+            try {
+                val resolved = VaultStorageManager.resolveInputPath(context, inputPath)
+                val file = File(resolved)
+                if (!file.exists()) return@execute
+
+                var durMs = if (durationMsHint > 0L) durationMsHint else (previewDurationCache[file.absolutePath] ?: 0L)
+                if (durMs <= 0L) {
+                    try {
+                        val info = com.arthenica.ffmpegkit.FFprobeKit.getMediaInformation(file.absolutePath)?.mediaInformation
+                        val durSec = info?.duration?.toDoubleOrNull() ?: 0.0
+                        if (durSec > 0.0) {
+                            durMs = (durSec * 1000.0).toLong()
+                            previewDurationCache[file.absolutePath] = durMs
+                        }
+                    } catch (_: Throwable) {}
+                }
+                val safeDur = if (durMs > 1000L) durMs else 10_000L
+                val actualCount = if (safeDur < 4000L) minOf(count, 4) else count
+                val fracs = when (actualCount) {
+                    3 -> doubleArrayOf(0.08, 0.50, 0.90)
+                    4 -> doubleArrayOf(0.06, 0.35, 0.65, 0.92)
+                    5 -> doubleArrayOf(0.05, 0.27, 0.50, 0.73, 0.94)
+                    6 -> doubleArrayOf(0.05, 0.22, 0.40, 0.58, 0.76, 0.94)
+                    8 -> doubleArrayOf(0.04, 0.16, 0.29, 0.42, 0.55, 0.68, 0.81, 0.94)
+                    else -> doubleArrayOf(0.05, 0.18, 0.34, 0.50, 0.66, 0.82, 0.94)
+                }
+
+                val dir = getFilmstripCacheDir()
+                val colorScaleOpts = resolvePreviewColorScaleOpts(file.absolutePath)
+                val safeIn = escapeFfmpegQuotedPath(file.absolutePath)
+                val isApi30 = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R
+                val stillExt = if (isApi30) "webp" else "png"
+
+                for (idx in fracs.indices) {
+                    if (activeFilmstripSessionId.get() != sid) return@execute
+                    val tsMs = (safeDur * fracs[idx]).toLong().coerceIn(0L, (safeDur - 80L).coerceAtLeast(0L))
+                    val sec = String.format(Locale.US, "%.3f", tsMs / 1000.0)
+                    val tmpPng = File(dir, "tmp_${sid}_${idx}.png")
+                    var bmp: android.graphics.Bitmap? = null
+                    try {
+                        val safeTmp = escapeFfmpegQuotedPath(tmpPng.absolutePath)
+                        val runFilmstripCmd: (String) -> com.arthenica.ffmpegkit.FFmpegSession = { fCmd ->
+                            val fLatch = CountDownLatch(1)
+                            val fSess = FFmpegKit.executeAsync(fCmd) { _ -> fLatch.countDown() }
+                            activeFilmstripFfmpegSid = fSess.sessionId
+                            try { fLatch.await() } catch (_: InterruptedException) {}
+                            finally { if (activeFilmstripFfmpegSid == fSess.sessionId) activeFilmstripFfmpegSid = -1L }
+                            fSess
+                        }
+                        val cmd = "-y -threads 2 -noaccurate_seek -ss $sec -i \"$safeIn\" -frames:v 1 -vf \"scale='min(2160,iw)':-2:flags=lanczos$colorScaleOpts\" \"$safeTmp\""
+                        val sess = runFilmstripCmd(cmd)
+                        if (ReturnCode.isSuccess(sess.returnCode) && tmpPng.exists() && tmpPng.length() > 0L) {
+                            bmp = BitmapFactory.decodeFile(tmpPng.absolutePath)
+                        } else if (idx == 0 && activeFilmstripSessionId.get() == sid) {
+                            val rCmd = "-y -threads 2 -i \"$safeIn\" -frames:v 1 -vf \"scale='min(2160,iw)':-2:flags=lanczos$colorScaleOpts\" \"$safeTmp\""
+                            val rSess = runFilmstripCmd(rCmd)
+                            if (ReturnCode.isSuccess(rSess.returnCode) && tmpPng.exists() && tmpPng.length() > 0L) {
+                                bmp = BitmapFactory.decodeFile(tmpPng.absolutePath)
+                            }
+                        }
+                    } catch (_: Throwable) {
+                    } finally {
+                        try { tmpPng.delete() } catch (_: Throwable) {}
+                    }
+
+                    if (activeFilmstripSessionId.get() != sid) {
+                        try { bmp?.recycle() } catch (_: Throwable) {}
+                        return@execute
+                    }
+                    if (bmp == null) continue
+
+                    // Save lossless full-res still to cache (effort 0 = 100% lossless & ~15x faster)
+                    val outFile = File(dir, "s${sid}_${idx}.$stillExt")
+                    try {
+                        java.io.FileOutputStream(outFile).use { fos ->
+                            if (isApi30) {
+                                bmp.compress(android.graphics.Bitmap.CompressFormat.WEBP_LOSSLESS, 0, fos)
+                            } else {
+                                bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, fos)
+                            }
+                        }
+                    } catch (_: Throwable) {}
+
+                    // Build tiny 160px thumbnail for the filmstrip strip (~4 KB)
+                    var thumbDataUrl = ""
+                    try {
+                        val maxE = maxOf(bmp.width, bmp.height).coerceAtLeast(1)
+                        val sc = 160f / maxE.toFloat()
+                        val tw = (bmp.width * sc).toInt().coerceAtLeast(2)
+                        val th = (bmp.height * sc).toInt().coerceAtLeast(2)
+                        val tBmp = android.graphics.Bitmap.createScaledBitmap(bmp, tw, th, true)
+                        val tBaos = java.io.ByteArrayOutputStream()
+                        tBmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 76, tBaos)
+                        if (tBmp !== bmp) try { tBmp.recycle() } catch (_: Throwable) {}
+                        val tb64 = android.util.Base64.encodeToString(tBaos.toByteArray(), android.util.Base64.NO_WRAP)
+                        thumbDataUrl = "data:image/jpeg;base64,$tb64"
+                    } catch (_: Throwable) {}
+                    try { bmp.recycle() } catch (_: Throwable) {}
+
+                    if (activeFilmstripSessionId.get() != sid) return@execute
+                    val thumbLit = JSONObject.quote(thumbDataUrl)
+                    activity.runOnUiThread {
+                        if (activeFilmstripSessionId.get() != sid) return@runOnUiThread
+                        activity.evalJsFromBridge(
+                            "if(typeof window.onVaultFilmstripSlot==='function'){window.onVaultFilmstripSlot($sid,$idx,$actualCount,$tsMs,$thumbLit);}"
+                        )
+                    }
+                }
+
+                if (activeFilmstripSessionId.get() == sid) {
+                    activity.runOnUiThread {
+                        if (activeFilmstripSessionId.get() != sid) return@runOnUiThread
+                        activity.evalJsFromBridge(
+                            "if(typeof window.onVaultFilmstripDone==='function'){window.onVaultFilmstripDone($sid,$actualCount);}"
+                        )
+                    }
+                }
+            } catch (_: Throwable) {}
+        }
+        return sid
+    }
+
+    @JavascriptInterface
+    fun loadFilmstripFrame(sessionId: Long, index: Int): String {
+        return try {
+            val dir = getFilmstripCacheDir()
+            val webpFile = File(dir, "s${sessionId}_${index}.webp")
+            val pngFile = File(dir, "s${sessionId}_${index}.png")
+            val target = when {
+                webpFile.exists() && webpFile.length() > 0L -> webpFile
+                pngFile.exists() && pngFile.length() > 0L -> pngFile
+                else -> null
+            } ?: return JSONObject().put("ok", false).put("error", "Still not ready yet").toString()
+            val mime = if (target.name.endsWith(".webp")) "image/webp" else "image/png"
+            val bytes = target.readBytes()
+            val b64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+            JSONObject()
+                .put("ok", true)
+                .put("dataUrl", "data:$mime;base64,$b64")
                 .toString()
         } catch (t: Throwable) {
             JSONObject().put("ok", false).put("error", "${t.javaClass.simpleName}: ${t.message}").toString()
@@ -4291,11 +4798,13 @@ class AndroidBridge(
         val cl = fx.optDouble("clarity", 0.0)
         val gr = fx.optDouble("grain", 0.0)
         val ha = fx.optDouble("halation", 0.0)
+        val bl = fx.optDouble("bloom", 0.0)
         val vg = fx.optDouble("vignette", 0.0)
         if (sh > 0.01) parts.add("Sharp ${Math.round(sh * 100)}%")
         if (cl > 0.01) parts.add("Clarity ${Math.round(cl * 100)}%")
         if (gr > 0.01) parts.add("Grain ${Math.round(gr * 100)}%")
         if (ha > 0.01) parts.add("Halation ${Math.round(ha * 100)}%")
+        if (bl > 0.01) parts.add("Bloom ${Math.round(bl * 100)}%")
         if (vg > 0.01) parts.add("Vignette ${Math.round(vg * 100)}%")
         return parts.joinToString(" · ")
     }
@@ -4460,6 +4969,13 @@ class AndroidBridge(
                 val obj = parseCvGradeJson(target.readText())
                 if (obj != null && obj.optJSONObject("fx") != null) {
                     fxObj = obj.optJSONObject("fx")!!
+                }
+            }
+            if (cubePath.isNotBlank()) {
+                runCatching {
+                    val fxSidecar = File("$cubePath.fx.json")
+                    if (fxObj.length() > 0) fxSidecar.writeText(fxObj.toString())
+                    else if (fxSidecar.exists()) fxSidecar.delete()
                 }
             }
             JSONObject()
@@ -4920,8 +5436,10 @@ class AndroidBridge(
                 .take(44)
             val safeFile = "$rawBase.html"
             val cspTag = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'self' 'unsafe-inline' data: blob:; connect-src 'none';\">"
-            val hardened = if (htmlContent.contains("<head>", ignoreCase = true)) {
-                htmlContent.replaceFirst(Regex("(?i)<head>"), "<head>\n  $cspTag")
+            val headRe = Regex("(?i)<head(?:\\s[^>]*)?>")
+            val headMatch = headRe.find(htmlContent)
+            val hardened = if (headMatch != null) {
+                htmlContent.replaceRange(headMatch.range, "${headMatch.value}\n  $cspTag")
             } else {
                 "$cspTag\n$htmlContent"
             }
@@ -4947,6 +5465,7 @@ class AndroidBridge(
 
     @JavascriptInterface
     fun readHtmlPlugin(pluginFile: String): String {
+        if (isPluginContext()) return ""
         return try {
             val safe = File(pluginFile).name.replace(Regex("[^a-zA-Z0-9._-]"), "_")
             val f = File(File(context.filesDir, "html_plugins"), safe)
@@ -5000,6 +5519,26 @@ class AndroidBridge(
                 .toString()
         } catch (t: Throwable) {
             JSONObject().put("ok", false).put("error", "${t.javaClass.simpleName}: ${t.message}").toString()
+        }
+    }
+
+    @JavascriptInterface
+    fun setActiveWorkState(active: Boolean) {
+        if (isPluginContext()) return
+        activity.setJsActiveWorkProtected(active)
+    }
+
+    @JavascriptInterface
+    fun isEngineActive(): Boolean {
+        if (isPluginContext()) return false
+        return ConversionForegroundService.isEngineBusyOrPaused()
+    }
+
+    @JavascriptInterface
+    fun shutdownAndExitApp() {
+        if (isPluginContext()) return
+        activity.runOnUiThread {
+            activity.performCleanShutdownAndExit()
         }
     }
 

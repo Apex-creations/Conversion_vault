@@ -759,9 +759,13 @@
         </div>
         <div>
           <div class="brand-name">Conversion Vault</div>
-          <div class="brand-sub" id="home-brand-sub">OFFLINE MEDIA ENGINE · v2.4.0</div>
+          <div class="brand-sub" id="home-brand-sub">OFFLINE MEDIA ENGINE · v2.8.29</div>
         </div>
       </div>
+      <button type="button" id="btn-home-exit-ram" title="Shut Down Engine &amp; Free RAM" aria-label="Shut Down Engine and Free RAM" style="display:inline-flex; align-items:center; gap:5px; padding:6px 10px; border-radius:999px; border:1px solid rgba(248,113,113,0.34); background:rgba(248,113,113,0.10); color:#fca5a5; font-size:11px; font-weight:700; cursor:pointer; flex-shrink:0;">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>
+        <span>Exit</span>
+      </button>
     </header>
 
     <!-- TAB 1: HOME BASE (PAGE 1) -->
@@ -1282,9 +1286,11 @@
               try {
                 const blob = new Blob([htmlContent], { type: 'text/html' });
                 const a = document.createElement('a');
-                a.href = URL.createObjectURL(blob);
+                const bUrl = URL.createObjectURL(blob);
+                a.href = bUrl;
                 a.download = safeBase + '.html';
                 a.click();
+                setTimeout(() => { try { URL.revokeObjectURL(bUrl); } catch (_) {} }, 1000);
                 exported++; lastName = safeBase + '.html';
               } catch (_) {}
             }
@@ -1300,9 +1306,11 @@
               try {
                 const blob = new Blob([jsonStr], { type: 'application/json' });
                 const a = document.createElement('a');
-                a.href = URL.createObjectURL(blob);
+                const bUrl = URL.createObjectURL(blob);
+                a.href = bUrl;
                 a.download = safeBase + '.json';
                 a.click();
+                setTimeout(() => { try { URL.revokeObjectURL(bUrl); } catch (_) {} }, 1000);
                 exported++; lastName = safeBase + '.json';
               } catch (_) {}
             }

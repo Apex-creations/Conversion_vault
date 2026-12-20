@@ -38,7 +38,7 @@
     /\/Android\/(data|obb)\b/i
   ];
 
-  const NET_PROTOCOLS = /\b(https?|ftps?|rtmps?|rtsp|tcp|udp|srt|smb|sftp|gopher|tls|ssl|mmsh?|rtmpt|hls\+http|concat:http)\s*:/i;
+  const NET_PROTOCOLS = /\b(https?|ftps?|rtmps?|rtsp|tcp|udp|srt|smb|sftp|gopher|tls|ssl|mmsh?|rtmpt|hls\+http|concat:http|file|pipe|fd|subfile|crypto|data)\s*:/i;
   const SHELL_INJECT = /[;`$|\r\n]|&&|\|\||\$\(|>>|<<|[\x00-\x08\x0B\x0C\x0E-\x1F]/;
   const DANGEROUS_FFMPEG_FLAGS = /(^|\s)-(filter_script|filter_complex_script|passlogfile|sdp_file|progress|f\s+tee|protocol_whitelist)(\s|$)/i;
 

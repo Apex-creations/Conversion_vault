@@ -298,7 +298,7 @@
     try {
       const blob = new Blob([str], { type: 'application/json' });
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
+      const __wfUrl = URL.createObjectURL(blob); a.href = __wfUrl; setTimeout(() => { try { URL.revokeObjectURL(__wfUrl); } catch (_) {} }, 10000);
       a.download = safeName + '.json';
       a.click();
       return { ok: true, count: items.length, name: safeName + '.json' };

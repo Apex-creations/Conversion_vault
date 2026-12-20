@@ -669,9 +669,9 @@
     return {
       sec,
       outMB: Math.max(0.03, outMB),
-      fpsLbl: '~' + Math.round(outDur / sec) + 'x RT · ' + fmt.toUpperCase(),
-      speedLbl: '~' + Math.round(outDur / sec) + 'x RT',
-      rt: Math.round(outDur / sec) + 'x RT',
+      fpsLbl: '~' + Math.round(outDur / Math.max(0.05, sec)) + 'x RT · ' + fmt.toUpperCase(),
+      speedLbl: '~' + Math.round(outDur / Math.max(0.05, sec)) + 'x RT',
+      rt: Math.round(outDur / Math.max(0.05, sec)) + 'x RT',
       ramMB: hasLoudnorm ? 95 : 65,
       isHw: false,
       isHwDec: false,

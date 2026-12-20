@@ -29,6 +29,7 @@ import com.conversionvault.app.BuildConfig
 import com.conversionvault.app.MainActivity
 import com.conversionvault.app.data.JobEntity
 import com.conversionvault.app.data.VaultDatabase
+import com.conversionvault.app.storage.VaultPathGuard
 import com.conversionvault.app.storage.VaultStorageManager
 import kotlinx.coroutines.*
 import org.json.JSONObject
@@ -50,8 +51,16 @@ class ConversionForegroundService : Service() {
         const val ACTION_START_QUEUE = "com.conversionvault.app.ACTION_START_QUEUE"
         const val ACTION_CANCEL_ACTIVE = "com.conversionvault.app.ACTION_CANCEL_ACTIVE"
         const val ACTION_PAUSE_QUEUE = "com.conversionvault.app.ACTION_PAUSE_QUEUE"
+        const val ACTION_PAUSE_AFTER_CURRENT = "com.conversionvault.app.ACTION_PAUSE_AFTER_CURRENT"
+        const val ACTION_CANCEL_PAUSE_AFTER_CURRENT = "com.conversionvault.app.ACTION_CANCEL_PAUSE_AFTER_CURRENT"
         const val ACTION_RESUME_QUEUE = "com.conversionvault.app.ACTION_RESUME_QUEUE"
+        const val ACTION_RESUME_IGNORE_BATTERY = "com.conversionvault.app.ACTION_RESUME_IGNORE_BATTERY"
+        private const val CHANNEL_COMPLETE_SILENT_ID = "cv_complete_silent"
+        private const val CHANNEL_COMPLETE_VIBRATE_ID = "cv_complete_vibrate"
+        private const val CHANNEL_COMPLETE_SOUND_ID = "cv_complete_sound"
+        private const val CHANNEL_COMPLETE_BOTH_ID = "cv_complete_both"
         const val ACTION_EXIT_SESSION = "com.conversionvault.app.ACTION_EXIT_SESSION"
+        const val ACTION_RESTORE_NOTIFICATION = "com.conversionvault.app.ACTION_RESTORE_NOTIFICATION"
         const val ACTION_FINISH_APP = "com.conversionvault.app.ACTION_FINISH_APP"
         const val EXTRA_OPEN_ENGINE = "com.conversionvault.app.EXTRA_OPEN_ENGINE"
         const val EXTRA_OPEN_HISTORY = "com.conversionvault.app.EXTRA_OPEN_HISTORY"
@@ -61,6 +70,12 @@ class ConversionForegroundService : Service() {
 
         @Volatile var currentActiveSession: FFmpegSession? = null
         @Volatile var currentActiveJobId: String? = null
+        @Volatile private var engineProcessingFlag: Boolean = false
+        @Volatile private var queuePausedFlag: Boolean = false
+        @Volatile private var pauseAfterCurrentFlag: Boolean = false
+        fun isQueuePaused(): Boolean = queuePausedFlag
+        fun isPauseAfterCurrent(): Boolean = pauseAfterCurrentFlag
+        fun isEngineBusyOrPaused(): Boolean = engineProcessingFlag || queuePausedFlag
         private val jobPipelineModes = java.util.concurrent.ConcurrentHashMap<String, String>()
     private val jobMaxPctMap = java.util.concurrent.ConcurrentHashMap<String, Int>()
         private val jobFallbackReasons = java.util.concurrent.ConcurrentHashMap<String, String>()
@@ -96,14 +111,18 @@ class ConversionForegroundService : Service() {
         fun cancelAllDirect() {
             currentActiveJobId?.let { cancelledJobIds.add(it) }
             try { currentActiveSession?.let { FFmpegKit.cancel(it.sessionId) } } catch (_: Throwable) {}
-            try { FFmpegKit.cancel() } catch (_: Throwable) {}
         }
     }
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var wakeLock: PowerManager.WakeLock? = null
+    @Volatile
+    private var lowBatteryOverrideSession = false
+    @Volatile
+    private var pausedForLowBattery = false
     private var activeSession: FFmpegSession? = null
     private var activeJobId: String? = null
+    @Volatile private var activeDecoupledStabTmpFile: File? = null
     @Volatile private var activePipelineMode: String = ""
     @Volatile private var activeConvIndex: Int = 1
     @Volatile private var activeConvTotal: Int = 1
@@ -140,6 +159,7 @@ class ConversionForegroundService : Service() {
     @Volatile private var activeLastSpeed: String = ""
     private val isProcessing = AtomicBoolean(false)
     private val queuePaused = AtomicBoolean(false)
+    private val pauseAfterCurrent = AtomicBoolean(false)
     private val queueDirty = AtomicBoolean(false)
     @Volatile private var queueRunnerJob: kotlinx.coroutines.Job? = null
     @Volatile private var activeFfmpegCont: kotlinx.coroutines.CancellableContinuation<Pair<Boolean, String>>? = null
@@ -154,9 +174,32 @@ class ConversionForegroundService : Service() {
         } catch (_: Throwable) {}
     }
 
-    private fun startForegroundSafe(statusText: String) {
+    @Volatile private var lastNotifStatusText: String = "Engine active"
+    @Volatile private var lastNotifActiveTitle: String? = null
+    @Volatile private var lastNotifProgress: Int = -1
+    @Volatile private var lastNotifIndeterminate: Boolean = false
+    @Volatile private var lastNotifIsActiveConversion: Boolean = false
+
+    private fun startForegroundSafe(
+        statusText: String,
+        activeTitle: String? = null,
+        progress: Int = -1,
+        indeterminate: Boolean = false,
+        isActiveConversion: Boolean = false
+    ) {
+        lastNotifStatusText = statusText
+        lastNotifActiveTitle = activeTitle
+        lastNotifProgress = progress
+        lastNotifIndeterminate = indeterminate
+        lastNotifIsActiveConversion = isActiveConversion
         try {
-            val notif = buildSessionNotification(statusText)
+            val notif = buildSessionNotification(
+                statusText = statusText,
+                activeTitle = activeTitle,
+                progress = progress,
+                indeterminate = indeterminate,
+                isActiveConversion = isActiveConversion
+            )
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 ServiceCompat.startForeground(
                     this,
@@ -170,14 +213,29 @@ class ConversionForegroundService : Service() {
         } catch (_: Throwable) {}
     }
 
+    private fun stopServiceCleanly() {
+        engineProcessingFlag = false
+        try { if (wakeLock?.isHeld == true) wakeLock?.release() } catch (_: Throwable) {}
+        try {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.cancel(JOB_NOTIFICATION_ID)
+            nm.cancel(SESSION_NOTIFICATION_ID)
+        } catch (_: Throwable) {}
+        try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Throwable) {}
+        try { stopSelf() } catch (_: Throwable) {}
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_EXIT_SESSION -> {
                 queuePaused.set(true)
+                queuePausedFlag = true
+                pauseAfterCurrent.set(false)
+                pauseAfterCurrentFlag = false
                 isProcessing.set(false)
+                engineProcessingFlag = false
                 resetSessionConvCounter()
                 try { activeSession?.let { FFmpegKit.cancel(it.sessionId) } } catch (_: Throwable) {}
-                try { FFmpegKit.cancel() } catch (_: Throwable) {}
                 val curId = activeJobId
                 if (curId != null) cancelledJobIds.add(curId)
                 try {
@@ -195,14 +253,12 @@ class ConversionForegroundService : Service() {
                             dao.upsertJob(j.copy(status = "CANCELLED", updatedAt = now))
                             try {
                                 val outF = File(j.outputPath)
-                                if (outF.exists() && outF.absolutePath != File(j.inputPath).absolutePath) outF.delete()
+                                if (outF.exists() && outF.canonicalPath != File(j.inputPath).canonicalPath) outF.delete()
                             } catch (_: Throwable) {}
                         }
                     } catch (_: Throwable) {}
-                    delay(220L)
                     try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Throwable) {}
                     try { stopSelf() } catch (_: Throwable) {}
-                    android.os.Process.killProcess(android.os.Process.myPid())
                 }
                 try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Throwable) {}
                 return START_NOT_STICKY
@@ -232,16 +288,62 @@ class ConversionForegroundService : Service() {
                     updateSessionNotification("No active engine")
                 }
             }
-            ACTION_START_SESSION -> {
-                val statusLabel = when {
-                    isProcessing.get() -> "Engine active"
-                    queuePaused.get() -> "Engine paused"
-                    else -> "No active engine"
+            ACTION_RESTORE_NOTIFICATION -> {
+                if (isProcessing.get() || queuePaused.get()) {
+                    startForegroundSafe(
+                        statusText = lastNotifStatusText,
+                        activeTitle = lastNotifActiveTitle,
+                        progress = lastNotifProgress,
+                        indeterminate = lastNotifIndeterminate,
+                        isActiveConversion = lastNotifIsActiveConversion
+                    )
+                } else {
+                    stopServiceCleanly()
                 }
-                startForegroundSafe(statusLabel)
+            }
+            ACTION_START_SESSION -> {
+                if (isProcessing.get()) {
+                    startForegroundSafe(
+                        statusText = lastNotifStatusText,
+                        activeTitle = lastNotifActiveTitle,
+                        progress = lastNotifProgress,
+                        indeterminate = lastNotifIndeterminate,
+                        isActiveConversion = lastNotifIsActiveConversion
+                    )
+                } else if (queuePaused.get()) {
+                    startForegroundSafe("Engine paused")
+                } else {
+                    stopServiceCleanly()
+                }
+            }
+            ACTION_PAUSE_AFTER_CURRENT -> {
+                if (isProcessing.get()) {
+                    pauseAfterCurrent.set(true)
+                    pauseAfterCurrentFlag = true
+                    emitEvent("pause_after_current_set", activeJobId ?: "", -1, 0f, "Will pause after current file")
+                    updateActiveNotification(jobMaxPctMap[activeJobId ?: ""] ?: 0, false, "Will pause after current file")
+                } else {
+                    pauseAfterCurrent.set(false)
+                    pauseAfterCurrentFlag = false
+                    queuePaused.set(true)
+                    queuePausedFlag = true
+                    emitEvent("queue_paused", "", 0, 0f, "Queue paused")
+                    updateSessionNotification("Queue paused · Tap Resume")
+                }
+            }
+            ACTION_CANCEL_PAUSE_AFTER_CURRENT -> {
+                pauseAfterCurrent.set(false)
+                pauseAfterCurrentFlag = false
+                emitEvent("pause_after_current_cleared", activeJobId ?: "", -1, 0f, "Continuing queue")
+                if (isProcessing.get()) {
+                    updateActiveNotification(jobMaxPctMap[activeJobId ?: ""] ?: 0, false, "Engine active")
+                }
             }
             ACTION_PAUSE_QUEUE -> {
+                pauseAfterCurrent.set(false)
+                pauseAfterCurrentFlag = false
                 queuePaused.set(true)
+                queuePausedFlag = true
                 try { activeSession?.let { FFmpegKit.cancel(it.sessionId) } } catch (_: Throwable) {}
                 try { activeFfmpegCont?.let { c -> if (c.isActive) c.resumeWith(Result.success(Pair(false, "Paused by user"))) } } catch (_: Throwable) {}
                 activeJobId?.let { id ->
@@ -263,9 +365,34 @@ class ConversionForegroundService : Service() {
                 } catch (_: Throwable) {}
                 updateSessionNotification("Engine paused")
             }
-            ACTION_RESUME_QUEUE -> {
+            ACTION_RESUME_IGNORE_BATTERY -> {
+                lowBatteryOverrideSession = true
+                pausedForLowBattery = false
+                pauseAfterCurrent.set(false)
+                pauseAfterCurrentFlag = false
                 queuePaused.set(false)
-                startForegroundSafe("Engine active")
+                queuePausedFlag = false
+                startForegroundSafe("Engine active (Battery override)")
+                serviceScope.launch {
+                    try {
+                        val dao = VaultDatabase.getInstance(applicationContext).jobDao()
+                        dao.getAllJobs().filter { it.status == "PAUSED" }.forEach { j ->
+                            dao.upsertJob(j.copy(status = "QUEUED", progressPct = 0, updatedAt = System.currentTimeMillis()))
+                        }
+                    } catch (_: Throwable) {}
+                    triggerQueueSafe()
+                }
+            }
+            ACTION_RESUME_QUEUE -> {
+                if (pausedForLowBattery) {
+                    lowBatteryOverrideSession = true
+                    pausedForLowBattery = false
+                }
+                pauseAfterCurrent.set(false)
+                pauseAfterCurrentFlag = false
+                queuePaused.set(false)
+                queuePausedFlag = false
+                startForegroundSafe(if (lowBatteryOverrideSession) "Engine active (Battery override)" else "Engine active")
                 serviceScope.launch {
                     try {
                         val dao = VaultDatabase.getInstance(applicationContext).jobDao()
@@ -277,7 +404,12 @@ class ConversionForegroundService : Service() {
                 }
             }
             ACTION_START_QUEUE, null -> {
+                lowBatteryOverrideSession = false
+                pausedForLowBattery = false
+                pauseAfterCurrent.set(false)
+                pauseAfterCurrentFlag = false
                 queuePaused.set(false)
+                queuePausedFlag = false
                 startForegroundSafe("Engine active")
                 triggerQueueSafe()
             }
@@ -287,6 +419,7 @@ class ConversionForegroundService : Service() {
 
     private fun triggerQueueSafe() {
         if (isProcessing.compareAndSet(false, true)) {
+            engineProcessingFlag = true
             queueDirty.set(false)
             processNextInQueue()
             return
@@ -306,7 +439,9 @@ class ConversionForegroundService : Service() {
                     try { queueRunnerJob?.cancel() } catch (_: Throwable) {}
                     try { activeFfmpegCont?.let { c -> if (c.isActive) c.resumeWith(Result.success(Pair(false, "Recovered stale worker"))) } } catch (_: Throwable) {}
                     isProcessing.set(false)
+                    engineProcessingFlag = false
                     if (isProcessing.compareAndSet(false, true)) {
+                        engineProcessingFlag = true
                         queueDirty.set(false)
                         processNextInQueue()
                     }
@@ -327,9 +462,26 @@ class ConversionForegroundService : Service() {
                     }
                 } catch (_: Throwable) {}
 
+                try { VaultStorageManager.cleanupLogsTempOutputs(applicationContext, 2L * 60L * 60L * 1000L) } catch (_: Throwable) {}
                 var completedInRun = 0
                 while (!queuePaused.get()) {
                     val job = dao.getNextQueuedJob() ?: break
+                    // Low-Battery Auto-Pause Guard: pause cleanly between files at <=15% (not charging)
+                    val lowBattErr = checkLowBatteryAutoPause()
+                    if (lowBattErr != null) {
+                        pausedForLowBattery = true
+                        pauseAfterCurrent.set(false)
+                        pauseAfterCurrentFlag = false
+                        queuePaused.set(true)
+                        queuePausedFlag = true
+                        try {
+                            val nid = COMPLETE_NOTIFICATION_BASE_ID + 1 + (completedNotifSeq.getAndIncrement() % 900)
+                            nm.notify(nid, buildStorageWarningNotification("Low Battery · Queue Paused", lowBattErr, nid))
+                        } catch (_: Throwable) {}
+                        emitEvent("queue_paused", job.id, 0, 0f, lowBattErr)
+                        updateSessionNotification("Paused · Low battery")
+                        break
+                    }
                     if (isJobCancelledDirect(job.id)) {
                         clearCancelledMark(job.id)
                         continue
@@ -354,15 +506,46 @@ class ConversionForegroundService : Service() {
                         activeLastFps = 0f
                         activeLastSpeed = ""
                         val storageErr = checkPreFlightStorage(running)
-                        val result = try {
-                            if (storageErr != null) Pair(false, storageErr) else executeJobBlocking(running)
+                        val finalOutFile = File(job.outputPath)
+                        val safeTmpId = job.id.replace(Regex("[^a-zA-Z0-9_-]"), "_").ifBlank { "job" }
+                        val tmpExt = finalOutFile.extension.ifBlank { "mp4" }
+                        val tmpOutFile = File(VaultStorageManager.getLogsTempOutputDir(applicationContext), "cv_tmp_${safeTmpId}.${tmpExt}")
+                        val useTempOutput = !running.commandArgs.trim().startsWith("LOSSLESS_IMAGE_META:") &&
+                            !VaultPathGuard.isSameFilePath(tmpOutFile, finalOutFile)
+                        val execJob = if (useTempOutput) {
+                            try { if (tmpOutFile.exists()) tmpOutFile.delete() } catch (_: Throwable) {}
+                            running.copy(
+                                outputPath = tmpOutFile.absolutePath,
+                                commandArgs = VaultPathGuard.rewriteArgsForTempOutput(running.commandArgs, running.outputPath, tmpOutFile.absolutePath)
+                            )
+                        } else {
+                            running
+                        }
+                        var result = try {
+                            if (storageErr != null) Pair(false, storageErr) else executeJobBlocking(execJob)
                         } finally {
                             try { File(cacheDir, "vidstab_${job.id.replace(Regex("[^a-zA-Z0-9_-]"), "_")}.trf").delete() } catch (_: Throwable) {}
                             try { File(cacheDir, "cv_stab_tmp_${job.id.replace(Regex("[^a-zA-Z0-9_-]"), "_")}.mp4").delete() } catch (_: Throwable) {}
                         }
                         val jobElapsedWallMs = (System.currentTimeMillis() - jobStartWallMs).coerceAtLeast(1L)
                         val finished = dao.getJobById(job.id) ?: running
-                        val outFile = File(job.outputPath)
+                        val outFile = finalOutFile
+                        val wasAborted = finished.status == "CANCELLED" || isJobCancelledDirect(job.id) || finished.status == "PAUSED" || queuePaused.get()
+                        val autoDeletePartials = try {
+                            getSharedPreferences("vault_settings", Context.MODE_PRIVATE).getBoolean("auto_delete_partials", true)
+                        } catch (_: Throwable) { true }
+                        if (useTempOutput) {
+                            if (!wasAborted && result.first && tmpOutFile.exists() && tmpOutFile.length() > 0L) {
+                                val promoted = promoteTempFileToFinal(tmpOutFile, finalOutFile)
+                                if (!promoted) {
+                                    result = Pair(false, "Could not move completed output from Logs temp folder to ${finalOutFile.name}")
+                                }
+                            } else if (!autoDeletePartials && tmpOutFile.exists() && tmpOutFile.length() > 0L) {
+                                // User opted to keep partial output for inspection
+                                try { promoteTempFileToFinal(tmpOutFile, finalOutFile) } catch (_: Throwable) {}
+                            }
+                            try { if (tmpOutFile.exists()) tmpOutFile.delete() } catch (_: Throwable) {}
+                        }
 
                         if (finished.status == "CANCELLED" || isJobCancelledDirect(job.id) || finished.status == "PAUSED" || queuePaused.get()) {
                             if (isJobCancelledDirect(job.id) && finished.status != "CANCELLED") {
@@ -370,8 +553,10 @@ class ConversionForegroundService : Service() {
                                 emitEvent("job_cancelled", job.id, job.progressPct, 0f, "Stopped")
                             }
                             clearCancelledMark(job.id)
-                            // Remove incomplete partial output on cancel or pause
-                            try { if (outFile.exists() && outFile.absolutePath != File(job.inputPath).absolutePath) outFile.delete() } catch (_: Throwable) {}
+                            // Remove incomplete partial output on cancel or pause (unless user disabled auto-delete)
+                            if (autoDeletePartials) {
+                                try { if (outFile.exists() && outFile.absolutePath != File(job.inputPath).absolutePath) outFile.delete() } catch (_: Throwable) {}
+                            }
                             if (queuePaused.get() && finished.status != "CANCELLED") {
                                 dao.upsertJob(finished.copy(status = "PAUSED", progressPct = 0, updatedAt = System.currentTimeMillis()))
                                 emitEvent("job_paused", job.id, 0, 0f, "Paused")
@@ -380,8 +565,10 @@ class ConversionForegroundService : Service() {
                         } else {
                             val verifiedOk = result.first && outFile.exists() && outFile.length() > 0L
                             if (!verifiedOk) {
-                                // Remove incomplete/corrupt partial output so unplayable files are never left behind
-                                try { if (outFile.exists() && outFile.absolutePath != File(job.inputPath).absolutePath) outFile.delete() } catch (_: Throwable) {}
+                                // Remove incomplete/corrupt partial output unless user disabled auto-delete
+                                if (autoDeletePartials) {
+                                    try { if (outFile.exists() && outFile.absolutePath != File(job.inputPath).absolutePath) outFile.delete() } catch (_: Throwable) {}
+                                }
                                 try { getSharedPreferences("vault_settings", Context.MODE_PRIVATE).edit().putBoolean("engine_health_dirty", true).apply() } catch (_: Throwable) {}
                             }
                             val finalStatus = if (verifiedOk) "DONE" else "FAILED"
@@ -422,7 +609,19 @@ class ConversionForegroundService : Service() {
                                 try {
                                     val nid = COMPLETE_NOTIFICATION_BASE_ID + 1 + (completedNotifSeq.getAndIncrement() % 900)
                                     val inName = File(job.inputPath).name.ifBlank { File(job.outputPath).name.ifBlank { "File" } }
-                                    nm.notify(nid, buildCompletedNotification(failedConvTitle(), "$inName failed", nid, isFailed = true))
+                                    val isStorageStop = storageErr != null && storageErr.startsWith("Insufficient storage")
+                                    if (isStorageStop) {
+                                        nm.notify(
+                                            nid,
+                                            buildStorageWarningNotification(
+                                                "Insufficient Storage · ${failedConvTitle()}",
+                                                "$inName stopped — $storageErr",
+                                                nid
+                                            )
+                                        )
+                                    } else {
+                                        nm.notify(nid, buildCompletedNotification(failedConvTitle(), "$inName failed", nid, isFailed = true))
+                                    }
                                 } catch (_: Throwable) {}
                             }
                             emitEvent(if (verifiedOk) "job_done" else "job_failed", job.id, if (verifiedOk) 100 else finished.progressPct, 0f, errText)
@@ -472,31 +671,98 @@ class ConversionForegroundService : Service() {
                             }
                         } catch (_: Throwable) {}
                     } finally {
+                        try { activeDecoupledStabTmpFile?.let { if (it.exists()) it.delete() } } catch (_: Throwable) {}
+                        activeDecoupledStabTmpFile = null
                         activeJobId = null
                         activeSession = null
                         currentActiveJobId = null
                         currentActiveSession = null
                     }
+                    if (pauseAfterCurrent.compareAndSet(true, false)) {
+                        pauseAfterCurrentFlag = false
+                        queuePaused.set(true)
+                        queuePausedFlag = true
+                        emitEvent("queue_paused", job.id, 100, 0f, "Paused after current file")
+                        updateSessionNotification("Queue paused · Tap Resume")
+                        break
+                    }
                 }
             } finally {
                 try { if (wakeLock?.isHeld == true) wakeLock?.release() } catch (_: Throwable) {}
                 isProcessing.set(false)
+                engineProcessingFlag = false
                 try { nm.cancel(JOB_NOTIFICATION_ID) } catch (_: Throwable) {}
                 // Safety re-check: if new jobs arrived (and queue is NOT paused), re-trigger once; otherwise stop service cleanly!
                 var restarted = false
                 try {
                     val dirty = queueDirty.getAndSet(false)
                     if (!queuePaused.get() && (dirty || dao.getNextQueuedJob() != null) && isProcessing.compareAndSet(false, true)) {
+                        engineProcessingFlag = true
                         restarted = true
                         processNextInQueue()
                     }
                 } catch (_: Throwable) {}
                 if (!restarted) {
                     try { FFmpegKitConfig.clearSessions() } catch (_: Throwable) {}
-                    val idleText = if (queuePaused.get()) "Engine paused" else "No active engine"
-                    updateSessionNotification(idleText)
+                    if (queuePaused.get()) {
+                        updateSessionNotification("Engine paused")
+                    } else {
+                        stopServiceCleanly()
+                    }
                 }
             }
+        }
+    }
+
+    private fun checkLowBatteryAutoPause(): String? {
+        return try {
+            if (lowBatteryOverrideSession) return null
+            val prefs = getSharedPreferences("vault_settings", Context.MODE_PRIVATE)
+            val fallbackPct = if (prefs.getBoolean("low_battery_guard", true)) 15 else 0
+            val thresholdPct = prefs.getInt("low_battery_pause_pct", fallbackPct)
+            if (thresholdPct <= 0) return null
+            val intent = registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
+            val level = intent?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1
+            val scale = intent?.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100) ?: 100
+            val status = intent?.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1) ?: -1
+            val pct = if (level >= 0 && scale > 0) ((level * 100f) / scale).toInt().coerceIn(0, 100) else -1
+            val charging = status == android.os.BatteryManager.BATTERY_STATUS_CHARGING ||
+                status == android.os.BatteryManager.BATTERY_STATUS_FULL
+            if (VaultPathGuard.shouldPauseForLowBattery(pct, charging, true, thresholdPct)) {
+                "Battery at ${pct}% (limit ${thresholdPct}%, not charging) — queue paused. Plug in or tap Continue Anyway."
+            } else {
+                null
+            }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun promoteTempFileToFinal(tmpFile: File, finalFile: File): Boolean {
+        return try {
+            finalFile.parentFile?.let { if (!it.exists()) it.mkdirs() }
+            if (finalFile.exists() && !VaultPathGuard.isSameFilePath(tmpFile, finalFile)) {
+                finalFile.delete()
+            }
+            if (tmpFile.renameTo(finalFile) && finalFile.exists() && finalFile.length() > 0L) {
+                return true
+            }
+            val expectedLen = tmpFile.length()
+            tmpFile.inputStream().use { inp ->
+                finalFile.outputStream().use { out ->
+                    inp.copyTo(out, 256 * 1024)
+                    out.flush()
+                }
+            }
+            val ok = finalFile.exists() && finalFile.length() == expectedLen && expectedLen > 0L
+            if (ok) {
+                try { tmpFile.delete() } catch (_: Throwable) {}
+            } else {
+                try { if (finalFile.exists()) finalFile.delete() } catch (_: Throwable) {}
+            }
+            ok
+        } catch (_: Throwable) {
+            false
         }
     }
 
@@ -515,22 +781,21 @@ class ConversionForegroundService : Service() {
             } catch (_: Throwable) {
                 checkDir?.usableSpace ?: -1L
             }
-            if (availBytes <= 0L) return null
+            if (availBytes < 0L) return null
 
-            val minHeadroomBytes = 50L * 1024L * 1024L
             val inFile = File(job.inputPath)
             if (job.inputPath.isNotBlank() && (!inFile.exists() || !inFile.isFile)) {
                 return "Source file not found (it may have been moved or deleted): ${inFile.name}"
             }
+            val minFreeMb = try {
+                getSharedPreferences("vault_settings", Context.MODE_PRIVATE).getInt("min_free_storage_mb", 500)
+            } catch (_: Throwable) { 500 }
+            if (minFreeMb <= 0) return null
             val inBytes = if (inFile.exists() && inFile.isFile) inFile.length() else 0L
-            val isCopyOrLossless = job.commandArgs.contains("-c copy") ||
-                job.commandArgs.contains("-c:v copy") ||
-                job.commandArgs.contains("lossless")
-            val requiredBytes = when {
-                inBytes <= 0L -> minHeadroomBytes
-                isCopyOrLossless -> inBytes + (32L * 1024L * 1024L)
-                else -> maxOf(minHeadroomBytes, minOf((inBytes * 0.30).toLong() + (32L * 1024L * 1024L), inBytes + (32L * 1024L * 1024L)))
-            }
+            val requiredBytes = maxOf(
+                VaultPathGuard.estimateRequiredStorageBytes(inBytes, job.commandArgs),
+                minFreeMb.toLong() * 1024L * 1024L
+            )
             if (availBytes < requiredBytes) {
                 val availMb = (availBytes / (1024L * 1024L)).coerceAtLeast(0L)
                 val needMb = ((requiredBytes + (1024L * 1024L) - 1L) / (1024L * 1024L)).coerceAtLeast(1L)
@@ -612,13 +877,18 @@ class ConversionForegroundService : Service() {
             }
         }
         val settingsPrefs = applicationContext.getSharedPreferences("vault_settings", Context.MODE_PRIVATE)
-        // Thermal Guard (>45°C Throttle): step down threads to 4 when battery temperature >= 45.0°C
-        if (settingsPrefs.getBoolean("thermal_guard", true)) {
+        // Thermal Guard (Configurable °C Throttle): step down threads when battery temperature exceeds user threshold
+        val thermalThresholdC = settingsPrefs.getInt(
+            "thermal_guard_temp_c",
+            if (settingsPrefs.getBoolean("thermal_guard", true)) 45 else 0
+        )
+        if (thermalThresholdC > 0) {
             try {
                 val battIntent = applicationContext.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
                 val tempTenths = battIntent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0
-                if (tempTenths >= 450) {
-                    val safeThreads = if (tempTenths >= 480) 2 else 4
+                val limitTenths = thermalThresholdC * 10
+                if (tempTenths >= limitTenths) {
+                    val safeThreads = if (tempTenths >= limitTenths + 30) 2 else 4
                     ffmpegArgs = if (ffmpegArgs.contains("-threads ")) {
                         ffmpegArgs.replace(Regex("-threads\\s+\\d+"), "-threads $safeThreads")
                     } else {
@@ -711,6 +981,53 @@ class ConversionForegroundService : Service() {
                 .replace("-cv_burn_subs", "")
                 .replace(Regex("-cv_afade_out=\\d+(?:\\.\\d+)?"), "")
                 .replace(Regex("\\s+"), " ").trim()
+        }
+
+        // Native GPU OpenGL ES 3.0 + MediaCodec fast path for Color Graded videos (5-10x faster, auto-fallbacks to FFmpeg)
+        val gradeEnginePref = settingsPrefs.getString("grade_engine", "gpu") ?: "gpu"
+        val allowGpuGrade = isVideoReencode && !forceSwJob && !forceEncSw && !isTwoPassAbr &&
+            stabDetectOpts.isNullOrBlank() && !wantBurnSubs && afadeOutSec <= 0.0 &&
+            settingsPrefs.getBoolean("hw_accel_enabled", true) &&
+            (forceEncHw || gradeEnginePref != "cpu")
+        if (allowGpuGrade) {
+            val gpuSpec = NativeGpuGradeEngine.parseEligibleGradeSpec(job.inputPath, job.outputPath, ffmpegArgs)
+            if (gpuSpec != null) {
+                activePipelineMode = "GPU: OpenGL ES 3.0 3D LUT · MediaCodec ${if (gpuSpec.wantsHevc) "HEVC" else "H.264"}"
+                jobPipelineModes[job.id] = activePipelineMode
+                val dao = VaultDatabase.getInstance(applicationContext).jobDao()
+                val gpuRes = NativeGpuGradeEngine.transcodeVideoGpu(
+                    inputPath = job.inputPath,
+                    outputPath = job.outputPath,
+                    spec = gpuSpec,
+                    isCancelled = { isJobCancelledDirect(job.id) || queuePaused.get() }
+                ) { pct, speedLabel, stage ->
+                    try {
+                        updateActiveNotification(pct, false, stage.ifBlank { "GPU Color Grading..." })
+                        emitEvent("job_progress", job.id, pct, 0f, stage)
+                        val now = System.currentTimeMillis()
+                        serviceScope.launch {
+                            try {
+                                dao.getJobById(job.id)?.let { cur ->
+                                    if (cur.status == "RUNNING") {
+                                        dao.upsertJob(cur.copy(progressPct = pct, speed = speedLabel, updatedAt = now))
+                                    }
+                                }
+                            } catch (_: Throwable) {}
+                        }
+                    } catch (_: Throwable) {}
+                }
+                when (gpuRes) {
+                    is NativeGpuGradeEngine.Result.Success -> {
+                        activePipelineMode = gpuRes.summary
+                        jobPipelineModes[job.id] = gpuRes.summary
+                        return Pair(true, "")
+                    }
+                    is NativeGpuGradeEngine.Result.Cancelled -> return Pair(false, gpuRes.reason)
+                    is NativeGpuGradeEngine.Result.FallbackToFfmpeg -> {
+                        jobFallbackReasons[job.id] = "GPU Grade → FFmpeg (${gpuRes.reason})"
+                    }
+                }
+            }
         }
 
         var vidStabTransformFilter: String? = null
@@ -893,6 +1210,7 @@ class ConversionForegroundService : Service() {
 
                 decoupledStabUsed = true
                 decoupledStabTmpFile = stabTmp
+                activeDecoupledStabTmpFile = stabTmp
                 isTwoPassStab = false // Stabilization is now complete; Stage 3 runs clean Color Grade + Encode
                 // Rewire Stage 3 input to the stabilized intermediate video, keeping original audio & subtitles from job.inputPath
                 val hasNoAudio = Regex("(?<!\\S)-an(?!\\S)").containsMatchIn(ffmpegArgs)
@@ -920,7 +1238,6 @@ class ConversionForegroundService : Service() {
                             append("-map 0:v:0")
                             if (!hasNoAudio) append(" -map 1:a?")
                             if (hasCopySubs) append(" -map 1:s?")
-                            append(" -shortest")
                         }
                         stage3Args = stage3Args.replaceFirst(matchedInToken, "-i \"$escapedStabTmp\" $secondIn $mapParts")
                     }
@@ -1034,11 +1351,13 @@ class ConversionForegroundService : Service() {
                     }
                 }
             }
-            // Preserve accurate SDR BT.709 color tags for 8-bit outputs so editors (Alight Motion/CapCut) don't shift colors
-            if (!normalizedArgs.contains("yuv420p10le") && !normalizedArgs.contains("-colorspace")) {
+            // Preserve accurate SDR BT.709 color tags for 8-bit & 10-bit SDR graded outputs (skip only genuine HDR PQ/HLG passthrough)
+            val isExplicitHdrTag = normalizedArgs.contains("smpte2084") || normalizedArgs.contains("arib-std-b67") || normalizedArgs.contains("bt2020")
+            val isGradedOr8Bit = normalizedArgs.contains("lut3d=") || !normalizedArgs.contains("yuv420p10le")
+            if (isGradedOr8Bit && !isExplicitHdrTag && !normalizedArgs.contains("-colorspace")) {
                 normalizedArgs = normalizedArgs.replaceFirst(
                     Regex("(-pix_fmt\\s+\\S+)"),
-                    "$1 -color_primaries bt709 -color_trc bt709 -colorspace bt709"
+                    "$1 -color_primaries bt709 -color_trc bt709 -colorspace bt709 -color_range tv"
                 )
             }
         }
@@ -1117,6 +1436,8 @@ class ConversionForegroundService : Service() {
         var fileInCodec = ""
         var fileIsVfr = false
         var fileIs10BitOrHdr = false
+        var fileColorMatrix = ""
+        var fileColorRange = "" 
         var fileIsOdd = false
         var fileIsInterlaced = false
         var fileIsUnusualPix = false
@@ -1162,6 +1483,19 @@ class ConversionForegroundService : Service() {
                     val pixFmt = vStream.optString("pix_fmt", "").lowercase()
                     val fieldOrd = vStream.optString("field_order", "").lowercase()
                     val colorTrc = vStream.optString("color_transfer", "").lowercase()
+                    val colorSpc = vStream.optString("color_space", "").lowercase()
+                    val colorRng = vStream.optString("color_range", "").lowercase()
+                    fileColorMatrix = when {
+                        colorSpc.contains("2020") -> "bt2020"
+                        colorSpc.contains("709") -> "bt709"
+                        colorSpc.contains("170m") || colorSpc.contains("470") || colorSpc.contains("601") -> "bt601"
+                        else -> ""
+                    }
+                    fileColorRange = when {
+                        colorRng == "pc" || colorRng == "jpeg" || colorRng == "full" -> "pc"
+                        colorRng == "tv" || colorRng == "mpeg" || colorRng == "limited" -> "tv"
+                        else -> ""
+                    }
                     val rFps = parseFpsRatio(vStream.optString("r_frame_rate", ""))
                     val avgFps = parseFpsRatio(vStream.optString("avg_frame_rate", ""))
                     val nbFrames = vStream.optString("nb_frames", "0").toLongOrNull() ?: 0L
@@ -1215,13 +1549,14 @@ class ConversionForegroundService : Service() {
             if (isTwoPassStab) encReasons.add("2-pass stabilization requires Software encode")
             if (decoupledStabUsed) encReasons.add("Stabilization Stage 3 uses Software encode for reliability")
             if (isTwoPassAbr) encReasons.add("2-pass exact target size requires Software encode")
+            else if (hasLut3dEarly && gradeEnginePref == "cpu" && !forceEncHw) encReasons.add("CPU Master Clean color grade selected")
             else if (forceSwJob) encReasons.add("per-clip Software override")
             else if (!targetSupportsHwEncCodec) encReasons.add("target codec has no HW encoder")
             else if (!hasTargetHwEnc) encReasons.add("device lacks ${if (wantsHevcEnc) "HEVC" else "H.264"} HW encoder")
             else if (wantsSwOnlyFeature) encReasons.add("Software-only preset flag")
             if (fileHeaderCorrupt) encReasons.add("header corruption/truncation")
-            if (fileIsVfr) encReasons.add("VFR video")
-            if (fileIs10BitOrHdr) encReasons.add("10-bit HDR")
+            if (fileIsVfr && !hasLut3dEarly) encReasons.add("VFR video")
+            if (fileIs10BitOrHdr && !hasLut3dEarly) encReasons.add("10-bit HDR")
             if (fileIsOdd) encReasons.add("odd dimensions")
             if (fileIsInterlaced) encReasons.add("interlaced video")
             if (fileIsUnusualPix) encReasons.add("unsupported pixel format")
@@ -1241,6 +1576,15 @@ class ConversionForegroundService : Service() {
 
         val is4KVideo = maxOf(srcWidth, srcHeight) >= 2500
         val hasLut3d = normalizedArgs.contains("lut3d=")
+        // Dedicated CPU Color Grade filtergraph pipeline (strictly separated from NativeGpuGradeEngine):
+        // Enforces in_color_matrix/in_range -> format=gbrp16le (16-bit integer) -> lut3d -> out_color_matrix=bt709:out_range=tv
+        if (hasLut3d) {
+            normalizedArgs = FfmpegCommandRules.prepareCpuColorGradeArgs(
+                args = normalizedArgs,
+                inColorMatrix = fileColorMatrix,
+                inColorRange = fileColorRange
+            )
+        }
         val isStabPipeline = isTwoPassStab || decoupledStabUsed
         val encodePerfTier = resolveEffectivePerfTier()
         val encodeFlagshipCool = (encodePerfTier == "flagship") && !isThermalThrottled()
@@ -1253,9 +1597,9 @@ class ConversionForegroundService : Service() {
             if (!normalizedArgs.contains("-filter_threads")) {
                 normalizedArgs = normalizedArgs.replaceFirst(" -i ", " -filter_threads $safeFilterThreads -filter_complex_threads $safeFilterThreads -i ")
             }
-            // When 4K + stabilization + 3D LUT run together, switch tetrahedral -> trilinear
-            // to cut per-frame CPU/cache pressure by ~3x and prevent Android UI starvation (ANR)
-            if (is4KVideo && isStabPipeline && hasLut3d) {
+            // Only downgrade 4K LUT interpolation to trilinear when 4K + 2-pass stabilization run together on 8-bit SDR
+            // (always preserve tetrahedral on CPU Master Clean, non-stabilized 4K, and 10-bit/HDR/Log!)
+            if (is4KVideo && isStabPipeline && hasLut3d && !fileIs10BitOrHdr && gradeEnginePref != "cpu") {
                 normalizedArgs = normalizedArgs.replace(":interp=tetrahedral", ":interp=trilinear")
             }
             // Cap threads so at least half the cores stay free for Android/HyperOS UI (prevents ANR)
@@ -1288,91 +1632,12 @@ class ConversionForegroundService : Service() {
                 normalizedArgs = normalizedArgs.replaceFirst("-c:v ", "-max_muxing_queue_size 1024 -c:v ")
             }
             if (is4KVideo && !useHwEncode) {
-                val lookaheadVal = if (isStabPipeline) 4 else 12
-                if (normalizedArgs.contains("-c:v libx264")) {
-                    if (!normalizedArgs.contains("-x264-params")) {
-                        normalizedArgs = normalizedArgs.replaceFirst(
-                            "-c:v libx264",
-                            "-c:v libx264 -x264-params rc-lookahead=$lookaheadVal:sync-lookahead=0"
-                        )
-                    } else if (!normalizedArgs.contains("rc-lookahead=")) {
-                        normalizedArgs = normalizedArgs.replaceFirst(
-                            Regex("-x264-params\\s+(\\S+)"),
-                            "-x264-params \$1:rc-lookahead=$lookaheadVal:sync-lookahead=0"
-                        )
-                    }
-                } else if (normalizedArgs.contains("-c:v libx265")) {
-                    if (!normalizedArgs.contains("-x265-params")) {
-                        normalizedArgs = normalizedArgs.replaceFirst(
-                            "-c:v libx265",
-                            "-c:v libx265 -x265-params rc-lookahead=$lookaheadVal:frame-threads=2"
-                        )
-                    } else if (!normalizedArgs.contains("rc-lookahead=")) {
-                        normalizedArgs = normalizedArgs.replaceFirst(
-                            Regex("-x265-params\\s+(\\S+)"),
-                            "-x265-params \$1:rc-lookahead=$lookaheadVal:frame-threads=2"
-                        )
-                    }
-                }
+                normalizedArgs = FfmpegCommandRules.inject4kSwLookahead(normalizedArgs, isStabPipeline)
             }
         }
 
         if (useHwEncode) {
-            val hwCodec = if (wantsHevcEnc) "hevc_mediacodec" else "h264_mediacodec"
-            val crfVal = Regex("-crf\\s+(\\d+)").find(normalizedArgs)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 18
-            val maxDim = maxOf(srcWidth, srcHeight)
-            val is4K = maxDim >= 2500 && !normalizedArgs.contains("scale=1920") && !normalizedArgs.contains("scale=1280") && !normalizedArgs.contains("scale=1080") && !normalizedArgs.contains("scale=720") && !normalizedArgs.contains("scale=480")
-            val is720OrLess = (maxDim in 1..1300) || normalizedArgs.contains("scale=1280") || normalizedArgs.contains("scale=720") || normalizedArgs.contains("scale=480")
-            val (hwBitrate, hwMaxRate, hwBufSize) = when {
-                is4K -> when {
-                    crfVal <= 15 -> Triple("55M", "75M", "110M")
-                    crfVal <= 18 -> Triple("36M", "50M", "72M")
-                    crfVal <= 22 -> Triple("24M", "34M", "48M")
-                    else -> Triple("16M", "22M", "32M")
-                }
-                is720OrLess -> when {
-                    crfVal <= 15 -> Triple("20M", "28M", "40M")
-                    crfVal <= 18 -> Triple("14M", "20M", "28M")
-                    crfVal <= 22 -> Triple("9M", "13M", "18M")
-                    else -> Triple("5M", "7M", "10M")
-                }
-                else -> when {
-                    crfVal <= 15 -> Triple("28M", "40M", "56M")
-                    crfVal <= 18 -> Triple("22M", "30M", "44M")
-                    crfVal <= 22 -> Triple("15M", "22M", "30M")
-                    else -> Triple("9M", "13M", "18M")
-                }
-            }
-
-            val hasCrfFlag = Regex("-crf\\s+\\d+").containsMatchIn(normalizedArgs)
-            val isCbrMode = !hasCrfFlag && normalizedArgs.contains("-b:v ") && normalizedArgs.contains("-maxrate ")
-            val hwBitrateMode = if (isCbrMode) "cbr" else "vbr"
-            var hwArgs = normalizedArgs
-                .replace("-c:v libx264", "-c:v $hwCodec -bitrate_mode $hwBitrateMode")
-                .replace("-c:v libx265", "-c:v $hwCodec -bitrate_mode $hwBitrateMode")
-            if (hasCrfFlag) {
-                hwArgs = hwArgs
-                    .replace(Regex("-maxrate\\s+\\S+"), "")
-                    .replace(Regex("-bufsize\\s+\\S+"), "")
-                    .replace(Regex("-crf\\s+\\d+"), "-b:v $hwBitrate -maxrate $hwMaxRate -bufsize $hwBufSize")
-            }
-            hwArgs = hwArgs
-                .replace(Regex("-bf\\s+\\d+"), "")
-                .replace(Regex("-preset\\s+\\S+"), "")
-                .replace(Regex("-tune\\s+\\S+"), "")
-                .replace(Regex("-profile:v\\s+\\S+"), "")
-                .replace(Regex("-level:v\\s+\\S+"), "")
-                .replace(Regex("-refs\\s+\\d+"), "")
-                .replace(Regex("-x264-params\\s+\\S+"), "")
-                .replace(Regex("-x265-params\\s+\\S+"), "")
-                .replace("-pix_fmt yuv420p10le", "-pix_fmt p010le")
-                .replace("-pix_fmt yuv420p", "-pix_fmt nv12")
-                .replace(Regex("\\s+"), " ")
-                .trim()
-
-            if (!hwArgs.contains("-fps_mode") && !hwArgs.contains("-vsync")) {
-                hwArgs = hwArgs.replaceFirst("-c:v $hwCodec", "-fps_mode cfr -c:v $hwCodec")
-            }
+            val hwArgs = FfmpegCommandRules.buildMediaCodecHwArgs(normalizedArgs, wantsHevcEnc, srcWidth, srcHeight)
 
             val p2Prefix = when { decoupledStabUsed -> "Stage 3/3 · "; isTwoPassStab -> "Pass 2/2 · "; else -> "" }
             if (useHwDecode) {
@@ -1456,7 +1721,7 @@ class ConversionForegroundService : Service() {
                 .replace(Regex("-level:v\\s+\\S+"), "")
                 .replace(Regex("-refs\\s+\\d+"), "")
                 .replace(Regex("-bf\\s+\\d+"), "")
-                .replace("yuv422p", "yuv420p")
+                .replace(Regex("-pix_fmt\\s+yuv422p\\b"), "-pix_fmt yuv420p")
             // Bound SVT-AV1 lookahead & logical processors (lp) so 4K/stabilized AV1 never OOMs or stalls on Android
             val svtLp = when {
                 encodeFlagshipCool -> minOf(6, maxOf(4, cpuCoresAvail - 2))
@@ -1497,7 +1762,7 @@ class ConversionForegroundService : Service() {
             safeArgs = safeArgs.replace("-c:a libopus", "-strict -2 -c:a libopus")
         }
 
-        if (Regex("\\b(https?|ftps?|rtmps?|rtsp|tcp|udp|srt|smb|sftp)://", RegexOption.IGNORE_CASE).containsMatchIn(safeArgs)) {
+        if (Regex("\\b(https?|ftps?|rtmps?|rtsp|tcp|udp|srt|smb|sftp|file)://|\\b(pipe|fd|subfile|crypto|data):", RegexOption.IGNORE_CASE).containsMatchIn(safeArgs)) {
             return Pair(false, "Blocked non-offline network protocol in FFmpeg arguments")
         }
 
@@ -1506,23 +1771,32 @@ class ConversionForegroundService : Service() {
             val isHevc2p = safeArgs.contains("libx265")
             val passLogPrefix = File(cacheDir, "cv_2pass_${job.id}_${System.currentTimeMillis()}").absolutePath
             val escapedLog = passLogPrefix.replace("\\", "/").replace("'", "\\'")
-            val outQuoted = "\"${job.outputPath}\""
+            val escapedOut = job.outputPath.replace("\\", "\\\\").replace("\"", "\\\"")
+            val outQuoted = "\"$escapedOut\""
             try {
                 // Build Pass 1 command: strip audio & movflags, add pass 1 stats, output to /dev/null
                 var p1Args = safeArgs
                     .replace(Regex("-c:a\\s+\\S+(?:\\s+-b:a\\s+\\S+)?"), "-an")
+                    .replace(Regex("-b:a\\s+\\S+"), "")
+                    .replace(Regex("-ar\\s+\\S+"), "")
+                    .replace(Regex("-ac\\s+\\S+"), "")
+                    .replace(Regex("-af\\s+(?:\"[^\"]*\"|'[^']*'|\\S+)"), "")
                     .replace(Regex("-movflags\\s+\\S+"), "")
                 if (p1Args.contains(outQuoted)) {
                     p1Args = p1Args.replace(outQuoted, "-f null /dev/null")
+                } else if (p1Args.contains("\"${job.outputPath}\"")) {
+                    p1Args = p1Args.replace("\"${job.outputPath}\"", "-f null /dev/null")
                 } else {
                     p1Args = p1Args.replace(job.outputPath, "-f null /dev/null")
                 }
                 if (isHevc2p) {
                     val p1Param = "pass=1:stats=$escapedLog.log"
-                    p1Args = if (p1Args.contains("-x265-params ")) {
-                        p1Args.replaceFirst(Regex("-x265-params\\s+(\\S+)"), "-x265-params \$1:$p1Param")
+                    val x265Match = Regex("-x265-params\\s+(?:\"([^\"]*)\"|(\\S+))").find(p1Args)
+                    p1Args = if (x265Match != null) {
+                        val existing = x265Match.groupValues[1].ifBlank { x265Match.groupValues[2] }
+                        p1Args.replaceRange(x265Match.range, "-x265-params \"$existing:$p1Param\"")
                     } else {
-                        p1Args.replaceFirst("-c:v libx265", "-c:v libx265 -x265-params $p1Param")
+                        p1Args.replaceFirst("-c:v libx265", "-c:v libx265 -x265-params \"$p1Param\"")
                     }
                 } else {
                     p1Args = p1Args.replaceFirst("-c:v libx264", "-c:v libx264 -pass 1 -passlogfile \"$escapedLog\"")
@@ -1545,10 +1819,12 @@ class ConversionForegroundService : Service() {
                 var p2Args = safeArgs
                 if (isHevc2p) {
                     val p2Param = "pass=2:stats=$escapedLog.log"
-                    p2Args = if (p2Args.contains("-x265-params ")) {
-                        p2Args.replaceFirst(Regex("-x265-params\\s+(\\S+)"), "-x265-params \$1:$p2Param")
+                    val x265Match = Regex("-x265-params\\s+(?:\"([^\"]*)\"|(\\S+))").find(p2Args)
+                    p2Args = if (x265Match != null) {
+                        val existing = x265Match.groupValues[1].ifBlank { x265Match.groupValues[2] }
+                        p2Args.replaceRange(x265Match.range, "-x265-params \"$existing:$p2Param\"")
                     } else {
-                        p2Args.replaceFirst("-c:v libx265", "-c:v libx265 -x265-params $p2Param")
+                        p2Args.replaceFirst("-c:v libx265", "-c:v libx265 -x265-params \"$p2Param\"")
                     }
                 } else {
                     p2Args = p2Args.replaceFirst("-c:v libx264", "-c:v libx264 -pass 2 -passlogfile \"$escapedLog\"")
@@ -1631,48 +1907,12 @@ class ConversionForegroundService : Service() {
                 safeArgs.replace(vidStabTransformFilter!!, vidStabSafeFallbackFilter!!)
             } else safeArgs
             try { File(job.outputPath).delete() } catch (_: Throwable) {}
-            val aomHasCrf = Regex("-crf\\s+\\d+").containsMatchIn(av1BaseArgs)
-            val aomHasBv = Regex("(?<!\\S)-b:v\\s+\\S+").containsMatchIn(av1BaseArgs)
-            val aomTiles = if (is4KVideo) "-tiles 2x2 -lag-in-frames 8" else "-tiles 2x1 -lag-in-frames 12"
-            var aomArgs = av1BaseArgs
-                .replace("libsvtav1", "libaom-av1")
-                .replace(Regex("-svtav1-params\\s+\\S+"), "")
-                .replace(Regex("-preset\\s+\\S+"), "-cpu-used 8 -row-mt 1 $aomTiles")
-                .replace(Regex("-profile:v\\s+\\S+"), "")
-                .replace(Regex("-level:v\\s+\\S+"), "")
-                .replace(Regex("-refs\\s+\\d+"), "")
-                .replace(Regex("-bf\\s+\\d+"), "")
-                .replace(Regex("-maxrate\\s+\\S+"), "")
-                .replace(Regex("-bufsize\\s+\\S+"), "")
-            if (aomHasCrf && !aomHasBv) {
-                aomArgs = aomArgs.replace("libaom-av1", "libaom-av1 -b:v 0")
-            }
-            if (!aomArgs.contains("-lag-in-frames")) {
-                aomArgs = aomArgs.replace("libaom-av1", "libaom-av1 -cpu-used 8 -row-mt 1 $aomTiles")
-            }
-            aomArgs = aomArgs.replace(Regex("\\s+"), " ").trim()
+            val aomArgs = FfmpegCommandRules.buildLibaomFallbackArgs(av1BaseArgs, is4KVideo)
             val aomRes = executeFfmpegBlocking(job, aomArgs, pctMin = encodePctMin, pctMax = 99, passLabel = encodePassLabel, isStabTransform = isTwoPassStab, zeroFrameTimeoutMs = 60_000L)
             if (aomRes.first) return aomRes
 
             try { File(job.outputPath).delete() } catch (_: Throwable) {}
-            val av1MaxDim = maxOf(srcWidth, srcHeight)
-            val av1HwBr = if (av1MaxDim >= 2500) "36M" else if (av1MaxDim in 1..1300) "10M" else "18M"
-            val mcArgs = av1BaseArgs
-                .replace("libsvtav1", "av1_mediacodec -bitrate_mode vbr")
-                .replace(Regex("-svtav1-params\\s+\\S+"), "")
-                .replace(Regex("-crf\\s+\\d+"), "-b:v $av1HwBr")
-                .replace(Regex("-preset\\s+\\S+"), "")
-                .replace(Regex("-tune\\s+\\S+"), "")
-                .replace(Regex("-profile:v\\s+\\S+"), "")
-                .replace(Regex("-level:v\\s+\\S+"), "")
-                .replace(Regex("-refs\\s+\\d+"), "")
-                .replace(Regex("-bf\\s+\\d+"), "")
-                .replace(Regex("-maxrate\\s+\\S+"), "")
-                .replace(Regex("-bufsize\\s+\\S+"), "")
-                .replace("-pix_fmt yuv420p10le", "-pix_fmt p010le")
-                .replace("-pix_fmt yuv420p", "-pix_fmt nv12")
-                .replace(Regex("\\s+"), " ")
-                .trim()
+            val mcArgs = FfmpegCommandRules.buildAv1MediaCodecFallbackArgs(av1BaseArgs, srcWidth, srcHeight)
             val mcRes = executeFfmpegBlocking(job, mcArgs, pctMin = encodePctMin, pctMax = 99, passLabel = encodePassLabel, isHwAttempt = true)
             if (mcRes.first) return mcRes
 
@@ -2056,6 +2296,11 @@ class ConversionForegroundService : Service() {
     }
 
     private fun updateSessionNotification(statusText: String) {
+        lastNotifStatusText = statusText
+        lastNotifActiveTitle = null
+        lastNotifProgress = -1
+        lastNotifIndeterminate = false
+        lastNotifIsActiveConversion = false
         try {
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             nm.cancel(JOB_NOTIFICATION_ID)
@@ -2069,6 +2314,12 @@ class ConversionForegroundService : Service() {
         statusText: String = "Engine active",
         titleOverride: String? = null
     ) {
+        val resolvedTitle = titleOverride ?: activeConvTitle(if (indeterminate) -1 else progress)
+        lastNotifStatusText = statusText
+        lastNotifActiveTitle = resolvedTitle
+        lastNotifProgress = progress
+        lastNotifIndeterminate = indeterminate
+        lastNotifIsActiveConversion = true
         try {
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             nm.cancel(JOB_NOTIFICATION_ID)
@@ -2076,7 +2327,7 @@ class ConversionForegroundService : Service() {
                 SESSION_NOTIFICATION_ID,
                 buildSessionNotification(
                     statusText = statusText,
-                    activeTitle = titleOverride ?: activeConvTitle(if (indeterminate) -1 else progress),
+                    activeTitle = resolvedTitle,
                     progress = progress,
                     indeterminate = indeterminate,
                     isActiveConversion = true
@@ -2104,6 +2355,10 @@ class ConversionForegroundService : Service() {
             this, 2, Intent(this, ConversionForegroundService::class.java).apply { action = ACTION_EXIT_SESSION },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val restoreIntent = PendingIntent.getService(
+            this, 6, Intent(this, ConversionForegroundService::class.java).apply { action = ACTION_RESTORE_NOTIFICATION },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         val b = NotificationCompat.Builder(this, CHANNEL_SESSION_ID)
             .setSmallIcon(if (isActiveConversion) android.R.drawable.stat_sys_download else android.R.drawable.ic_media_play)
             .setContentTitle(activeTitle ?: "Conversion Vault · Session active")
@@ -2113,9 +2368,29 @@ class ConversionForegroundService : Service() {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(openIntent)
+            .setDeleteIntent(restoreIntent)
         if (isActiveConversion) {
             b.setProgress(100, progress.coerceIn(0, 100), indeterminate)
             b.addAction(android.R.drawable.ic_media_play, "Open Engine", openIntent)
+            val pauseAfterIntent = PendingIntent.getService(
+                this, 4,
+                Intent(this, ConversionForegroundService::class.java).apply {
+                    action = if (pauseAfterCurrent.get()) ACTION_CANCEL_PAUSE_AFTER_CURRENT else ACTION_PAUSE_AFTER_CURRENT
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            b.addAction(
+                if (pauseAfterCurrent.get()) android.R.drawable.ic_media_play else android.R.drawable.ic_media_pause,
+                if (pauseAfterCurrent.get()) "Keep Running" else "Pause After",
+                pauseAfterIntent
+            )
+        } else if (queuePaused.get()) {
+            val resumeIntent = PendingIntent.getService(
+                this, 5,
+                Intent(this, ConversionForegroundService::class.java).apply { action = ACTION_RESUME_QUEUE },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            b.addAction(android.R.drawable.ic_media_play, "Resume Queue", resumeIntent)
         }
         b.addAction(android.R.drawable.ic_lock_power_off, "Exit", exitIntent)
         return b.build()
@@ -2130,7 +2405,17 @@ class ConversionForegroundService : Service() {
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        return NotificationCompat.Builder(this, CHANNEL_COMPLETE_ID)
+        val alertStyle = try {
+            getSharedPreferences("vault_settings", Context.MODE_PRIVATE)
+                .getString("completion_alert_style", "sound_vibrate") ?: "sound_vibrate"
+        } catch (_: Throwable) { "sound_vibrate" }
+        val chId = when (alertStyle) {
+            "silent" -> CHANNEL_COMPLETE_SILENT_ID
+            "vibrate" -> CHANNEL_COMPLETE_VIBRATE_ID
+            "sound" -> CHANNEL_COMPLETE_SOUND_ID
+            else -> CHANNEL_COMPLETE_BOTH_ID
+        }
+        val b = NotificationCompat.Builder(this, chId)
             .setSmallIcon(if (isFailed) android.R.drawable.stat_notify_error else android.R.drawable.stat_sys_download_done)
             .setContentTitle(title)
             .setContentText(fileName)
@@ -2139,7 +2424,39 @@ class ConversionForegroundService : Service() {
             .setAutoCancel(true)
             .setOngoing(false)
             .setContentIntent(openHistoryIntent)
-            .build()
+        if (alertStyle == "silent") b.setSilent(true)
+        return b.build()
+    }
+
+    private fun buildStorageWarningNotification(title: String, detailText: String, requestCode: Int): Notification {
+        val openHistoryIntent = PendingIntent.getActivity(
+            this, requestCode,
+            Intent(this, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra(EXTRA_OPEN_HISTORY, true)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val b = NotificationCompat.Builder(this, CHANNEL_COMPLETE_BOTH_ID)
+            .setSmallIcon(android.R.drawable.stat_notify_error)
+            .setContentTitle(title)
+            .setContentText(detailText)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(detailText))
+            .setCategory(NotificationCompat.CATEGORY_ERROR)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setGroup("cv_completed_conversions")
+            .setAutoCancel(true)
+            .setOngoing(false)
+            .setContentIntent(openHistoryIntent)
+        if (title.contains("Low Battery", ignoreCase = true)) {
+            val overridePi = PendingIntent.getService(
+                this, requestCode + 5000,
+                Intent(this, ConversionForegroundService::class.java).apply { action = ACTION_RESUME_IGNORE_BATTERY },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            b.addAction(android.R.drawable.ic_media_play, "Continue Anyway", overridePi)
+        }
+        return b.build()
     }
 
     private fun createNotificationChannels() {
@@ -2153,6 +2470,28 @@ class ConversionForegroundService : Service() {
             )
             nm.createNotificationChannel(
                 NotificationChannel(CHANNEL_COMPLETE_ID, "Completed Conversions", NotificationManager.IMPORTANCE_DEFAULT)
+            )
+            nm.createNotificationChannel(
+                NotificationChannel(CHANNEL_COMPLETE_SILENT_ID, "Completed (Silent)", NotificationManager.IMPORTANCE_LOW).apply {
+                    setSound(null, null)
+                    enableVibration(false)
+                }
+            )
+            nm.createNotificationChannel(
+                NotificationChannel(CHANNEL_COMPLETE_VIBRATE_ID, "Completed (Vibrate)", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                    setSound(null, null)
+                    enableVibration(true)
+                }
+            )
+            nm.createNotificationChannel(
+                NotificationChannel(CHANNEL_COMPLETE_SOUND_ID, "Completed (Sound)", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                    enableVibration(false)
+                }
+            )
+            nm.createNotificationChannel(
+                NotificationChannel(CHANNEL_COMPLETE_BOTH_ID, "Completed (Sound + Vibrate)", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                    enableVibration(true)
+                }
             )
         }
     }
@@ -2181,6 +2520,7 @@ class ConversionForegroundService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        engineProcessingFlag = false
         try { if (wakeLock?.isHeld == true) wakeLock?.release() } catch (_: Throwable) {}
         serviceScope.cancel()
         super.onDestroy()

@@ -1153,9 +1153,11 @@
           try {
             const blob = new Blob([jsonStr], { type: 'application/json' });
             const a = document.createElement('a');
-            a.href = URL.createObjectURL(blob);
+            const bUrl = URL.createObjectURL(blob);
+            a.href = bUrl;
             a.download = safeBase + '.json';
             a.click();
+            setTimeout(() => { try { URL.revokeObjectURL(bUrl); } catch (_) {} }, 1000);
             exported++; lastName = safeBase + '.json';
           } catch (_) {}
         });

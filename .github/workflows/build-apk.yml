@@ -1,9 +1,19 @@
-name: Build Conversion Vault APK
+name: Build & Release Conversion Vault APK
 
 on:
   push:
     branches: [ main, master ]
+    tags: [ 'v*' ]
   workflow_dispatch:
+    inputs:
+      publish_release:
+        description: 'Publish public GitHub Release with all 4 APKs'
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -71,9 +81,14 @@ jobs:
           assembleLegacyArmV7Release
           --no-daemon
 
+      - name: Run Full Verification Suite
+        run: python3 tools/verify_all.py
+
       - name: Package Named Release APKs
+        id: pkg
         run: |
           VER=$(grep -E 'versionName\s*=' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
           mkdir -p release_apks
           cp app/build/outputs/apk/universalSmart/release/*.apk "release_apks/ConversionVault_v${VER}_Universal_Smart.apk"
           cp app/build/outputs/apk/flagshipArm64/release/*.apk "release_apks/ConversionVault_v${VER}_Flagship_Arm64_A14Plus_MaxPerf.apk"
@@ -85,14 +100,35 @@ jobs:
         continue-on-error: true
         run: gradle lintUniversalSmartDebug --no-daemon
 
-      - name: Upload Debug APK
+      - name: Upload Debug APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: ConversionVault-Debug-APK
           path: app/build/outputs/apk/universalSmart/debug/*.apk
 
-      - name: Upload 4 Release APKs
+      - name: Upload 4 Release APKs Artifact
         uses: actions/upload-artifact@v4
         with:
           name: ConversionVault-Release-APKs
           path: release_apks/*.apk
+
+      - name: Publish Public GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.pkg.outputs.version }}
+          name: Conversion Vault v${{ steps.pkg.outputs.version }}
+          draft: false
+          prerelease: false
+          files: release_apks/*.apk
+          body: |
+            ## Conversion Vault v${{ steps.pkg.outputs.version }}
+
+            Choose the APK tailored to your phone — all four builds include the complete feature set, with native libraries and thread profiles tuned for each hardware class:
+
+            | APK File | Target Devices | Best For |
+            | :--- | :--- | :--- |
+            | **`ConversionVault_v${{ steps.pkg.outputs.version }}_Flagship_Arm64_A14Plus_MaxPerf.apk`** | `arm64-v8a` · Android 14–16 | Modern 64-bit flagships (8+ GB RAM). Zero 32-bit bloat, 16 KB page-aligned native libs, thermal-aware core scaling. |
+            | **`ConversionVault_v${{ steps.pkg.outputs.version }}_Standard_Arm64_A8Plus.apk`** | `arm64-v8a` · Android 8+ | Mid-range and older 64-bit phones (4–6 GB RAM) with balanced memory and thread budgets. |
+            | **`ConversionVault_v${{ steps.pkg.outputs.version }}_Legacy_ArmV7_32bit.apk`** | `armeabi-v7a` · Android 8+ | Older 32-bit Android phones with strict low-RAM guardrails. |
+            | **`ConversionVault_v${{ steps.pkg.outputs.version }}_Universal_Smart.apk`** | `arm64-v8a` + `armeabi-v7a` · Android 8+ | Single universal installer for any Android 8+ phone; auto-detects ABI, RAM, and Android version at runtime. |

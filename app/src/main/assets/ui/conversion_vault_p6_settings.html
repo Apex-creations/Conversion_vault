@@ -420,11 +420,64 @@
 
 
     /* Domain-Accurate Setting Row Icons (Balanced Visual Weight) */
+    .toggle-row > div:first-child { flex: 1 1 auto; min-width: 0; }
+    .field > label.set-lbl-row { width: 100%; }
     .set-lbl-row {
-      display: inline-flex !important;
+      display: flex !important;
       align-items: center;
       gap: 7px;
+      flex-wrap: nowrap;
+      width: 100%;
+      min-width: 0;
     }
+    .set-lbl-row > span:not(.set-ico) {
+      flex: 1 1 auto;
+      min-width: 0;
+      line-height: 1.3;
+    }
+    .set-q-btn {
+      width: 19px; height: 19px; border-radius: 50%;
+      border: 1px solid var(--border-strong);
+      background: var(--card-elev);
+      color: var(--muted);
+      font-family: var(--mono); font-size: 10.5px; font-weight: 800; line-height: 1;
+      display: inline-flex; align-items: center; justify-content: center;
+      cursor: pointer; flex-shrink: 0; padding: 0; margin-left: auto;
+      transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease, transform 0.12s ease;
+    }
+    .set-q-btn:active {
+      transform: scale(0.9);
+      border-color: var(--crimson); color: var(--crimson); background: var(--crimson-soft);
+    }
+    body.hide-hints .set-q-btn { display: none !important; }
+    .set-help-backdrop {
+      position: fixed; inset: 0; z-index: 10050;
+      background: rgba(8, 10, 16, 0.78); backdrop-filter: blur(5px);
+      display: flex; align-items: flex-end; justify-content: center; padding: 14px;
+    }
+    .set-help-backdrop.hidden { display: none !important; }
+    .set-help-sheet {
+      width: 100%; max-width: 520px; max-height: 80vh;
+      background: var(--card); border: 1px solid var(--border-strong);
+      border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 10px;
+      box-shadow: 0 18px 46px rgba(0, 0, 0, 0.55); overflow: hidden;
+    }
+    .set-help-hd { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+    .set-help-tag {
+      font-family: var(--mono); font-size: 9.5px; font-weight: 800; letter-spacing: 0.06em;
+      text-transform: uppercase; color: var(--gold-text); margin-bottom: 3px;
+    }
+    .set-help-title { font-size: 15.5px; font-weight: 800; color: var(--text); line-height: 1.25; }
+    .set-help-body {
+      overflow-y: auto; font-size: 12.5px; line-height: 1.55; color: var(--text);
+      white-space: pre-line; padding-right: 2px;
+    }
+    .set-help-tip {
+      padding: 9px 11px; border-radius: 10px;
+      background: rgba(16, 185, 129, 0.10); border: 1px solid rgba(16, 185, 129, 0.36);
+      font-size: 11.5px; line-height: 1.48; color: var(--text);
+    }
+    .set-help-tip strong { color: var(--emerald); }
     .set-ico {
       width: 20px; height: 20px; border-radius: 6px;
       display: inline-flex; align-items: center; justify-content: center;
@@ -439,6 +492,55 @@
     .set-ico.ic-emerald { background: var(--emerald-soft); border-color: rgba(16,185,129,0.38); color: var(--emerald); }
     .set-ico.ic-blue { background: rgba(56,189,248,0.13); border-color: rgba(56,189,248,0.38); color: #38bdf8; }
     .set-ico.ic-purple { background: rgba(168,85,247,0.14); border-color: rgba(168,85,247,0.38); color: #c084fc; }
+
+    /* Collapsible Section Headers (Option 3) & Sub-Drawers (Option 1) */
+    .sec-lbl.has-fold { padding: 0; margin-top: 6px; }
+    .sec-fold-btn {
+      width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+      padding: 10px 12px; cursor: pointer; text-align: left;
+      color: var(--text); font: inherit;
+      transition: border-color 0.16s ease, background 0.16s ease;
+    }
+    .sec-fold-btn[aria-expanded="true"] {
+      border-color: rgba(252,209,22,0.38);
+      border-bottom-left-radius: 6px; border-bottom-right-radius: 6px;
+    }
+    .sec-fold-l {
+      display: flex; align-items: center; gap: 7px; min-width: 0; flex: 1;
+      font-size: 11px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase;
+    }
+    .sec-fold-l > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .sec-fold-l svg { color: var(--crimson); flex-shrink: 0; }
+    .sec-fold-r { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .sec-sum-pill {
+      font-family: var(--mono); font-size: 9.5px; font-weight: 700; color: var(--muted);
+      background: var(--input); border: 1px solid var(--border); border-radius: 999px;
+      padding: 2px 7px; max-width: 135px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .sec-fold-arrow {
+      width: 15px; height: 15px; color: var(--muted); transition: transform 0.18s ease; flex-shrink: 0;
+    }
+    .sec-fold-btn[aria-expanded="false"] .sec-fold-arrow { transform: rotate(-90deg); }
+    .set-card.sec-collapsed { display: none !important; }
+    .sub-drawer {
+      border-top: 1px solid var(--border); padding-top: 8px; margin-top: 2px;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .sub-drawer-btn {
+      width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      background: var(--input); border: 1px solid var(--border); border-radius: 10px;
+      padding: 9px 11px; color: var(--text); cursor: pointer; text-align: left;
+      transition: border-color 0.15s ease;
+    }
+    .sub-drawer-btn:active { opacity: 0.88; }
+    .sub-drawer-l { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .sub-drawer-title { font-size: 12px; font-weight: 800; display: flex; align-items: center; gap: 7px; }
+    .sub-drawer-sub { font-family: var(--mono); font-size: 10px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .sub-drawer-arrow { width: 14px; height: 14px; color: var(--muted); transition: transform 0.18s ease; flex-shrink: 0; }
+    .sub-drawer-btn[aria-expanded="false"] .sub-drawer-arrow { transform: rotate(-90deg); }
+    .sub-drawer-body { display: flex; flex-direction: column; gap: 10px; padding-top: 4px; }
+    .sub-drawer-body.collapsed { display: none !important; }
   </style>
   <script>
     (function(){
@@ -473,7 +575,7 @@
       <!-- 1. APPEARANCE (Sole Theme Switcher) -->
       <div class="sec-lbl">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/></svg>
-        <span>1. Appearance</span>
+        <span>1. Appearance &amp; Feedback</span>
       </div>
       <section class="set-card" aria-label="Appearance Theme">
         <div class="theme-grid" id="theme-grid">
@@ -504,10 +606,26 @@
         </div>
         <div class="toggle-row border-top">
           <div>
-            <span class="toggle-title set-lbl-row"><span class="set-ico ic-blue" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span><span>Show Hints &amp; Help Icons</span></span>
+            <span class="toggle-title set-lbl-row"><span class="set-ico ic-blue" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span><span>Show Hints &amp; Help Icons</span><button type="button" class="set-q-btn" data-set-help="showHints" aria-label="Help">?</button></span>
             <span class="toggle-sub">Show preset hints (ⓘ) &amp; Color Grading help icons (?)</span>
           </div>
           <label class="switch"><input type="checkbox" id="chk-show-hints" checked><span class="slider"></span></label>
+        </div>
+        <div class="toggle-row border-top">
+          <div>
+            <span class="toggle-title set-lbl-row"><span class="set-ico ic-gold" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 10v4"/><path d="M6 7v10"/><rect x="9" y="5" width="6" height="14" rx="1.5"/><path d="M18 7v10"/><path d="M22 10v4"/></svg></span><span>Haptic Feedback</span><button type="button" class="set-q-btn" data-set-help="haptics" aria-label="Help">?</button></span>
+            <span class="toggle-sub">Tactile vibration for buttons, Color Lab dials/wheels &amp; preview gestures</span>
+          </div>
+          <label class="switch"><input type="checkbox" id="chk-haptics" checked><span class="slider"></span></label>
+        </div>
+        <div class="field border-top">
+          <label for="sel-completion-alert" class="set-lbl-row"><span class="set-ico ic-emerald" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></span><span>Completion Alert Style</span><button type="button" class="set-q-btn" data-set-help="completionAlert" aria-label="Help">?</button></label>
+          <select id="sel-completion-alert">
+            <option value="sound_vibrate" selected>Sound + Vibrate (Default)</option>
+            <option value="sound">System Sound Only</option>
+            <option value="vibrate">Vibrate Only</option>
+            <option value="silent">Silent (No Sound or Vibration)</option>
+          </select>
         </div>
       </section>
 
@@ -518,7 +636,7 @@
       </div>
       <section class="set-card" aria-label="Output Defaults">
         <div class="field">
-          <label class="set-lbl-row"><span class="set-ico ic-gold" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></span><span>Default Vault Folder</span></label>
+          <label class="set-lbl-row"><span class="set-ico ic-gold" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></span><span>Default Vault Folder</span><button type="button" class="set-q-btn" data-set-help="vaultFolder" aria-label="Help">?</button></label>
           <div class="path-stack">
             <div class="path-pill" id="lbl-vault-path">/storage/emulated/0/ConversionVault/</div>
             <div class="path-actions">
@@ -531,7 +649,7 @@
           </div>
         </div>
         <div class="field border-top">
-          <label for="sel-def-sub" class="set-lbl-row"><span class="set-ico ic-gold" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><line x1="9" y1="14" x2="15" y2="14"/><line x1="12" y1="11" x2="12" y2="17"/></svg></span><span>Default Batch Subfolder Style</span></label>
+          <label for="sel-def-sub" class="set-lbl-row"><span class="set-ico ic-gold" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><line x1="9" y1="14" x2="15" y2="14"/><line x1="12" y1="11" x2="12" y2="17"/></svg></span><span>Default Batch Subfolder Style</span><button type="button" class="set-q-btn" data-set-help="subStyle" aria-label="Help">?</button></label>
           <select id="sel-def-sub">
             <option value="numbered">Batch_Conversion_01 (Auto-Numbered)</option>
             <option value="date">Nov_23 (Clean Date)</option>
@@ -539,26 +657,40 @@
           </select>
         </div>
         <div class="field border-top">
-          <label for="sel-def-suffix" class="set-lbl-row"><span class="set-ico ic-blue" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg></span><span>Default Filename Suffix (All Modules)</span></label>
+          <label for="sel-def-suffix" class="set-lbl-row"><span class="set-ico ic-blue" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg></span><span>Default Filename Suffix &amp; Duplicate Policy</span><button type="button" class="set-q-btn" data-set-help="suffixAndDup" aria-label="Help">?</button></label>
           <select id="sel-def-suffix">
-            <option value="none">Keep Original Name (Auto _1, _2 if file exists)</option>
+            <option value="none">Keep Original Name</option>
             <option value="_vault">Append _vault (e.g. clip_vault.mp4)</option>
             <option value="_converted" selected>Append _converted</option>
+          </select>
+          <select id="sel-dup-policy" aria-label="Duplicate Filename Behavior" style="margin-top:4px;">
+            <option value="rename" selected>If File Exists: Auto-Rename (_1, _2) · Safe Default</option>
+            <option value="overwrite">If File Exists: Overwrite Existing File</option>
+            <option value="skip">If File Exists: Skip File</option>
           </select>
         </div>
         <div class="toggle-row border-top">
           <div>
-            <span class="toggle-title set-lbl-row"><span class="set-ico ic-emerald" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></span><span>Separate Videos / Audios / Images</span></span>
+            <span class="toggle-title set-lbl-row"><span class="set-ico ic-emerald" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></span><span>Separate Videos / Audios / Images</span><button type="button" class="set-q-btn" data-set-help="separateFolders" aria-label="Help">?</button></span>
             <span class="toggle-sub">Auto-sort exports by media type</span>
           </div>
           <label class="switch"><input type="checkbox" id="chk-def-separate" checked><span class="slider"></span></label>
         </div>
         <div class="field border-top">
-          <label for="sel-src-policy" class="set-lbl-row"><span class="set-ico ic-red" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M9 15l2 2 4-4"/></svg></span><span>Original Source File Policy</span></label>
+          <label for="sel-src-policy" class="set-lbl-row"><span class="set-ico ic-red" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M9 15l2 2 4-4"/></svg></span><span>Original Source File Policy</span><button type="button" class="set-q-btn" data-set-help="srcPolicy" aria-label="Help">?</button></label>
           <select id="sel-src-policy">
             <option value="keep" selected>Keep Original Source File (Safe Default)</option>
             <option value="ask">Ask After Every Conversion</option>
             <option value="trash">Move Source to Trash After Verified Export</option>
+          </select>
+        </div>
+        <div class="field border-top">
+          <label for="sel-min-storage-mb" class="set-lbl-row"><span class="set-ico ic-gold" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg></span><span>Minimum Free Storage Guard</span><button type="button" class="set-q-btn" data-set-help="minStorage" aria-label="Help">?</button></label>
+          <select id="sel-min-storage-mb">
+            <option value="0">Off (Allow Even When Storage Is Tight)</option>
+            <option value="500" selected>500 MB Safety Buffer (Default)</option>
+            <option value="1024">1 GB Safety Buffer</option>
+            <option value="2048">2 GB Safety Buffer</option>
           </select>
         </div>
       </section>
@@ -568,140 +700,192 @@
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2" ry="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/></svg>
         <span>3. Device Hardware &amp; Engine</span>
       </div>
-      <section class="set-card" aria-label="Device Hardware Profile">
-        <div class="hw-grid">
-          <div class="hw-cell"><span class="hw-k">Device Model</span><span class="hw-v">Detecting...</span></div>
-          <div class="hw-cell"><span class="hw-k">SoC &amp; Cores</span><span class="hw-v">Detecting SoC...</span></div>
-          <div class="hw-cell"><span class="hw-k">CPU Clusters</span><span class="hw-v">Detecting...</span></div>
-          <div class="hw-cell"><span class="hw-k">RAM &amp; Storage</span><span class="hw-v">Detecting...</span></div>
-          <div class="hw-cell"><span class="hw-k">ABI &amp; OS</span><span class="hw-v c-emerald">Detecting...</span></div>
-          <div class="hw-cell"><span class="hw-k">HW Decode Codecs</span><span class="hw-v">Detecting...</span></div>
-        </div>
-
-        <div class="cap-list" id="device-cap-list">
-          <span class="hw-k" style="margin-bottom:1px;">Best Supported Formats for This Device</span>
-          <div class="cap-row">
-            <div class="cap-l">
-              <span class="cap-name">Not tested on this device yet</span>
-              <span class="cap-sub">Run the hardware codec &amp; FFmpeg speed test below to verify supported formats.</span>
-            </div>
-            <button type="button" id="btn-run-hw-test" class="btn-sm" style="border-color:rgba(219,10,64,0.55); background:var(--crimson-soft); color:var(--crimson);">Run Test</button>
-          </div>
-        </div>
-        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding-top:8px; border-top:1px solid var(--border);">
-          <div>
-            <span class="toggle-title set-lbl-row"><span class="set-ico ic-red" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><polygon points="10 7 15 10 10 13 10 7" fill="currentColor"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></span><span>Sample &amp; Playback Tester</span></span>
-            <span class="toggle-sub">Generate test files (0 MB bloat) to check device playback</span>
-          </div>
-          <button type="button" id="btn-open-tester" class="btn-sm" style="border-color:var(--crimson); color:var(--crimson);">Open Tester ↗</button>
-        </div>
-        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-          <span class="toggle-sub" id="lbl-bench">Not calibrated yet — tap Re-benchmark</span>
-          <button type="button" id="btn-rebench" class="btn-sm">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
-            <span>Re-benchmark</span>
-          </button>
-        </div>
-        <div class="field border-top" style="gap:7px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-            <div>
-              <span class="toggle-title set-lbl-row"><span class="set-ico ic-blue" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg></span><span>Export Device &amp; Engine Report</span></span>
-              <span class="toggle-sub">Model, SoC, CPU clusters, RAM, storage, ABI, OS, verified formats &amp; threads</span>
-            </div>
-          </div>
-          <div style="display:flex; gap:7px; align-items:center;">
-            <select id="sel-hw-report-fmt" aria-label="Device Report Format" style="width:94px; flex-shrink:0; font-family:var(--mono); font-size:11px; font-weight:700;">
-              <option value="txt" selected>.TXT</option>
-              <option value="html">.HTML</option>
-              <option value="md">.MD</option>
-              <option value="json">.JSON</option>
-              <option value="csv">.CSV</option>
-            </select>
-            <button type="button" id="btn-export-hw-report" class="btn-sm" style="flex:1; justify-content:center;">Export Report ↗</button>
-          </div>
-          <div id="hw-export-bar" class="hw-export-bar hidden">
-            <span id="hw-export-lbl" style="font-family:var(--mono); font-size:10px; color:var(--emerald); word-break:break-all;">✓ Exported report</span>
-            <div style="display:flex; gap:6px;">
-              <button type="button" id="btn-hw-open-file" class="btn-sm" style="flex:1; justify-content:center; border-color:var(--emerald); color:var(--emerald);">Open File ▶</button>
-              <button type="button" id="btn-hw-open-fm" class="btn-sm" style="flex:1; justify-content:center;">File Manager</button>
-            </div>
-          </div>
-        </div>
-        <div class="field border-top" style="gap:7px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-            <div>
-              <span class="toggle-title set-lbl-row"><span class="set-ico ic-gold" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="1" y1="9" x2="4" y2="9"/></svg></span><span>Deep Hardware Codec Inspector</span></span>
-              <span class="toggle-sub">Full MediaCodecList dump: HW decoders/encoders, max FPS, bitrates, 10-bit/HDR &amp; CQ modes</span>
-            </div>
-          </div>
-          <div style="display:flex; gap:7px; align-items:center;">
-            <select id="sel-deep-codec-fmt" aria-label="Deep Codec Report Format" style="width:94px; flex-shrink:0; font-family:var(--mono); font-size:11px; font-weight:700;">
-              <option value="txt" selected>.TXT</option>
-              <option value="md">.MD</option>
-              <option value="json">.JSON</option>
-            </select>
-            <button type="button" id="btn-deep-codec-inspect" class="btn-sm" style="flex:1; justify-content:center; border-color:rgba(252,209,22,0.45); color:var(--gold-text);">Inspect Codecs</button>
-            <button type="button" id="btn-deep-codec-export" class="btn-sm" style="flex:1; justify-content:center; border-color:var(--crimson); color:var(--crimson);">Export ↗</button>
-          </div>
-          <div id="deep-codec-export-bar" class="hw-export-bar hidden">
-            <span id="deep-codec-export-lbl" style="font-family:var(--mono); font-size:10px; color:var(--emerald); word-break:break-all;">✓ Exported deep codec report</span>
-            <div style="display:flex; gap:6px;">
-              <button type="button" id="btn-deep-open-file" class="btn-sm" style="flex:1; justify-content:center; border-color:var(--emerald); color:var(--emerald);">Open File ▶</button>
-              <button type="button" id="btn-deep-open-fm" class="btn-sm" style="flex:1; justify-content:center;">File Manager</button>
-            </div>
-          </div>
-        </div>
-        <div class="field border-top">
-          <label for="sel-def-threads" class="set-lbl-row"><span class="set-ico ic-red" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="9" cy="6" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="11" cy="18" r="2" fill="currentColor"/></svg></span><span>Default CPU Threads (-threads)</span></label>
-          <select id="sel-def-threads">
-            <option value="8" selected>Auto · 8 Threads (Highest Cores)</option>
-            <option value="6">6 Threads (Balanced Thermals)</option>
-            <option value="4">4 Threads (Coolest Battery)</option>
-          </select>
-        </div>
-        <div class="field border-top">
-          <label for="sel-dec-pref" class="set-lbl-row"><span class="set-ico ic-emerald" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><polyline points="9 11 12 14 15 11"/><line x1="12" y1="8" x2="12" y2="14"/></svg></span><span>Video Decoder Engine (Hybrid)</span></label>
+      <section class="set-card" id="sec-card-3" aria-label="Device Hardware Profile">
+        <!-- Everyday Engine Controls -->
+        <div class="field">
+          <label for="sel-dec-pref" class="set-lbl-row"><span class="set-ico ic-emerald" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><polyline points="9 11 12 14 15 11"/><line x1="12" y1="8" x2="12" y2="14"/></svg></span><span>Video Decoder Engine (Hybrid)</span><button type="button" class="set-q-btn" data-set-help="decPref" aria-label="Help">?</button></label>
           <select id="sel-dec-pref">
             <option value="hw" selected>MediaCodec Hardware Decode (Fastest · Auto SW Fallback)</option>
             <option value="sw">Software CPU Decode (Max Compatibility)</option>
           </select>
         </div>
         <div class="field border-top">
-          <label for="sel-enc-pref" class="set-lbl-row"><span class="set-ico ic-red" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><polyline points="9 13 12 10 15 13"/><line x1="12" y1="16" x2="12" y2="10"/></svg></span><span>Video Encoder Engine (Hybrid)</span></label>
+          <label for="sel-enc-pref" class="set-lbl-row"><span class="set-ico ic-red" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><polyline points="9 13 12 10 15 13"/><line x1="12" y1="16" x2="12" y2="10"/></svg></span><span>Video Encoder Engine (Hybrid)</span><button type="button" class="set-q-btn" data-set-help="encPref" aria-label="Help">?</button></label>
           <select id="sel-enc-pref">
             <option value="hw" selected>MediaCodec Hardware Encode (Fastest · Auto SW Fallback)</option>
             <option value="sw">Software CPU Encode — x264/x265 (Max Quality)</option>
           </select>
-          <span class="field-help" style="color:var(--muted); font-size:11px; margin-top:3px;">Each file is checked before conversion and falls back to Software automatically if hardware support is missing or the file is VFR, 10-bit HDR, odd-sized, interlaced, or damaged.</span>
+          <span class="field-help" style="color:var(--muted); font-size:11px; margin-top:3px;">Automatically falls back to Software if hardware support is missing or a file is VFR, 10-bit HDR, odd-sized, interlaced, or damaged.</span>
         </div>
         <div class="field border-top">
-          <label for="sel-loglevel" class="set-lbl-row"><span class="set-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg></span><span>FFmpeg Console Log Level (-loglevel)</span></label>
-          <select id="sel-loglevel">
-            <option value="info" selected>info (Standard Frame Telemetry)</option>
-            <option value="warning">warning (Errors &amp; Warnings Only)</option>
-            <option value="verbose">verbose (Deep Debug)</option>
+          <label for="sel-thermal-guard" class="set-lbl-row"><span class="set-ico ic-red" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/></svg></span><span>Thermal Guard (Thread Throttle)</span><button type="button" class="set-q-btn" data-set-help="thermalGuard" aria-label="Help">?</button></label>
+          <select id="sel-thermal-guard">
+            <option value="0">Off (Never Throttle Threads)</option>
+            <option value="42">42°C (Coolest · Earlier Throttle)</option>
+            <option value="45" selected>45°C (Balanced · Default)</option>
+            <option value="48">48°C (Performance · Urgent Renders)</option>
           </select>
         </div>
-        <div class="toggle-row border-top">
-          <div>
-            <span class="toggle-title set-lbl-row"><span class="set-ico ic-red" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/></svg></span><span>Thermal Guard (&gt;45°C Throttle)</span></span>
-            <span class="toggle-sub">Auto-step down threads if battery heats up</span>
-          </div>
-          <label class="switch"><input type="checkbox" id="chk-thermal-guard" checked><span class="slider"></span></label>
+        <div class="field border-top">
+          <label for="sel-low-battery-pct" class="set-lbl-row"><span class="set-ico ic-gold" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="6" width="18" height="12" rx="2"/><line x1="23" y1="10" x2="23" y2="14"/><line x1="6" y1="10" x2="6" y2="14"/></svg></span><span>Low-Battery Auto-Pause</span><button type="button" class="set-q-btn" data-set-help="lowBattery" aria-label="Help">?</button></label>
+          <select id="sel-low-battery-pct">
+            <option value="0">Off (Never Pause on Low Battery)</option>
+            <option value="5">5% (Emergency Only)</option>
+            <option value="10">10%</option>
+            <option value="15" selected>15% (Safe Default)</option>
+            <option value="20">20%</option>
+          </select>
+          <span class="field-help" style="color:var(--muted); font-size:11px; margin-top:3px;">Pauses cleanly between files when not charging; tap Continue Anyway on the alert to override anytime.</span>
         </div>
         <div class="toggle-row border-top">
           <div>
-            <span class="toggle-title set-lbl-row"><span class="set-ico ic-gold" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg></span><span>Keep Screen Awake During Run</span></span>
+            <span class="toggle-title set-lbl-row"><span class="set-ico ic-gold" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg></span><span>Keep Screen Awake During Run</span><button type="button" class="set-q-btn" data-set-help="keepAwake" aria-label="Help">?</button></span>
             <span class="toggle-sub">Prevents Android from sleeping FFmpeg</span>
           </div>
           <label class="switch"><input type="checkbox" id="chk-keep-awake" checked><span class="slider"></span></label>
         </div>
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding-top:8px; border-top:1px solid var(--border);">
           <div style="min-width:0;">
-            <span class="toggle-title set-lbl-row"><span class="set-ico ic-emerald" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="6" width="18" height="12" rx="2"/><line x1="23" y1="10" x2="23" y2="14"/><polyline points="11 9 8 12 12 12 9 15"/></svg></span><span>Background Conversion (Battery)</span></span>
+            <span class="toggle-title set-lbl-row"><span class="set-ico ic-emerald" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="6" width="18" height="12" rx="2"/><line x1="23" y1="10" x2="23" y2="14"/><polyline points="11 9 8 12 12 12 9 15"/></svg></span><span>Background Conversion (Battery)</span><button type="button" class="set-q-btn" data-set-help="batteryOpt" aria-label="Help">?</button></span>
             <span class="toggle-sub" id="lbl-battery-opt">Allow unrestricted background power so conversions don't pause when you leave the app</span>
           </div>
           <button type="button" id="btn-battery-opt" class="btn-sm" style="border-color:rgba(219,10,64,0.55); background:var(--crimson-soft); color:var(--crimson); white-space:nowrap;">Allow ↗</button>
+        </div>
+
+        <!-- Collapsible Sub-Drawer 3A: Device Hardware Info -->
+        <div class="sub-drawer">
+          <button type="button" class="sub-drawer-btn" data-sub-drawer="sub-hw-info" aria-expanded="false">
+            <span class="sub-drawer-l">
+              <span class="sub-drawer-title"><span class="set-ico ic-blue" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/></svg></span><span>Device Hardware Info</span></span>
+              <span class="sub-drawer-sub" id="sum-hw-info">Tap to view Model, SoC, CPU clusters, RAM &amp; Codecs</span>
+            </span>
+            <svg class="sub-drawer-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+          <div class="sub-drawer-body collapsed" id="sub-hw-info">
+            <div class="hw-grid">
+              <div class="hw-cell"><span class="hw-k">Device Model</span><span class="hw-v">Detecting...</span></div>
+              <div class="hw-cell"><span class="hw-k">SoC &amp; Cores</span><span class="hw-v">Detecting SoC...</span></div>
+              <div class="hw-cell"><span class="hw-k">CPU Clusters</span><span class="hw-v">Detecting...</span></div>
+              <div class="hw-cell"><span class="hw-k">RAM &amp; Storage</span><span class="hw-v">Detecting...</span></div>
+              <div class="hw-cell"><span class="hw-k">ABI &amp; OS</span><span class="hw-v c-emerald">Detecting...</span></div>
+              <div class="hw-cell"><span class="hw-k">HW Decode Codecs</span><span class="hw-v">Detecting...</span></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Collapsible Sub-Drawer 3B: Best Supported Formats -->
+        <div class="sub-drawer" style="border-top:none; padding-top:0;">
+          <button type="button" class="sub-drawer-btn" data-sub-drawer="sub-sup-fmt" aria-expanded="false">
+            <span class="sub-drawer-l">
+              <span class="sub-drawer-title"><span class="set-ico ic-emerald" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span><span>Best Supported Formats</span></span>
+              <span class="sub-drawer-sub" id="sum-sup-fmt">Hardware codec &amp; FFmpeg format verification</span>
+            </span>
+            <svg class="sub-drawer-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+          <div class="sub-drawer-body collapsed" id="sub-sup-fmt">
+            <div class="cap-list" id="device-cap-list">
+              <span class="hw-k" style="margin-bottom:1px;">Best Supported Formats for This Device</span>
+              <div class="cap-row">
+                <div class="cap-l">
+                  <span class="cap-name">Not tested on this device yet</span>
+                  <span class="cap-sub">Run the hardware codec &amp; FFmpeg speed test below to verify supported formats.</span>
+                </div>
+                <button type="button" id="btn-run-hw-test" class="btn-sm" style="border-color:rgba(219,10,64,0.55); background:var(--crimson-soft); color:var(--crimson);">Run Test</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Collapsible Sub-Drawer 3C: Advanced & Diagnostics (Option 1) -->
+        <div class="sub-drawer" style="border-top:none; padding-top:0;">
+          <button type="button" class="sub-drawer-btn" data-sub-drawer="sub-adv-diag" aria-expanded="false">
+            <span class="sub-drawer-l">
+              <span class="sub-drawer-title"><span class="set-ico ic-red" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="9" cy="6" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="11" cy="18" r="2" fill="currentColor"/></svg></span><span>Advanced &amp; Diagnostics</span></span>
+              <span class="sub-drawer-sub" id="sum-adv-diag">Threads · Log Level · Tester · Reports · Codec Inspector</span>
+            </span>
+            <svg class="sub-drawer-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+          <div class="sub-drawer-body collapsed" id="sub-adv-diag">
+            <div class="field">
+              <label for="sel-def-threads" class="set-lbl-row"><span class="set-ico ic-red" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="9" cy="6" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="11" cy="18" r="2" fill="currentColor"/></svg></span><span>Default CPU Threads (-threads)</span><button type="button" class="set-q-btn" data-set-help="defThreads" aria-label="Help">?</button></label>
+              <select id="sel-def-threads">
+                <option value="8" selected>Auto · 8 Threads (Highest Cores)</option>
+                <option value="6">6 Threads (Balanced Thermals)</option>
+                <option value="4">4 Threads (Coolest Battery)</option>
+              </select>
+            </div>
+            <div class="field border-top">
+              <label for="sel-loglevel" class="set-lbl-row"><span class="set-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg></span><span>FFmpeg Console Log Level (-loglevel)</span><button type="button" class="set-q-btn" data-set-help="logLevel" aria-label="Help">?</button></label>
+              <select id="sel-loglevel">
+                <option value="info" selected>info (Standard Frame Telemetry)</option>
+                <option value="warning">warning (Errors &amp; Warnings Only)</option>
+                <option value="verbose">verbose (Deep Debug)</option>
+              </select>
+            </div>
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding-top:8px; border-top:1px solid var(--border);">
+              <div>
+                <span class="toggle-title set-lbl-row"><span class="set-ico ic-red" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><polygon points="10 7 15 10 10 13 10 7" fill="currentColor"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></span><span>Sample &amp; Playback Tester</span><button type="button" class="set-q-btn" data-set-help="playbackTester" aria-label="Help">?</button></span>
+                <span class="toggle-sub">Generate test files (0 MB bloat) to check device playback</span>
+              </div>
+              <button type="button" id="btn-open-tester" class="btn-sm" style="border-color:var(--crimson); color:var(--crimson);">Open Tester ↗</button>
+            </div>
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+              <span class="toggle-sub" id="lbl-bench">Not calibrated yet — tap Re-benchmark</span>
+              <button type="button" id="btn-rebench" class="btn-sm">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                <span>Re-benchmark</span>
+              </button>
+            </div>
+            <div class="field border-top" style="gap:7px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+                <div>
+                  <span class="toggle-title set-lbl-row"><span class="set-ico ic-blue" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg></span><span>Export Device &amp; Engine Report</span><button type="button" class="set-q-btn" data-set-help="hwReport" aria-label="Help">?</button></span>
+                  <span class="toggle-sub">Model, SoC, CPU clusters, RAM, storage, ABI, OS, verified formats &amp; threads</span>
+                </div>
+              </div>
+              <div style="display:flex; gap:7px; align-items:center;">
+                <select id="sel-hw-report-fmt" aria-label="Device Report Format" style="width:94px; flex-shrink:0; font-family:var(--mono); font-size:11px; font-weight:700;">
+                  <option value="txt" selected>.TXT</option>
+                  <option value="html">.HTML</option>
+                  <option value="md">.MD</option>
+                  <option value="json">.JSON</option>
+                  <option value="csv">.CSV</option>
+                </select>
+                <button type="button" id="btn-export-hw-report" class="btn-sm" style="flex:1; justify-content:center;">Export Report ↗</button>
+              </div>
+              <div id="hw-export-bar" class="hw-export-bar hidden">
+                <span id="hw-export-lbl" style="font-family:var(--mono); font-size:10px; color:var(--emerald); word-break:break-all;">✓ Exported report</span>
+                <div style="display:flex; gap:6px;">
+                  <button type="button" id="btn-hw-open-file" class="btn-sm" style="flex:1; justify-content:center; border-color:var(--emerald); color:var(--emerald);">Open File ▶</button>
+                  <button type="button" id="btn-hw-open-fm" class="btn-sm" style="flex:1; justify-content:center;">File Manager</button>
+                </div>
+              </div>
+            </div>
+            <div class="field border-top" style="gap:7px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+                <div>
+                  <span class="toggle-title set-lbl-row"><span class="set-ico ic-gold" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="1" y1="9" x2="4" y2="9"/></svg></span><span>Deep Hardware Codec Inspector</span><button type="button" class="set-q-btn" data-set-help="deepCodec" aria-label="Help">?</button></span>
+                  <span class="toggle-sub">Full MediaCodecList dump: HW decoders/encoders, max FPS, bitrates, 10-bit/HDR &amp; CQ modes</span>
+                </div>
+              </div>
+              <div style="display:flex; gap:7px; align-items:center;">
+                <select id="sel-deep-codec-fmt" aria-label="Deep Codec Report Format" style="width:94px; flex-shrink:0; font-family:var(--mono); font-size:11px; font-weight:700;">
+                  <option value="txt" selected>.TXT</option>
+                  <option value="md">.MD</option>
+                  <option value="json">.JSON</option>
+                </select>
+                <button type="button" id="btn-deep-codec-inspect" class="btn-sm" style="flex:1; justify-content:center; border-color:rgba(252,209,22,0.45); color:var(--gold-text);">Inspect Codecs</button>
+                <button type="button" id="btn-deep-codec-export" class="btn-sm" style="flex:1; justify-content:center; border-color:var(--crimson); color:var(--crimson);">Export ↗</button>
+              </div>
+              <div id="deep-codec-export-bar" class="hw-export-bar hidden">
+                <span id="deep-codec-export-lbl" style="font-family:var(--mono); font-size:10px; color:var(--emerald); word-break:break-all;">✓ Exported deep codec report</span>
+                <div style="display:flex; gap:6px;">
+                  <button type="button" id="btn-deep-open-file" class="btn-sm" style="flex:1; justify-content:center; border-color:var(--emerald); color:var(--emerald);">Open File ▶</button>
+                  <button type="button" id="btn-deep-open-fm" class="btn-sm" style="flex:1; justify-content:center;">File Manager</button>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -712,23 +896,44 @@
       </div>
       <section class="set-card" aria-label="Privacy and Cache">
         <div class="field">
-          <label for="sel-def-meta" class="set-lbl-row"><span class="set-ico ic-emerald" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><rect x="9" y="11" width="6" height="5" rx="1"/><path d="M10 11V9a2 2 0 1 1 4 0v2"/></svg></span><span>Default Metadata Policy</span></label>
+          <label for="sel-def-meta" class="set-lbl-row"><span class="set-ico ic-emerald" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><rect x="9" y="11" width="6" height="5" rx="1"/><path d="M10 11V9a2 2 0 1 1 4 0v2"/></svg></span><span>Default Metadata Policy</span><button type="button" class="set-q-btn" data-set-help="defMeta" aria-label="Help">?</button></label>
           <select id="sel-def-meta">
-            <option value="forensic">Forensic Scrub (+bitexact, Chapters, Encoder &amp; Tags)</option>
-            <option value="wipe" selected>Wipe All Tags (-map_metadata -1)</option>
+            <option value="forensic" selected>Forensic Scrub (+bitexact, Chapters, Encoder &amp; Tags)</option>
+            <option value="wipe">Wipe All Tags (-map_metadata -1)</option>
             <option value="gps">Strip GPS Coordinates Only</option>
             <option value="keep">Keep Original Metadata</option>
           </select>
         </div>
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding-top:8px; border-top:1px solid var(--border);">
           <div>
-            <span class="toggle-title set-lbl-row"><span class="set-ico ic-gold" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3"/></svg></span><span>Probe &amp; Temp Cache</span></span>
+            <span class="toggle-title set-lbl-row"><span class="set-ico ic-gold" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3"/></svg></span><span>Probe &amp; Temp Cache</span><button type="button" class="set-q-btn" data-set-help="tempCache" aria-label="Help">?</button></span>
             <span class="toggle-sub" id="lbl-cache">0.00 MB cached temp files</span>
           </div>
           <button type="button" id="btn-clear-cache" class="btn-sm">Clear Cache</button>
         </div>
+        <div class="toggle-row border-top">
+          <div>
+            <span class="toggle-title set-lbl-row"><span class="set-ico ic-emerald" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg></span><span>Smart Auto-Shutdown (Free RAM)</span><button type="button" class="set-q-btn" data-set-help="smartAutoShutdown" aria-label="Help">?</button></span>
+            <span class="toggle-sub">Auto-close 20s after leaving idle screens; never closes during jobs, Color Lab, or file work</span>
+          </div>
+          <label class="switch"><input type="checkbox" id="chk-smart-auto-shutdown" checked><span class="slider"></span></label>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding-top:8px; border-top:1px solid var(--border);">
+          <div>
+            <span class="toggle-title set-lbl-row"><span class="set-ico ic-red" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg></span><span>Shut Down Engine &amp; Exit</span><button type="button" class="set-q-btn" data-set-help="exitFreeRam" aria-label="Help">?</button></span>
+            <span class="toggle-sub">Stop background engine, clear WebView memory, and exit cleanly from RAM</span>
+          </div>
+          <button type="button" id="btn-exit-free-ram" class="btn-sm" style="border-color:rgba(248,113,113,0.45); color:#fca5a5;">Exit &amp; Free RAM</button>
+        </div>
+        <div class="toggle-row border-top">
+          <div>
+            <span class="toggle-title set-lbl-row"><span class="set-ico ic-red" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg></span><span>Auto-Delete Failed / Cancelled Partials</span><button type="button" class="set-q-btn" data-set-help="autoDeletePartials" aria-label="Help">?</button></span>
+            <span class="toggle-sub">Remove half-written outputs on cancel or error (turn off to inspect partials)</span>
+          </div>
+          <label class="switch"><input type="checkbox" id="chk-auto-delete-partials" checked><span class="slider"></span></label>
+        </div>
         <div class="field border-top">
-          <label for="sel-sample-ttl" class="set-lbl-row"><span class="set-ico ic-blue" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg></span><span>Auto-Delete Saved Samples After</span></label>
+          <label for="sel-sample-ttl" class="set-lbl-row"><span class="set-ico ic-blue" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg></span><span>Auto-Delete Saved Samples After</span><button type="button" class="set-q-btn" data-set-help="sampleTtl" aria-label="Help">?</button></label>
           <select id="sel-sample-ttl">
             <option value="5">5 Days (Keep Storage Lean)</option>
             <option value="7">7 Days</option>
@@ -738,7 +943,7 @@
           </select>
         </div>
         <div class="field border-top">
-          <label for="sel-preset-ttl" class="set-lbl-row"><span class="set-ico ic-red" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg></span><span>Auto-Delete Deleted Presets (Trash) After</span></label>
+          <label for="sel-preset-ttl" class="set-lbl-row"><span class="set-ico ic-red" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg></span><span>Auto-Delete Deleted Presets (Trash) After</span><button type="button" class="set-q-btn" data-set-help="presetTtl" aria-label="Help">?</button></label>
           <select id="sel-preset-ttl">
             <option value="7">7 Days</option>
             <option value="15">15 Days</option>
@@ -748,7 +953,7 @@
           </select>
         </div>
         <div class="field border-top">
-          <label for="sel-workflow-ttl" class="set-lbl-row"><span class="set-ico ic-purple" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.5 6h5a3 3 0 0 1 3 3v6.5"/></svg></span><span>Auto-Delete Deleted Workflows (Trash) After</span></label>
+          <label for="sel-workflow-ttl" class="set-lbl-row"><span class="set-ico ic-purple" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.5 6h5a3 3 0 0 1 3 3v6.5"/></svg></span><span>Auto-Delete Deleted Workflows (Trash) After</span><button type="button" class="set-q-btn" data-set-help="workflowTtl" aria-label="Help">?</button></label>
           <select id="sel-workflow-ttl">
             <option value="7">7 Days</option>
             <option value="15">15 Days</option>
@@ -758,7 +963,7 @@
           </select>
         </div>
         <div class="field border-top">
-          <label for="sel-history-ttl" class="set-lbl-row"><span class="set-ico ic-gold" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><polyline points="3 3 3 8 8 8"/><polyline points="12 7 12 12 15 14"/></svg></span><span>Auto-Delete History &amp; Log Files After</span></label>
+          <label for="sel-history-ttl" class="set-lbl-row"><span class="set-ico ic-gold" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><polyline points="3 3 3 8 8 8"/><polyline points="12 7 12 12 15 14"/></svg></span><span>Auto-Delete History &amp; Log Files After</span><button type="button" class="set-q-btn" data-set-help="historyTtl" aria-label="Help">?</button></label>
           <select id="sel-history-ttl">
             <option value="7">7 Days</option>
             <option value="15" selected>15 Days (Default)</option>
@@ -805,7 +1010,7 @@
       </div>
       <section class="set-card" aria-label="Color Lab">
         <div class="field">
-          <label for="sel-cvg-handoff-mode" class="set-lbl-row"><span class="set-ico ic-emerald" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg></span><span>Default Preset on Convert from Color Lab</span></label>
+          <label for="sel-cvg-handoff-mode" class="set-lbl-row"><span class="set-ico ic-emerald" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg></span><span>Default Preset on Convert from Color Lab</span><button type="button" class="set-q-btn" data-set-help="cvgHandoff" aria-label="Help">?</button></label>
           <select id="sel-cvg-handoff-mode">
             <option value="match_source">Match Source (Default — Edit-Ready Fluid &amp; Preserved Quality)</option>
             <option value="custom_preset">Preset of Your Choice (Video &amp; Photo)</option>
@@ -829,6 +1034,28 @@
           <div id="cvg-custom-fallback-note" style="padding:8px 10px; border-radius:8px; background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.4); font-size:11px; line-height:1.45; color:var(--gold);">
             Note: Any media type left unchosen will automatically use Match Source (original format &amp; scale) as default.
           </div>
+        </div>
+        <div class="field border-top">
+          <label for="sel-cvg-engine" class="set-lbl-row"><span class="set-ico ic-blue" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="15" x2="23" y2="15"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="15" x2="4" y2="15"/></svg></span><span>Color Grade Render Engine</span><button type="button" class="set-q-btn" data-set-help="cvgEngine" aria-label="Help">?</button></label>
+          <select id="sel-cvg-engine">
+            <option value="gpu">GPU Fast (OpenGL ES 3.0 + MediaCodec · 5–10× Faster)</option>
+            <option value="cpu">CPU Master Clean (FFmpeg 16-bit · Zero HW Noise)</option>
+          </select>
+          <span class="toggle-sub" style="margin-top:4px;">GPU Fast uses tetrahedral 3D LUT + VBR High profile; CPU Master Clean uses 16-bit integer FFmpeg + BT.709 matrix lock for ultra-clean shadows before Alight Motion XML.</span>
+        </div>
+        <div class="field border-top">
+          <label for="sel-cvg-ctrl-style" class="set-lbl-row"><span class="set-ico ic-gold" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="12" y1="12" x2="16" y2="8"/></svg></span><span>Default Color Lab Control Style</span><button type="button" class="set-q-btn" data-set-help="cvgCtrlStyle" aria-label="Help">?</button></label>
+          <select id="sel-cvg-ctrl-style">
+            <option value="dial" selected>Dial Mode (Compact Tiles · Default)</option>
+            <option value="list">Slider List Mode (All Sliders Visible)</option>
+          </select>
+        </div>
+        <div class="field border-top">
+          <label for="sel-cvg-clip-switch" class="set-lbl-row"><span class="set-ico ic-emerald" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg></span><span>When Switching Clips in Color Lab</span><button type="button" class="set-q-btn" data-set-help="cvgClipSwitch" aria-label="Help">?</button></label>
+          <select id="sel-cvg-clip-switch">
+            <option value="reset" selected>Reset Adjustments (Clean Start · Default)</option>
+            <option value="keep">Keep Current Grade (Match Shoot)</option>
+          </select>
         </div>
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding-top:10px; border-top:1px solid var(--border);">
           <div>
@@ -976,7 +1203,7 @@
       <section class="set-card" aria-label="Vault Backup and Restore">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
           <div>
-            <span class="toggle-title set-lbl-row"><span class="set-ico ic-emerald" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><line x1="10" y1="12" x2="14" y2="12"/></svg></span><span>Selective Vault Backup</span></span>
+            <span class="toggle-title set-lbl-row"><span class="set-ico ic-emerald" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><line x1="10" y1="12" x2="14" y2="12"/></svg></span><span>Selective Vault Backup</span><button type="button" class="set-q-btn" data-set-help="vaultBackup" aria-label="Help">?</button></span>
             <span class="toggle-sub">Export a single .json backup (HTML modules saved separately), or import any backup, preset, grade, workflow, or module directly into its library</span>
           </div>
           <span class="cap-badge cb-ok" id="badge-bak-sel">5/5 SELECTED</span>
@@ -1029,7 +1256,7 @@
 
 
       <div class="about-foot">
-        <span id="settings-app-ver-line">Conversion Vault v2.4.0 · FFmpeg 8.1 Full-GPL · Native Photo Engine · 100% Offline</span>
+        <span id="settings-app-ver-line">Conversion Vault v2.8.29 · FFmpeg 8.1 Full-GPL · Native Photo Engine · 100% Offline</span>
       </div>
     </main>
 
@@ -1177,80 +1404,10 @@
       renderEncyc(this.value);
     });
 
-    document.getElementById('btn-pick-vault').addEventListener('click', () => showToast('Opening Android Folder Picker →'));
-    document.getElementById('btn-open-vault-fm').addEventListener('click', () => showToast('Opening /storage/emulated/0/ConversionVault/ in File Manager →'));
-    document.getElementById('btn-open-tester').addEventListener('click', () => showToast('Opening Sample & Playback Tester →'));
-    document.getElementById('btn-rebench').addEventListener('click', () => {
-      document.getElementById('lbl-bench').textContent = 'Calibrated: ~45.2 fps (1080p60 x264)';
-      showToast('0.3s synthetic FFmpeg benchmark complete');
-    });
-    const _bm = document.getElementById('btn-manage-presets'); if (_bm) _bm.addEventListener('click', () => showToast('Opening Saved Preset Editor →'));
-    document.getElementById('btn-import-presets').addEventListener('click', () => showToast('Select .json preset file to import →'));
-    document.getElementById('btn-export-presets').addEventListener('click', () => showToast('Exported conversion_vault_presets.json'));
-    document.getElementById('btn-clear-cache').addEventListener('click', () => {
-      document.getElementById('lbl-cache').textContent = '0.0 MB cached (Clean)';
-      showToast('Temp & FFprobe cache cleared');
-    });
-
-    document.addEventListener('click', (e) => {
-      const nav = e.target.closest('[data-nav]');
-      if (nav) {
-        const target = nav.getAttribute('data-nav');
-        if (target === 'home') showToast('Navigating to Home →');
-        else if (target === 'queue') showToast('Navigating to Queue & History →');
-      }
-    });
+    /* Native handlers wired by vault-bridge.js */
 
 
-    // Initialize Smart Format Suggestor-style collapsible accordions for all numbered Settings topics (all collapsed by default)
-    (function initSettingsAccordions() {
-      const headers = Array.from(document.querySelectorAll('main.content > .sec-lbl'));
-      headers.forEach((hdr, idx) => {
-        const panel = hdr.nextElementSibling;
-        if (!panel || !panel.classList.contains('set-card')) return;
-        const innerHtml = hdr.innerHTML;
-        hdr.classList.add('acc-head');
-        hdr.setAttribute('role', 'button');
-        hdr.setAttribute('tabindex', '0');
-        hdr.setAttribute('aria-expanded', 'false');
-        hdr.innerHTML = '<span class="acc-left">' + innerHtml + '</span><span class="acc-chev">▾</span>';
-        panel.classList.add('acc-drawer', 'hidden');
-
-        const toggle = () => {
-          const opening = panel.classList.contains('hidden');
-          // Close other open panels for a clean Format Suggestor single-drawer feel
-          headers.forEach((otherHdr) => {
-            if (otherHdr === hdr) return;
-            const otherPanel = otherHdr.nextElementSibling;
-            if (otherPanel && otherPanel.classList.contains('acc-drawer')) {
-              otherPanel.classList.add('hidden');
-              otherPanel.classList.remove('is-dropping');
-              otherHdr.classList.remove('is-open');
-              otherHdr.setAttribute('aria-expanded', 'false');
-              const oc = otherHdr.querySelector('.acc-chev');
-              if (oc) oc.textContent = '▾';
-            }
-          });
-          panel.classList.toggle('hidden', !opening);
-          hdr.classList.toggle('is-open', opening);
-          hdr.setAttribute('aria-expanded', opening ? 'true' : 'false');
-          const chev = hdr.querySelector('.acc-chev');
-          if (chev) chev.textContent = opening ? '▴' : '▾';
-          if (opening) {
-            panel.classList.remove('is-dropping');
-            void panel.offsetWidth;
-            panel.classList.add('is-dropping');
-            setTimeout(() => {
-              try { hdr.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (_) {}
-            }, 40);
-          }
-        };
-        hdr.addEventListener('click', toggle);
-        hdr.addEventListener('keydown', (e) => {
-          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); }
-        });
-      });
-    })();
+    /* Unified collapsible accordions initialized below */
 
     requestAnimationFrame(() => setTimeout(() => renderEncyc(''), 65));
   </script>
@@ -1290,6 +1447,19 @@
 
   <script src="vault-bridge.js"></script>
 
+  <div class="set-help-backdrop hidden" id="set-help-modal" role="dialog" aria-modal="true" aria-label="Setting Help">
+    <div class="set-help-sheet">
+      <div class="set-help-hd">
+        <div style="min-width:0;">
+          <div class="set-help-tag" id="set-help-tag">SETTING GUIDE</div>
+          <div class="set-help-title" id="set-help-title">Setting Info</div>
+        </div>
+        <button type="button" id="btn-set-help-close" class="btn-sm" style="padding:4px 10px;">✕</button>
+      </div>
+      <div class="set-help-body" id="set-help-body"></div>
+      <div class="set-help-tip" id="set-help-tip"></div>
+    </div>
+  </div>
   <div id="deep-codec-modal" class="hidden" style="position:fixed; inset:0; z-index:9999; background:rgba(8,10,16,0.82); backdrop-filter:blur(6px); display:flex; align-items:center; justify-content:center; padding:14px;">
     <div style="width:100%; max-width:500px; max-height:84vh; background:var(--surface, #141720); border:1px solid var(--border, #2a2f3d); border-radius:16px; display:flex; flex-direction:column; overflow:hidden; box-shadow:0 20px 50px rgba(0,0,0,0.6);">
       <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 14px; border-bottom:1px solid var(--border, #2a2f3d);">
@@ -1403,6 +1573,74 @@
           }
         });
       }
+    })();
+
+    // === Unified Collapsible Section Cards & Section 3 Sub-Drawers ===
+    (function initSettingsAccordions() {
+      const CHEV = '<svg class="sec-fold-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>';
+      const COLLAPSED_BY_DEFAULT = ['4.', '5.', '6.', '7.', '8.', '9.', '11.'];
+      const secLabels = Array.from(document.querySelectorAll('main.content > .sec-lbl'));
+      secLabels.forEach((lbl, idx) => {
+        const card = lbl.nextElementSibling;
+        if (!card || !card.classList.contains('set-card')) return;
+        const txt = (lbl.textContent || '').trim();
+        const defaultClosed = COLLAPSED_BY_DEFAULT.some(p => txt.startsWith(p));
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'sec-fold-btn';
+        btn.setAttribute('aria-expanded', defaultClosed ? 'false' : 'true');
+        const sumId = 'sec-sum-' + idx;
+        btn.innerHTML = '<span class="sec-fold-l">' + lbl.innerHTML + '</span>'
+          + '<span class="sec-fold-r"><span class="sec-sum-pill" id="' + sumId + '"></span>' + CHEV + '</span>';
+        lbl.classList.add('has-fold');
+        lbl.innerHTML = '';
+        lbl.appendChild(btn);
+        card.classList.remove('hidden', 'acc-drawer');
+        card.classList.toggle('sec-collapsed', defaultClosed);
+        btn.addEventListener('click', () => {
+          const isOpen = btn.getAttribute('aria-expanded') === 'true';
+          btn.setAttribute('aria-expanded', isOpen ? 'false' : 'true');
+          card.classList.toggle('sec-collapsed', isOpen);
+        });
+      });
+
+      document.querySelectorAll('.sub-drawer-btn[data-sub-drawer]').forEach(btn => {
+        const targetId = btn.getAttribute('data-sub-drawer');
+        const body = document.getElementById(targetId);
+        if (!body) return;
+        btn.addEventListener('click', () => {
+          const isOpen = btn.getAttribute('aria-expanded') === 'true';
+          btn.setAttribute('aria-expanded', isOpen ? 'false' : 'true');
+          body.classList.toggle('collapsed', isOpen);
+        });
+      });
+
+      window.refreshSettingsSectionSummaries = function () {
+        const setSum = (idx, text) => {
+          const el = document.getElementById('sec-sum-' + idx);
+          if (el) { el.textContent = text || ''; el.style.display = text ? '' : 'none'; }
+        };
+        const gVal = (id, fb) => { const el = document.getElementById(id); return el ? el.value : fb; };
+        const gChk = (id, fb) => { const el = document.getElementById(id); return el ? !!el.checked : fb; };
+        const hapTxt = gChk('chk-haptics', true) ? 'Haptics ON' : 'Haptics OFF';
+        const alMap = { sound_vibrate: 'Sound+Vib', sound: 'Sound', vibrate: 'Vibrate', silent: 'Silent' };
+        setSum(0, hapTxt + ' · ' + (alMap[gVal('sel-completion-alert', 'sound_vibrate')] || 'Alert'));
+        const dupMap = { rename: 'Auto _1', overwrite: 'Overwrite', skip: 'Skip' };
+        const mb = Number(gVal('sel-min-storage-mb', '500'));
+        setSum(1, (dupMap[gVal('sel-dup-policy', 'rename')] || 'Auto _1') + ' · ' + (mb > 0 ? (mb >= 1024 ? (mb / 1024) + 'GB' : mb + 'MB') : 'No Limit'));
+        const enc = gVal('sel-enc-pref', 'hw') === 'hw' ? 'HW' : 'SW';
+        const thC = Number(gVal('sel-thermal-guard', '45'));
+        const bp = Number(gVal('sel-low-battery-pct', '15'));
+        setSum(2, enc + ' · ' + (thC > 0 ? thC + '°C' : 'Therm Off') + ' · ' + (bp > 0 ? bp + '%' : 'Batt Off'));
+        const metaMap = { forensic: 'Forensic', wipe: 'Wipe', gps: 'No GPS', keep: 'Keep' };
+        setSum(3, (metaMap[gVal('sel-def-meta', 'forensic')] || 'Forensic') + ' · ' + (gChk('chk-auto-delete-partials', true) ? 'Clean ON' : 'Keep Partials'));
+        const eng = gVal('sel-cvg-engine', 'gpu') === 'cpu' ? 'CPU 16b' : 'GPU';
+        const cStyle = gVal('sel-cvg-ctrl-style', 'dial') === 'list' ? 'Sliders' : 'Dial';
+        setSum(5, eng + ' · ' + cStyle);
+        setSum(8, '45 Flags');
+        setSum(10, 'Backup / Restore');
+      };
+      setTimeout(() => { try { window.refreshSettingsSectionSummaries(); } catch (_) {} }, 120);
     })();
   </script>
 
@@ -1547,6 +1785,32 @@
         syncVisibilityAndNote();
       });
 
+      const geEl = document.getElementById('sel-cvg-engine');
+      if (geEl) {
+        const readGradeEngine = () => {
+          let v = getPref('cv_grade_engine', '');
+          if (!v && window.AndroidBridge && typeof window.AndroidBridge.getSettings === 'function') {
+            try { v = JSON.parse(window.AndroidBridge.getSettings() || '{}').gradeEngine || ''; } catch (_) {}
+          }
+          return (v === 'cpu') ? 'cpu' : 'gpu';
+        };
+        const syncGradeEngine = () => { geEl.value = readGradeEngine(); };
+        syncGradeEngine();
+        geEl.addEventListener('change', () => {
+          const val = geEl.value === 'cpu' ? 'cpu' : 'gpu';
+          setPref('cv_grade_engine', val);
+          try {
+            if (window.AndroidBridge && typeof window.AndroidBridge.saveSettings === 'function') {
+              window.AndroidBridge.saveSettings(JSON.stringify({ gradeEngine: val }));
+            }
+          } catch (_) {}
+          if (typeof showToast === 'function') {
+            showToast(val === 'cpu' ? 'Color Grade Engine: CPU Master Clean (16-bit) ✓' : 'Color Grade Engine: GPU Fast (OpenGL) ✓');
+          }
+        });
+        window.addEventListener('pageshow', syncGradeEngine);
+      }
+
       const chkHints = document.getElementById('chk-show-hints');
       if (chkHints) {
         const syncHintToggle = () => {
@@ -1566,6 +1830,243 @@
       }
     })();
   
+    (function wireSettingsHelpButtons() {
+      const SETTINGS_HELP = {
+        showHints: {
+          tag: 'APPEARANCE & HELP',
+          title: 'Show Hints & Help Icons',
+          desc: 'Shows or hides the small (ⓘ) preset hints and (?) help buttons across Settings, Converter pages, and Color Lab.\n\nTurning this off gives a cleaner minimal interface once you already know every control.',
+          tip: 'Keep ON while exploring new features; you can turn it back ON anytime here.'
+        },
+        haptics: {
+          tag: 'FEEDBACK',
+          title: 'Haptic Feedback',
+          desc: 'Controls short vibration feedback when tapping buttons, scrubbing Color Lab dials/wheels, switching filters, or confirming actions.\n\nDoes not affect system ringtone or completion notification vibrations.',
+          tip: 'Keep ON for tactile precision on Color Lab sliders and wheels; turn OFF to save a tiny bit of battery or keep edits completely silent.'
+        },
+        completionAlert: {
+          tag: 'NOTIFICATIONS',
+          title: 'Completion Alert Style',
+          desc: 'Chooses how Android notifies you when a single conversion or full batch finishes:\n\n• Sound + Vibrate: Plays your default notification tone and vibrates.\n• System Sound Only: Plays sound with no vibration.\n• Vibrate Only: Silent pulse without sound.\n• Silent: Shows the finished notification quietly in the shade.',
+          tip: 'Use Vibrate Only or Silent for overnight or classroom/office batch renders.'
+        },
+        vaultFolder: {
+          tag: 'OUTPUT & STORAGE',
+          title: 'Default Vault Folder',
+          desc: 'The main folder where Conversion Vault saves finished videos, audio, photos, and reports (default: /storage/emulated/0/ConversionVault/).\n\nTap Change Folder to point exports to any folder on internal storage or SD card.',
+          tip: 'Keep a dedicated folder like ConversionVault/ so your converted exports never get mixed up with raw camera files.'
+        },
+        subStyle: {
+          tag: 'BATCH ORGANIZATION',
+          title: 'Default Batch Subfolder Style',
+          desc: 'Controls whether batch conversions are grouped into a subfolder automatically:\n\n• Auto-Numbered (Batch_Conversion_01): Creates a fresh numbered folder per batch.\n• Clean Date (e.g., Dec_20): Groups all exports from the same day together.\n• None (Direct in Root): Saves directly into your Vault folder.',
+          tip: 'Choose Clean Date or Auto-Numbered if you convert shoots or reels in batches and want each session separated.'
+        },
+        suffixAndDup: {
+          tag: 'FILENAMES & SAFETY',
+          title: 'Filename Suffix & Duplicate Policy',
+          desc: 'Sets the automatic ending added to exported filenames (_converted, _vault, or original name) and what happens if a file with the same name already exists:\n\n• Auto-Rename (_1, _2): Keeps both files safely.\n• Overwrite: Replaces the existing output file (never overwrites your original source file).\n• Skip File: Skips any item whose output already exists.',
+          tip: 'Keep Auto-Rename (_1, _2) so you never accidentally replace an earlier render.'
+        },
+        separateFolders: {
+          tag: 'AUTO-SORTING',
+          title: 'Separate Videos / Audios / Images',
+          desc: 'Automatically sorts finished files into Videos/, Audios/, and Images/ folders inside your Vault folder based on output media type.',
+          tip: 'Keep ON so gallery apps and editors can find your graded clips and photos cleanly.'
+        },
+        srcPolicy: {
+          tag: 'SOURCE FILE SAFETY',
+          title: 'Original Source File Policy',
+          desc: 'Decides what happens to your original input file after a conversion succeeds:\n\n• Keep Original: Never touches your source file.\n• Ask After Every Conversion: Prompts you after each verified export.\n• Move to Trash: Moves the original to Android Trash only after the output is verified non-empty.',
+          tip: 'Keep Original Source File (Safe Default) unless you are intentionally freeing storage after compressing large clips.'
+        },
+        minStorage: {
+          tag: 'STORAGE PROTECTION',
+          title: 'Minimum Free Storage Guard',
+          desc: 'Checks your phone\'s free internal storage before starting each conversion. If free space is below this buffer (500 MB, 1 GB, or 2 GB), the job pauses cleanly before FFmpeg can run out of disk space and corrupt a write.',
+          tip: '500 MB is ideal for everyday clips; raise to 1–2 GB if you regularly export long 4K videos.'
+        },
+        decPref: {
+          tag: 'HYBRID VIDEO ENGINE',
+          title: 'Video Decoder Engine (Hybrid)',
+          desc: 'Chooses how Conversion Vault reads (decodes) incoming video frames:\n\n• MediaCodec Hardware Decode: Uses your phone\'s dedicated video chip for much faster speed and lower battery heat, with automatic Software fallback for unsupported/10-bit/corrupt files.\n• Software CPU Decode: Decodes everything on CPU for maximum compatibility with unusual or damaged clips.',
+          tip: 'Keep MediaCodec Hardware Decode — it automatically switches to Software whenever a clip needs it.'
+        },
+        encPref: {
+          tag: 'HYBRID VIDEO ENGINE',
+          title: 'Video Encoder Engine (Hybrid)',
+          desc: 'Chooses how Conversion Vault writes (encodes) finished H.264 / HEVC videos:\n\n• MediaCodec Hardware Encode: 3–8× faster and cooler on battery; automatically falls back to Software if a preset uses CRF/10-bit/filters that require CPU.\n• Software CPU Encode (x264/x265): Highest detail-per-megabyte and true CRF precision, at slower speed.',
+          tip: 'Use Hardware Encode for fast daily/Reels exports; switch to Software CPU Encode when chasing maximum compression efficiency.'
+        },
+        thermalGuard: {
+          tag: 'HEAT & STABILITY',
+          title: 'Thermal Guard (Thread Throttle)',
+          desc: 'Monitors your battery temperature sensor during CPU conversions. When your phone reaches the chosen temperature (42°C, 45°C, or 48°C), FFmpeg automatically lowers its CPU thread count to cool the device down without stopping the job.',
+          tip: '45°C (Balanced) protects battery health during long renders; set 42°C in hot weather or 48°C for urgent short exports.'
+        },
+        lowBattery: {
+          tag: 'POWER PROTECTION',
+          title: 'Low-Battery Auto-Pause',
+          desc: 'Automatically pauses a batch queue cleanly between files if your battery drops to the chosen percentage while unplugged—preventing sudden phone shutoffs mid-encode.\n\nIf it pauses, you can tap Continue Anyway on the notification or Resume in-app to override it for that session.',
+          tip: '15% (Safe Default) keeps enough battery for calls/maps while letting you override anytime.'
+        },
+        keepAwake: {
+          tag: 'BACKGROUND RELIABILITY',
+          title: 'Keep Screen Awake During Run',
+          desc: 'Holds a wake lock while a conversion is actively running so Android/HyperOS doesn\'t put the CPU into deep sleep and stall FFmpeg.',
+          tip: 'Keep ON for long 4K or batch renders.'
+        },
+        batteryOpt: {
+          tag: 'ANDROID / HYPEROS POWER',
+          title: 'Background Conversion (Battery)',
+          desc: 'Opens Android\'s battery optimization screen so you can set Conversion Vault to Unrestricted. Phones like HyperOS/MIUI, OneUI, and ColorOS aggressively kill background apps after a few minutes unless exempted.',
+          tip: 'Tap Allow ↗ once so large queues finish reliably even when you switch to other apps or lock the screen.'
+        },
+        defThreads: {
+          tag: 'CPU TUNING',
+          title: 'Default CPU Threads (-threads)',
+          desc: 'Sets how many CPU cores FFmpeg can use at once during software encoding and filtering:\n\n• 8 Threads: Fastest exports, highest heat.\n• 6 Threads: Strong speed while leaving 2 cores free for smooth phone multitasking.\n• 4 Threads: Coolest temperature and lowest battery drain.',
+          tip: 'Use 6 or 8 Threads on 8-core flagship chips; drop to 4 Threads if you want to browse smoothly while converting.'
+        },
+        logLevel: {
+          tag: 'DIAGNOSTICS',
+          title: 'FFmpeg Console Log Level (-loglevel)',
+          desc: 'Controls how much technical detail FFmpeg prints to the live console and saved history logs:\n\n• info: Balanced progress, stream info, and errors (default).\n• warning: Quietest logs—only warnings and errors.\n• verbose: Full internal filtergraph and codec debug trace.',
+          tip: 'Keep info for normal use; switch to verbose only when troubleshooting a stubborn file.'
+        },
+        playbackTester: {
+          tag: 'DIAGNOSTICS',
+          title: 'Sample & Playback Tester',
+          desc: 'Generates tiny synthetic test clips (H.264, HEVC 8/10-bit, AV1, VP9) on-device to verify what your phone\'s gallery and hardware decoders actually play smoothly, without shipping bloated sample files inside the APK.',
+          tip: 'Run this once on a new phone so Conversion Vault knows your exact real-world playback limits.'
+        },
+        hwReport: {
+          tag: 'EXPORTABLE SPECS',
+          title: 'Export Device & Engine Report',
+          desc: 'Saves a complete summary of your phone\'s SoC, CPU clusters, RAM, ABI, Android version, verified formats, and live Conversion Vault settings as .TXT, .HTML, .MD, .JSON, or .CSV.',
+          tip: 'Great for comparing performance across two phones or sharing diagnostics.'
+        },
+        deepCodec: {
+          tag: 'HARDWARE PROBE',
+          title: 'Deep Hardware Codec Inspector',
+          desc: 'Reads Android\'s full MediaCodecList directly from the OS—listing every hardware decoder/encoder, max resolution/FPS, bitrate ceiling, 10-bit/HDR profile, and Constant Quality (CQ) support.',
+          tip: 'Tap Inspect Codecs to view it right inside the app, or Export to save a full technical dump.'
+        },
+        defMeta: {
+          tag: 'PRIVACY',
+          title: 'Default Metadata Policy',
+          desc: 'Controls hidden tags inside exported videos and photos:\n\n• Forensic Scrub: Strips GPS, camera model, timestamps, chapters, and encoder signatures (+bitexact).\n• Wipe All Tags: Removes all container metadata (-map_metadata -1).\n• Strip GPS Only: Removes location coordinates while keeping camera/date tags.\n• Keep Original: Copies all original metadata untouched.',
+          tip: 'Use Forensic Scrub for public social uploads (Instagram/YouTube) and Keep Original for personal family archives.'
+        },
+        tempCache: {
+          tag: 'STORAGE CLEANUP',
+          title: 'Probe & Temp Cache',
+          desc: 'Temporary preview frames, FFprobe inspection caches, and Color Lab scratch files stored inside the app\'s private cache folder. Clearing it never deletes your presets, grades, workflows, or exported files.',
+          tip: 'Tap Clear Cache occasionally if you previewed dozens of large 4K videos.'
+        },
+        smartAutoShutdown: {
+          title: 'Smart Auto-Shutdown (Free RAM)',
+          desc: 'Automatically shuts down the engine and frees RAM 20 seconds after you leave an idle top-level screen (Home, Settings, Presets, empty Queue, or Stream Inspector with no file picked).',
+          tip: 'Protected: NEVER closes while any conversion is running or queued, while Color Lab is open, or on any tool page after a file has been selected.'
+        },
+        exitFreeRam: {
+          title: 'Shut Down Engine & Exit',
+          desc: 'Immediately stops the background conversion engine, clears temporary WebView memory, removes Conversion Vault from Recents, and releases RAM completely.',
+          tip: 'If a conversion is currently running or paused, the app asks for confirmation before stopping it.'
+        },
+        autoDeletePartials: {
+          tag: 'CLEANUP SAFETY',
+          title: 'Auto-Delete Failed / Cancelled Partials',
+          desc: 'When ON, any half-written output file left behind after you cancel a job or hit an error is deleted automatically so broken clips don\'t clutter your Vault folder.\n\nTurn OFF only if you want to inspect partial output files for debugging.',
+          tip: 'Keep ON for a clean Vault folder.'
+        },
+        sampleTtl: {
+          tag: 'AUTO-CLEANUP',
+          title: 'Auto-Delete Saved Samples After',
+          desc: 'Automatically removes old test clips created by the Sample & Playback Tester after the chosen number of days so test files never waste storage.',
+          tip: '15 Days (Default) keeps your device clean automatically.'
+        },
+        presetTtl: {
+          tag: 'TRASH RETENTION',
+          title: 'Auto-Delete Deleted Presets (Trash) After',
+          desc: 'Deleted custom presets go into Trash first so you can restore them if you change your mind. This sets how many days they stay in Trash before permanent removal.',
+          tip: '30 Days (Default) gives plenty of safety margin without clutter.'
+        },
+        workflowTtl: {
+          tag: 'TRASH RETENTION',
+          title: 'Auto-Delete Deleted Workflows (Trash) After',
+          desc: 'Deleted multi-step workflows are kept in Trash for this many days before being permanently purged.',
+          tip: '30 Days (Default) is the safest balance.'
+        },
+        historyTtl: {
+          tag: 'LOGS & HISTORY',
+          title: 'Auto-Delete History & Log Files After',
+          desc: 'Automatically prunes old conversion history entries and FFmpeg console logs older than the chosen window. Your actual converted video/audio/photo files are NEVER deleted by this setting.',
+          tip: '15–30 Days keeps the History tab fast and lightweight.'
+        },
+        cvgHandoff: {
+          tag: 'COLOR LAB WORKFLOW',
+          title: 'Default Preset on Convert from Color Lab',
+          desc: 'Decides which export preset is automatically pre-selected when you tap Convert inside Color Lab:\n\n• Match Source: Preserves original resolution, FPS, and high edit-ready quality.\n• Preset of Your Choice: Automatically picks your favorite Video and Photo preset.\n• Ask Every Time: Lets you pick manually before each export.',
+          tip: 'Use Match Source for Alight Motion/CapCut editing, or Preset of Your Choice if you always export straight to Reels.'
+        },
+        cvgEngine: {
+          tag: 'COLOR LAB RENDERING',
+          title: 'Color Grade Render Engine',
+          desc: 'Chooses the math engine used when exporting a graded video:\n\n• GPU Fast (OpenGL ES 3.0 + MediaCodec): 5–10× faster using hardware tetrahedral 3D LUT + VBR High profile; auto-falls back to FFmpeg if a clip is 10-bit/exotic.\n• CPU Master Clean (FFmpeg 16-bit): Runs full 16-bit integer LUT + BT.709 matrix lock on CPU for zero hardware encoder banding in dark shadows.',
+          tip: 'Use GPU Fast for everyday quick exports; switch to CPU Master Clean for dark night footage or before heavy Alight Motion XML edits.'
+        },
+        cvgCtrlStyle: {
+          tag: 'COLOR LAB UI',
+          title: 'Default Color Lab Control Style',
+          desc: 'Sets how sliders appear when you open Color Lab:\n\n• Dial Mode: Compact icon tiles with one large precision ruler—maximizes preview space.\n• Slider List Mode: Shows every slider stacked vertically at once for fast overview.',
+          tip: 'Dial Mode is best on phone screens so the video preview stays large; you can still toggle Dial/List live inside any tab.'
+        },
+        cvgClipSwitch: {
+          tag: 'COLOR LAB WORKFLOW',
+          title: 'When Switching Clips in Color Lab',
+          desc: 'Controls what happens when you tap Change File to load a different video or photo while inside Color Lab:\n\n• Reset Adjustments: Clears sliders, wheels, and LUT for a clean start on the new clip.\n• Keep Current Grade: Keeps your entire active grade applied so you can match multiple shots from the same shoot.',
+          tip: 'Choose Keep Current Grade when grading several clips from the same shoot or lighting setup.'
+        },
+        vaultBackup: {
+          tag: 'BACKUP & TRANSFER',
+          title: 'Selective Vault Backup & Restore',
+          desc: 'Exports all your Settings, Custom Presets, Color Grades (.cvgrade/.cube), Workflows, and Custom Modules into a single portable backup file—or restores them cleanly on a new phone.\n\nTick only the categories you want to include before exporting or importing.',
+          tip: 'Export a full backup before resetting your phone or switching devices so your entire grading & preset library moves in one tap.'
+        }
+      };
+
+      const modal = document.getElementById('set-help-modal');
+      const elTag = document.getElementById('set-help-tag');
+      const elTitle = document.getElementById('set-help-title');
+      const elBody = document.getElementById('set-help-body');
+      const elTip = document.getElementById('set-help-tip');
+      const btnClose = document.getElementById('btn-set-help-close');
+      if (!modal) return;
+
+      const closeModal = () => modal.classList.add('hidden');
+      if (btnClose) btnClose.addEventListener('click', closeModal);
+      modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
+
+      document.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-set-help]');
+        if (!btn) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const key = btn.getAttribute('data-set-help');
+        const info = SETTINGS_HELP[key];
+        if (!info) return;
+        if (elTag) elTag.textContent = info.tag || 'SETTING GUIDE';
+        if (elTitle) elTitle.textContent = info.title || 'Setting Info';
+        if (elBody) elBody.textContent = info.desc || '';
+        if (elTip) {
+          elTip.innerHTML = '<strong>★ Best Choice:</strong> ' + String(info.tip || '').replace(/</g, '&lt;');
+          elTip.style.display = info.tip ? '' : 'none';
+        }
+        modal.classList.remove('hidden');
+      });
+    })();
+
     try {
       if (window.AndroidBridge && typeof window.AndroidBridge.getAppBuildInfo === 'function') {
         const bi = JSON.parse(window.AndroidBridge.getAppBuildInfo() || '{}');
