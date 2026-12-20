@@ -60,7 +60,10 @@ class ConversionForegroundService : Service() {
         private const val CHANNEL_COMPLETE_SOUND_ID = "cv_complete_sound"
         private const val CHANNEL_COMPLETE_BOTH_ID = "cv_complete_both"
         const val ACTION_EXIT_SESSION = "com.conversionvault.app.ACTION_EXIT_SESSION"
+        const val ACTION_STOP_IDLE_SESSION = "com.conversionvault.app.ACTION_STOP_IDLE_SESSION"
         const val ACTION_RESTORE_NOTIFICATION = "com.conversionvault.app.ACTION_RESTORE_NOTIFICATION"
+        const val ACTION_RESTORE_SESSION_NOTIFICATION = "com.conversionvault.app.ACTION_RESTORE_SESSION_NOTIFICATION"
+        const val ACTION_RESTORE_JOB_NOTIFICATION = "com.conversionvault.app.ACTION_RESTORE_JOB_NOTIFICATION"
         const val ACTION_FINISH_APP = "com.conversionvault.app.ACTION_FINISH_APP"
         const val EXTRA_OPEN_ENGINE = "com.conversionvault.app.EXTRA_OPEN_ENGINE"
         const val EXTRA_OPEN_HISTORY = "com.conversionvault.app.EXTRA_OPEN_HISTORY"
@@ -68,6 +71,7 @@ class ConversionForegroundService : Service() {
         const val BROADCAST_PROGRESS = "com.conversionvault.app.BROADCAST_PROGRESS"
         const val EXTRA_EVENT_JSON = "event_json"
 
+        @Volatile var isAppSessionActive: Boolean = false
         @Volatile var currentActiveSession: FFmpegSession? = null
         @Volatile var currentActiveJobId: String? = null
         @Volatile private var engineProcessingFlag: Boolean = false
@@ -174,32 +178,15 @@ class ConversionForegroundService : Service() {
         } catch (_: Throwable) {}
     }
 
-    @Volatile private var lastNotifStatusText: String = "Engine active"
-    @Volatile private var lastNotifActiveTitle: String? = null
-    @Volatile private var lastNotifProgress: Int = -1
-    @Volatile private var lastNotifIndeterminate: Boolean = false
-    @Volatile private var lastNotifIsActiveConversion: Boolean = false
+    @Volatile private var lastJobStatusText: String = "Engine active"
+    @Volatile private var lastJobActiveTitle: String? = null
+    @Volatile private var lastJobProgress: Int = -1
+    @Volatile private var lastJobIndeterminate: Boolean = false
+    @Volatile private var lastJobIsActiveConversion: Boolean = false
 
-    private fun startForegroundSafe(
-        statusText: String,
-        activeTitle: String? = null,
-        progress: Int = -1,
-        indeterminate: Boolean = false,
-        isActiveConversion: Boolean = false
-    ) {
-        lastNotifStatusText = statusText
-        lastNotifActiveTitle = activeTitle
-        lastNotifProgress = progress
-        lastNotifIndeterminate = indeterminate
-        lastNotifIsActiveConversion = isActiveConversion
+    private fun startAppActiveForegroundSafe() {
         try {
-            val notif = buildSessionNotification(
-                statusText = statusText,
-                activeTitle = activeTitle,
-                progress = progress,
-                indeterminate = indeterminate,
-                isActiveConversion = isActiveConversion
-            )
+            val notif = buildAppActiveNotification()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 ServiceCompat.startForeground(
                     this,
@@ -213,7 +200,42 @@ class ConversionForegroundService : Service() {
         } catch (_: Throwable) {}
     }
 
+    private fun postJobNotificationSafe(
+        statusText: String,
+        activeTitle: String? = null,
+        progress: Int = -1,
+        indeterminate: Boolean = false,
+        isActiveConversion: Boolean = false
+    ) {
+        lastJobStatusText = statusText
+        lastJobActiveTitle = activeTitle
+        lastJobProgress = progress
+        lastJobIndeterminate = indeterminate
+        lastJobIsActiveConversion = isActiveConversion
+        try {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.notify(
+                JOB_NOTIFICATION_ID,
+                buildJobNotification(
+                    statusText = statusText,
+                    activeTitle = activeTitle,
+                    progress = progress,
+                    indeterminate = indeterminate,
+                    isActiveConversion = isActiveConversion
+                )
+            )
+        } catch (_: Throwable) {}
+    }
+
+    private fun cancelJobNotificationSafe() {
+        try {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.cancel(JOB_NOTIFICATION_ID)
+        } catch (_: Throwable) {}
+    }
+
     private fun stopServiceCleanly() {
+        isAppSessionActive = false
         engineProcessingFlag = false
         try { if (wakeLock?.isHeld == true) wakeLock?.release() } catch (_: Throwable) {}
         try {
@@ -228,6 +250,7 @@ class ConversionForegroundService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_EXIT_SESSION -> {
+                isAppSessionActive = false
                 queuePaused.set(true)
                 queuePausedFlag = true
                 pauseAfterCurrent.set(false)
@@ -281,39 +304,46 @@ class ConversionForegroundService : Service() {
                             } catch (_: Throwable) {}
                         }
                     }
-                    try {
-                        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                        nm.cancel(JOB_NOTIFICATION_ID)
-                    } catch (_: Throwable) {}
-                    updateSessionNotification("No active engine")
+                    cancelJobNotificationSafe()
                 }
             }
-            ACTION_RESTORE_NOTIFICATION -> {
-                if (isProcessing.get() || queuePaused.get()) {
-                    startForegroundSafe(
-                        statusText = lastNotifStatusText,
-                        activeTitle = lastNotifActiveTitle,
-                        progress = lastNotifProgress,
-                        indeterminate = lastNotifIndeterminate,
-                        isActiveConversion = lastNotifIsActiveConversion
-                    )
+            ACTION_STOP_IDLE_SESSION -> {
+                isAppSessionActive = false
+                if (!isProcessing.get() && !queuePaused.get()) {
+                    stopServiceCleanly()
+                }
+            }
+            ACTION_RESTORE_SESSION_NOTIFICATION, ACTION_RESTORE_NOTIFICATION -> {
+                if (isAppSessionActive || isProcessing.get() || queuePaused.get()) {
+                    startAppActiveForegroundSafe()
                 } else {
                     stopServiceCleanly()
+                }
+            }
+            ACTION_RESTORE_JOB_NOTIFICATION -> {
+                if (isProcessing.get() || queuePaused.get()) {
+                    postJobNotificationSafe(
+                        statusText = lastJobStatusText,
+                        activeTitle = lastJobActiveTitle,
+                        progress = lastJobProgress,
+                        indeterminate = lastJobIndeterminate,
+                        isActiveConversion = lastJobIsActiveConversion
+                    )
+                } else {
+                    cancelJobNotificationSafe()
                 }
             }
             ACTION_START_SESSION -> {
-                if (isProcessing.get()) {
-                    startForegroundSafe(
-                        statusText = lastNotifStatusText,
-                        activeTitle = lastNotifActiveTitle,
-                        progress = lastNotifProgress,
-                        indeterminate = lastNotifIndeterminate,
-                        isActiveConversion = lastNotifIsActiveConversion
+                isAppSessionActive = true
+                startAppActiveForegroundSafe()
+                if (isProcessing.get() || queuePaused.get()) {
+                    postJobNotificationSafe(
+                        statusText = lastJobStatusText,
+                        activeTitle = lastJobActiveTitle,
+                        progress = lastJobProgress,
+                        indeterminate = lastJobIndeterminate,
+                        isActiveConversion = lastJobIsActiveConversion
                     )
-                } else if (queuePaused.get()) {
-                    startForegroundSafe("Engine paused")
-                } else {
-                    stopServiceCleanly()
                 }
             }
             ACTION_PAUSE_AFTER_CURRENT -> {
@@ -372,7 +402,14 @@ class ConversionForegroundService : Service() {
                 pauseAfterCurrentFlag = false
                 queuePaused.set(false)
                 queuePausedFlag = false
-                startForegroundSafe("Engine active (Battery override)")
+                startAppActiveForegroundSafe()
+                postJobNotificationSafe(
+                    statusText = "Resuming queue (Battery override)...",
+                    activeTitle = "Conversion Vault · Converting",
+                    progress = 0,
+                    indeterminate = true,
+                    isActiveConversion = true
+                )
                 serviceScope.launch {
                     try {
                         val dao = VaultDatabase.getInstance(applicationContext).jobDao()
@@ -392,7 +429,14 @@ class ConversionForegroundService : Service() {
                 pauseAfterCurrentFlag = false
                 queuePaused.set(false)
                 queuePausedFlag = false
-                startForegroundSafe(if (lowBatteryOverrideSession) "Engine active (Battery override)" else "Engine active")
+                startAppActiveForegroundSafe()
+                postJobNotificationSafe(
+                    statusText = if (lowBatteryOverrideSession) "Resuming queue (Battery override)..." else "Resuming queue...",
+                    activeTitle = "Conversion Vault · Converting",
+                    progress = 0,
+                    indeterminate = true,
+                    isActiveConversion = true
+                )
                 serviceScope.launch {
                     try {
                         val dao = VaultDatabase.getInstance(applicationContext).jobDao()
@@ -410,7 +454,14 @@ class ConversionForegroundService : Service() {
                 pauseAfterCurrentFlag = false
                 queuePaused.set(false)
                 queuePausedFlag = false
-                startForegroundSafe("Engine active")
+                startAppActiveForegroundSafe()
+                postJobNotificationSafe(
+                    statusText = "Starting engine...",
+                    activeTitle = "Conversion Vault · Converting",
+                    progress = 0,
+                    indeterminate = true,
+                    isActiveConversion = true
+                )
                 triggerQueueSafe()
             }
         }
@@ -707,7 +758,10 @@ class ConversionForegroundService : Service() {
                     if (queuePaused.get()) {
                         updateSessionNotification("Engine paused")
                     } else {
-                        stopServiceCleanly()
+                        cancelJobNotificationSafe()
+                        if (!isAppSessionActive) {
+                            stopServiceCleanly()
+                        }
                     }
                 }
             }
@@ -2296,16 +2350,18 @@ class ConversionForegroundService : Service() {
     }
 
     private fun updateSessionNotification(statusText: String) {
-        lastNotifStatusText = statusText
-        lastNotifActiveTitle = null
-        lastNotifProgress = -1
-        lastNotifIndeterminate = false
-        lastNotifIsActiveConversion = false
-        try {
-            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            nm.cancel(JOB_NOTIFICATION_ID)
-            nm.notify(SESSION_NOTIFICATION_ID, buildSessionNotification(statusText))
-        } catch (_: Throwable) {}
+        // Queue paused status goes to the separate Job Notification (ID 1001), never overwriting App Active (ID 1000)
+        if (queuePaused.get()) {
+            postJobNotificationSafe(
+                statusText = statusText,
+                activeTitle = "Conversion Vault · Queue paused",
+                progress = -1,
+                indeterminate = false,
+                isActiveConversion = false
+            )
+        } else {
+            cancelJobNotificationSafe()
+        }
     }
 
     private fun updateActiveNotification(
@@ -2315,39 +2371,21 @@ class ConversionForegroundService : Service() {
         titleOverride: String? = null
     ) {
         val resolvedTitle = titleOverride ?: activeConvTitle(if (indeterminate) -1 else progress)
-        lastNotifStatusText = statusText
-        lastNotifActiveTitle = resolvedTitle
-        lastNotifProgress = progress
-        lastNotifIndeterminate = indeterminate
-        lastNotifIsActiveConversion = true
-        try {
-            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            nm.cancel(JOB_NOTIFICATION_ID)
-            nm.notify(
-                SESSION_NOTIFICATION_ID,
-                buildSessionNotification(
-                    statusText = statusText,
-                    activeTitle = resolvedTitle,
-                    progress = progress,
-                    indeterminate = indeterminate,
-                    isActiveConversion = true
-                )
-            )
-        } catch (_: Throwable) {}
+        postJobNotificationSafe(
+            statusText = statusText,
+            activeTitle = resolvedTitle,
+            progress = progress,
+            indeterminate = indeterminate,
+            isActiveConversion = true
+        )
     }
 
-    private fun buildSessionNotification(
-        statusText: String,
-        activeTitle: String? = null,
-        progress: Int = -1,
-        indeterminate: Boolean = false,
-        isActiveConversion: Boolean = false
-    ): Notification {
-        val openIntent = PendingIntent.getActivity(
-            this, if (isActiveConversion) 3 else 0,
+    // Separate live notification A (ID 1000): shows ONLY that Conversion Vault is active, with Open & Exit
+    private fun buildAppActiveNotification(): Notification {
+        val openAppIntent = PendingIntent.getActivity(
+            this, 0,
             Intent(this, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                if (isActiveConversion) putExtra(EXTRA_OPEN_ENGINE, true)
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
@@ -2355,23 +2393,58 @@ class ConversionForegroundService : Service() {
             this, 2, Intent(this, ConversionForegroundService::class.java).apply { action = ACTION_EXIT_SESSION },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val restoreIntent = PendingIntent.getService(
-            this, 6, Intent(this, ConversionForegroundService::class.java).apply { action = ACTION_RESTORE_NOTIFICATION },
+        val restoreSessionIntent = PendingIntent.getService(
+            this, 6, Intent(this, ConversionForegroundService::class.java).apply { action = ACTION_RESTORE_SESSION_NOTIFICATION },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val b = NotificationCompat.Builder(this, CHANNEL_SESSION_ID)
-            .setSmallIcon(if (isActiveConversion) android.R.drawable.stat_sys_download else android.R.drawable.ic_media_play)
-            .setContentTitle(activeTitle ?: "Conversion Vault · Session active")
-            .setContentText(statusText)
+        return NotificationCompat.Builder(this, CHANNEL_SESSION_ID)
+            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setContentTitle("Conversion Vault · Active")
+            .setContentText("App is running")
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setSilent(true)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setContentIntent(openIntent)
-            .setDeleteIntent(restoreIntent)
+            .setContentIntent(openAppIntent)
+            .setDeleteIntent(restoreSessionIntent)
+            .addAction(android.R.drawable.ic_media_play, "Open", openAppIntent)
+            .addAction(android.R.drawable.ic_lock_power_off, "Exit", exitIntent)
+            .build()
+    }
+
+    // Separate live notification B (ID 1001): shows ONLY active file conversion progress or paused queue
+    private fun buildJobNotification(
+        statusText: String,
+        activeTitle: String? = null,
+        progress: Int = -1,
+        indeterminate: Boolean = false,
+        isActiveConversion: Boolean = false
+    ): Notification {
+        val openEngineIntent = PendingIntent.getActivity(
+            this, 3,
+            Intent(this, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra(EXTRA_OPEN_ENGINE, true)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val restoreJobIntent = PendingIntent.getService(
+            this, 7, Intent(this, ConversionForegroundService::class.java).apply { action = ACTION_RESTORE_JOB_NOTIFICATION },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val b = NotificationCompat.Builder(this, CHANNEL_JOB_ID)
+            .setSmallIcon(if (isActiveConversion) android.R.drawable.stat_sys_download else android.R.drawable.ic_media_pause)
+            .setContentTitle(activeTitle ?: "Conversion Vault · Converting")
+            .setContentText(statusText)
+            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            .setSilent(true)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(openEngineIntent)
+            .setDeleteIntent(restoreJobIntent)
         if (isActiveConversion) {
             b.setProgress(100, progress.coerceIn(0, 100), indeterminate)
-            b.addAction(android.R.drawable.ic_media_play, "Open Engine", openIntent)
+            b.addAction(android.R.drawable.ic_media_play, "Open Engine", openEngineIntent)
             val pauseAfterIntent = PendingIntent.getService(
                 this, 4,
                 Intent(this, ConversionForegroundService::class.java).apply {
@@ -2385,6 +2458,7 @@ class ConversionForegroundService : Service() {
                 pauseAfterIntent
             )
         } else if (queuePaused.get()) {
+            b.addAction(android.R.drawable.ic_media_play, "Open Engine", openEngineIntent)
             val resumeIntent = PendingIntent.getService(
                 this, 5,
                 Intent(this, ConversionForegroundService::class.java).apply { action = ACTION_RESUME_QUEUE },
@@ -2392,7 +2466,6 @@ class ConversionForegroundService : Service() {
             )
             b.addAction(android.R.drawable.ic_media_play, "Resume Queue", resumeIntent)
         }
-        b.addAction(android.R.drawable.ic_lock_power_off, "Exit", exitIntent)
         return b.build()
     }
 
@@ -2463,7 +2536,7 @@ class ConversionForegroundService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val nm = getSystemService(NotificationManager::class.java)
             nm.createNotificationChannel(
-                NotificationChannel(CHANNEL_SESSION_ID, "Engine Status & Exit", NotificationManager.IMPORTANCE_LOW)
+                NotificationChannel(CHANNEL_SESSION_ID, "App Active Status", NotificationManager.IMPORTANCE_LOW)
             )
             nm.createNotificationChannel(
                 NotificationChannel(CHANNEL_JOB_ID, "Active Conversion", NotificationManager.IMPORTANCE_LOW)
@@ -2498,14 +2571,9 @@ class ConversionForegroundService : Service() {
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         super.onTaskRemoved(rootIntent)
-        if (!isProcessing.get()) {
-            try {
-                val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                nm.cancel(JOB_NOTIFICATION_ID)
-                nm.cancel(SESSION_NOTIFICATION_ID)
-            } catch (_: Throwable) {}
-            try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Throwable) {}
-            try { stopSelf() } catch (_: Throwable) {}
+        isAppSessionActive = false
+        if (!isProcessing.get() && !queuePaused.get()) {
+            stopServiceCleanly()
         }
     }
 

@@ -121,9 +121,9 @@
 
     /* Pinned Top Live Preview (Never Scrolls) */
     .pinned-top {
-      flex: 0 0 auto; padding: 7px 12px 9px; background: var(--bg);
+      flex: 0 0 auto; padding: 5px 10px 6px; background: var(--bg);
       border-bottom: 1px solid var(--border); box-shadow: 0 6px 18px rgba(0,0,0,0.42);
-      display: flex; flex-direction: column; gap: 6px; z-index: 20;
+      display: flex; flex-direction: column; gap: 4px; z-index: 20;
       transition: opacity 0.22s ease, filter 0.22s ease;
     }
     .pv-bar {
@@ -145,7 +145,7 @@
     }
     .undo-redo-grp { display: inline-flex; gap: 5px; align-items: center; flex-shrink: 0; }
     .btn-ur {
-      height: 28px; padding: 0 9px; border-radius: 8px; gap: 4px;
+      height: 27px; padding: 0 8px; border-radius: 8px; gap: 3px;
       border: 1px solid rgba(56, 189, 248, 0.62);
       background: rgba(56, 189, 248, 0.16);
       color: #7dd3fc;
@@ -1659,13 +1659,11 @@
       </div>
       <div class="pv-below-bar">
         <div class="pv-below-left">
-          <button type="button" id="btn-undo" class="pv-ico-btn ico-only" title="Undo" aria-label="Undo" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
-          <button type="button" id="btn-redo" class="pv-ico-btn ico-only" title="Redo" aria-label="Redo" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
-        </div>
-        <div class="pv-below-mid">
-          <button type="button" id="pv-dn-badge" class="pv-dn-badge" title="Pre-LUT Clean Denoise status (tap to jump)" disabled>DN: Off</button>
+          <button type="button" id="btn-undo" class="btn-ur" title="Undo" aria-label="Undo" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg><span>Undo</span></button>
+          <button type="button" id="btn-redo" class="btn-ur" title="Redo" aria-label="Redo" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg><span>Redo</span></button>
         </div>
         <div class="pv-below-right">
+          <button type="button" id="pv-dn-badge" class="pv-dn-badge" title="Pre-LUT Clean Denoise status (tap to jump)" disabled>DN: Off</button>
           <button type="button" id="btn-pv-tools-menu" class="pv-ico-btn" aria-expanded="false" title="Diagnostics, Scopes &amp; Fine Step" disabled><span>Tools</span><span class="pv-tools-dot" aria-hidden="true"></span><span id="pv-tools-chev">▾</span></button>
           <button type="button" id="btn-split-compare" class="pv-ico-btn" aria-pressed="false" title="Before / After Split" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="12" y1="2" x2="12" y2="22"/></svg><span>B/A</span></button>
         </div>
@@ -2982,7 +2980,6 @@
           void targetEl.offsetWidth;
           targetEl.classList.add(slideCls);
         }
-        if (scrollPane) scrollPane.scrollTop = 0;
         if (typeof syncPageEdgeArrows === 'function') syncPageEdgeArrows();
         requestAnimationFrame(syncScrollbar);
       }
@@ -7067,13 +7064,38 @@
         const nm = (expNameInp && expNameInp.value.trim()) || lastSavedGradeName || activeBringAdjName || 'CV_Direct_Grade';
         executeSaveOrExport('cvgrade', false, nm, true);
       });
-      document.getElementById('btn-back').addEventListener('click', () => {
-        haptic('tap');
+      function navigateHomeFromStudio() {
         if (window.AndroidBridge && typeof window.AndroidBridge.navigate === 'function') {
           window.AndroidBridge.navigate('conversion_vault_p1_home.html');
         } else {
           window.location.href = 'conversion_vault_p1_home.html';
         }
+      }
+      function requestLeaveColorLab() {
+        if (typeof studioUnlocked !== 'undefined' && studioUnlocked) {
+          const lm = document.getElementById('leave-studio-modal');
+          if (lm) { lm.classList.remove('hidden'); return true; }
+        }
+        navigateHomeFromStudio();
+        return true;
+      }
+      const btnLeaveStay = document.getElementById('btn-leave-stay');
+      const btnLeaveConfirm = document.getElementById('btn-leave-confirm');
+      if (btnLeaveStay) btnLeaveStay.addEventListener('click', () => {
+        haptic('tap');
+        const lm = document.getElementById('leave-studio-modal');
+        if (lm) lm.classList.add('hidden');
+      });
+      if (btnLeaveConfirm) btnLeaveConfirm.addEventListener('click', () => {
+        haptic('tap');
+        const lm = document.getElementById('leave-studio-modal');
+        if (lm) lm.classList.add('hidden');
+        navigateHomeFromStudio();
+      });
+      document.getElementById('btn-back').addEventListener('click', () => {
+        haptic('tap');
+        if (typeof window.onVaultSystemBack === 'function' && window.onVaultSystemBack() === true) return;
+        navigateHomeFromStudio();
       });
 
 
@@ -8433,13 +8455,26 @@
 
       requestAnimationFrame(syncScrollbar);
       window.onVaultSystemBack = function () {
-        if (fsOpen) { closeFullscreenPreview(); return true; }
+        if (fsOpen || (fsModal && !fsModal.classList.contains('hidden'))) { closeFullscreenPreview(); return true; }
+        const lm = document.getElementById('leave-studio-modal');
+        if (lm && !lm.classList.contains('hidden')) { lm.classList.add('hidden'); return true; }
         if (gpModal && !gpModal.classList.contains('hidden')) { closeGpModal(); return true; }
         if (qsModal && !qsModal.classList.contains('hidden')) { closeQsModal(); return true; }
         if (exportModal && !exportModal.classList.contains('hidden')) { closeExportModal(); return true; }
         if (resetModal && !resetModal.classList.contains('hidden')) { closeResetModal(); return true; }
         const hm = document.getElementById('help-modal');
         if (hm && !hm.classList.contains('hidden')) { hm.classList.add('hidden'); return true; }
+        const td = document.getElementById('pv-tools-drawer');
+        if (td && !td.classList.contains('hidden')) {
+          td.classList.add('hidden');
+          const tb = document.getElementById('btn-pv-tools-menu');
+          if (tb) tb.setAttribute('aria-expanded', 'false');
+          return true;
+        }
+        if (typeof studioUnlocked !== 'undefined' && studioUnlocked) {
+          requestLeaveColorLab();
+          return true;
+        }
         return false;
       };
     })();
@@ -8469,6 +8504,20 @@
   </script>
 
   <!-- Full-Quality True Output Fullscreen Preview Modal -->
+  <div id="leave-studio-modal" class="modal-bg hidden" role="dialog" aria-modal="true" aria-label="Leave Color Lab">
+    <div class="modal-card" style="max-width:340px;">
+      <div class="modal-title" style="display:flex; align-items:center; justify-content:space-between; margin-bottom:6px;">
+        <span style="font-size:15px; font-weight:800; color:var(--text);">Leave Color Lab?</span>
+      </div>
+      <p style="font-size:12.5px; line-height:1.5; color:var(--muted); margin:0 0 14px;">
+        Leaving now will close your current Color Lab session and unsaved changes may be lost. You can still restore your last auto-saved grade using the <b>Recovery</b> option next time.
+      </p>
+      <div style="display:flex; gap:8px; justify-content:flex-end;">
+        <button type="button" id="btn-leave-stay" class="btn-sm" style="flex:1; padding:9px 12px; font-weight:700;">Stay</button>
+        <button type="button" id="btn-leave-confirm" class="btn-sm" style="flex:1; padding:9px 12px; font-weight:800; background:rgba(219,10,64,0.18); border-color:rgba(219,10,64,0.65); color:#fda4af;">Leave</button>
+      </div>
+    </div>
+  </div>
   <div id="fs-modal" class="fs-modal hidden" role="dialog" aria-modal="true" aria-label="Full Quality Preview">
     <div class="fs-topbar">
       <span id="fs-badge" class="fs-badge">TRUE OUTPUT · FULL QUALITY</span>

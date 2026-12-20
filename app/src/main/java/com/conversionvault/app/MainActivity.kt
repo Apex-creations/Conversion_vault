@@ -115,8 +115,27 @@ class MainActivity : AppCompatActivity() {
         }.start()
     }
 
+    private fun ensureSessionNotificationRunning() {
+        if (isFinishing || isDestroyed) return
+        ConversionForegroundService.isAppSessionActive = true
+        try {
+            val intent = Intent(this, ConversionForegroundService::class.java).apply {
+                action = ConversionForegroundService.ACTION_START_SESSION
+            }
+            ContextCompat.startForegroundService(this, intent)
+        } catch (_: Throwable) {}
+    }
+
     private fun performIdleShutdownOnly() {
-        try { stopService(Intent(this, ConversionForegroundService::class.java)) } catch (_: Throwable) {}
+        ConversionForegroundService.isAppSessionActive = false
+        try {
+            val stopIntent = Intent(this, ConversionForegroundService::class.java).apply {
+                action = ConversionForegroundService.ACTION_STOP_IDLE_SESSION
+            }
+            startService(stopIntent)
+        } catch (_: Throwable) {
+            try { stopService(Intent(this, ConversionForegroundService::class.java)) } catch (_: Throwable) {}
+        }
         try { if (::webView.isInitialized) webView.clearCache(false) } catch (_: Throwable) {}
         try { finishAndRemoveTask() } catch (_: Throwable) {}
         try { finishAffinity() } catch (_: Throwable) {}
@@ -124,16 +143,15 @@ class MainActivity : AppCompatActivity() {
 
     fun performCleanShutdownAndExit() {
         mainHandler.removeCallbacks(idleShutdownRunnable)
+        ConversionForegroundService.isAppSessionActive = false
         try {
-            if (ConversionForegroundService.isEngineBusyOrPaused()) {
-                val exitIntent = Intent(this, ConversionForegroundService::class.java).apply {
-                    action = ConversionForegroundService.ACTION_EXIT_SESSION
-                }
-                startService(exitIntent)
-            } else {
-                stopService(Intent(this, ConversionForegroundService::class.java))
+            val exitIntent = Intent(this, ConversionForegroundService::class.java).apply {
+                action = ConversionForegroundService.ACTION_EXIT_SESSION
             }
-        } catch (_: Throwable) {}
+            startService(exitIntent)
+        } catch (_: Throwable) {
+            try { stopService(Intent(this, ConversionForegroundService::class.java)) } catch (_: Throwable) {}
+        }
         try { if (::webView.isInitialized) webView.clearCache(false) } catch (_: Throwable) {}
         try { finishAndRemoveTask() } catch (_: Throwable) {}
         try { finishAffinity() } catch (_: Throwable) {}
@@ -202,8 +220,11 @@ class MainActivity : AppCompatActivity() {
 
     private var permissionPromptShown = false
 
-    private val notificationPermLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ ->
+    private val notificationPermLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         isSystemPickerOpen = false
+        if (granted) {
+            ensureSessionNotificationRunning()
+        }
         scheduleAllFilesPromptIfNeeded()
     }
 
@@ -346,6 +367,7 @@ class MainActivity : AppCompatActivity() {
         } else if (!handleIncomingShareIntent(intent)) {
             loadUiPage("conversion_vault_p1_home.html")
         }
+        ensureSessionNotificationRunning()
         rootContainer.postDelayed({ requestRequiredPermissions() }, 650L)
 
         val needsInitialHwScan = !com.conversionvault.app.hardware.HardwareProfiler.hasSavedTelemetry(applicationContext) ||
@@ -414,6 +436,7 @@ class MainActivity : AppCompatActivity() {
         isActivityVisible = true
         isSystemPickerOpen = false
         mainHandler.removeCallbacks(idleShutdownRunnable)
+        ensureSessionNotificationRunning()
         val filter = IntentFilter().apply {
             addAction(ConversionForegroundService.BROADCAST_PROGRESS)
             addAction(ConversionForegroundService.ACTION_FINISH_APP)
@@ -453,6 +476,19 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         mainHandler.removeCallbacks(idleShutdownRunnable)
+        if (isFinishing && !isChangingConfigurations) {
+            ConversionForegroundService.isAppSessionActive = false
+            if (!ConversionForegroundService.isEngineBusyOrPaused()) {
+                try {
+                    val stopIntent = Intent(this, ConversionForegroundService::class.java).apply {
+                        action = ConversionForegroundService.ACTION_STOP_IDLE_SESSION
+                    }
+                    startService(stopIntent)
+                } catch (_: Throwable) {
+                    try { stopService(Intent(this, ConversionForegroundService::class.java)) } catch (_: Throwable) {}
+                }
+            }
+        }
         try { unregisterReceiver(exitReceiver) } catch (_: Exception) {}
         try {
             val cutoff = System.currentTimeMillis() - 30 * 60 * 1000L

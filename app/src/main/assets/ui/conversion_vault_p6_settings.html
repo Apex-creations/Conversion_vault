@@ -1578,20 +1578,20 @@
     // === Unified Collapsible Section Cards & Section 3 Sub-Drawers ===
     (function initSettingsAccordions() {
       const CHEV = '<svg class="sec-fold-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>';
-      const COLLAPSED_BY_DEFAULT = ['4.', '5.', '6.', '7.', '8.', '9.', '11.'];
+      const COLLAPSED_BY_DEFAULT = ['1.', '2.', '3.', '4.', '5.', '6.', '7.', '8.', '9.', '10.', '11.'];
       const secLabels = Array.from(document.querySelectorAll('main.content > .sec-lbl'));
       secLabels.forEach((lbl, idx) => {
         const card = lbl.nextElementSibling;
         if (!card || !card.classList.contains('set-card')) return;
         const txt = (lbl.textContent || '').trim();
-        const defaultClosed = COLLAPSED_BY_DEFAULT.some(p => txt.startsWith(p));
+        const defaultClosed = true;
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'sec-fold-btn';
         btn.setAttribute('aria-expanded', defaultClosed ? 'false' : 'true');
         const sumId = 'sec-sum-' + idx;
         btn.innerHTML = '<span class="sec-fold-l">' + lbl.innerHTML + '</span>'
-          + '<span class="sec-fold-r"><span class="sec-sum-pill" id="' + sumId + '"></span>' + CHEV + '</span>';
+          + '<span class="sec-fold-r">' + CHEV + '</span>';
         lbl.classList.add('has-fold');
         lbl.innerHTML = '';
         lbl.appendChild(btn);
